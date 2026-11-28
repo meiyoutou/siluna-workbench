@@ -1,0 +1,85 @@
+{
+  "key": "space.lighting",
+  "name": "灯光时段变体",
+  "category": "A 空间与场地",
+  "priority": "P0",
+  "version": "1.0",
+  "status": "ready_not_wired",
+  "purpose": "保持同一空间视角与硬装软装完全不变，生成指定时段与布光方式的灯光氛围效果图",
+  "notFor": "不改机位、不改陈设、不做夜景灯光设计施工图。",
+  "inputs": [
+    {
+      "k": "base_image",
+      "label": "空间底图",
+      "type": "image",
+      "required": true
+    },
+    {
+      "k": "time_slots",
+      "label": "时段",
+      "type": "multi",
+      "options": [
+        "清晨",
+        "正午",
+        "黄昏",
+        "夜晚"
+      ],
+      "required": true
+    },
+    {
+      "k": "light_type",
+      "label": "光源类型",
+      "type": "enum",
+      "options": [
+        "自然光",
+        "人工光",
+        "混合"
+      ],
+      "required": false
+    }
+  ],
+  "locks": [
+    "相机机位、构图、焦距完全不变。",
+    "所有家具、陈设、人物位置不变。",
+    "材质与颜色不变，只有光照与阴影变化。"
+  ],
+  "steps": [
+    "读底图判断主光方向与窗户位置，记录光向。",
+    "按时段设定色温与光比：清晨 4500–5000 K、正午 5500–6000 K、黄昏 3000–3500 K、夜晚 2700–3000 K。",
+    "逐时段生成，保持同一画面骨架。"
+  ],
+  "checks": [
+    "阴影方向与窗户一致",
+    "色温符合时段",
+    "窗户不过曝、室内不死黑",
+    "室内外亮度关系合理",
+    "夜景有人工光源落点，不是整体压暗",
+    "陈设与机位无漂移"
+  ],
+  "output": "所选时段的同机位版本（最多 4 版），附色温与光比说明。",
+  "notes": [
+    "常见翻车：夜景只会把画面调暗、黄昏把整个天空刷成橙色、室内灯全是同一个亮度。",
+    "一次只改光，不要顺手改软装。"
+  ],
+  "sourceRefs": [
+    {
+      "title": "营销风格·场景图",
+      "author": "Jackson",
+      "tryCount": 53,
+      "favoriteCount": 118,
+      "usage": "method-only"
+    },
+    {
+      "title": "营销风格·高级棚拍",
+      "author": "Jackson",
+      "tryCount": 145,
+      "favoriteCount": 127,
+      "usage": "method-only"
+    }
+  ],
+  "files": {
+    "skill": "SKILL.md",
+    "prompt": "prompt.md"
+  },
+  "negativePrompt": "改变原图视角与家具布局，生硬刺眼的假光斑，高光死白过曝，暗部死黑一片无细节，无光源逻辑的乱发光，霓虹俗艳色温，噪点伪影，水印"
+}

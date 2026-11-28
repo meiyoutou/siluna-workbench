@@ -1,0 +1,108 @@
+{
+  "key": "space.landscape",
+  "name": "景观庭院效果图",
+  "category": "A 空间与场地",
+  "priority": "P1",
+  "version": "1.0",
+  "status": "ready_not_wired",
+  "purpose": "基于场地照片/平面/白模生成多层次景观庭院实景效果图（分前中后景植物群落与铺装水景）",
+  "notFor": "不做景观分析图、不做城市规划总图、不做植物图鉴。",
+  "inputs": [
+    {
+      "k": "base_image",
+      "label": "场地底图（照片/平面/模型）",
+      "type": "image",
+      "required": true
+    },
+    {
+      "k": "site_type",
+      "label": "场地类型",
+      "type": "enum",
+      "options": [
+        "住宅庭院",
+        "商业外摆",
+        "酒店景观",
+        "屋顶花园",
+        "公园节点"
+      ],
+      "required": true
+    },
+    {
+      "k": "style",
+      "label": "风格",
+      "type": "enum",
+      "options": [
+        "现代简约",
+        "自然野趣",
+        "新中式",
+        "日式枯山水",
+        "热带度假"
+      ],
+      "required": true
+    },
+    {
+      "k": "must_have",
+      "label": "必备元素",
+      "type": "text",
+      "required": false
+    },
+    {
+      "k": "season",
+      "label": "季节",
+      "type": "enum",
+      "options": [
+        "春",
+        "夏",
+        "秋",
+        "冬"
+      ],
+      "required": false
+    }
+  ],
+  "locks": [
+    "场地边界、高差、与建筑的关系不得改变。",
+    "保留的乔木位置与冠幅不变。",
+    "铺装走向与主要动线连续。",
+    "不新增场地外的构筑物。"
+  ],
+  "steps": [
+    "判定场地类型与使用人群，先列「元素清单」：铺装 / 植物 / 水景 / 构筑物 / 照明 / 家具。",
+    "定构图：主景（视线落点）、对景、路径三者各是什么，用一句话说清。",
+    "按清单生成，季节与植物配置保持一致。"
+  ],
+  "checks": [
+    "人物、家具、树木的尺度正确",
+    "铺装连续、无断裂与错缝",
+    "水景有明确边界与收边",
+    "植物符合季节与气候",
+    "高差处有台阶或坡道，坡度合理",
+    "建筑立面与底图一致",
+    "照明点位不突兀"
+  ],
+  "output": "主景 + 对景 2–3 版，附元素清单与植物配置说明。",
+  "notes": [
+    "常见翻车：植物像贴图、铺装尺度失真、庭院里出现建筑级别的大构筑物。",
+    "住宅庭院优先考虑私密性与视线遮挡。"
+  ],
+  "sourceRefs": [
+    {
+      "title": "竞赛风景观分析图",
+      "author": "7RINKIII",
+      "tryCount": 20,
+      "favoriteCount": 38,
+      "usage": "method-only"
+    },
+    {
+      "title": "立体厚涂微景观转化",
+      "author": "X",
+      "tryCount": 16,
+      "favoriteCount": 39,
+      "usage": "method-only"
+    }
+  ],
+  "files": {
+    "skill": "SKILL.md",
+    "prompt": "prompt.md"
+  },
+  "negativePrompt": "塑料感假植物，高饱和荧光绿草坪，重复克隆贴图树冠，违背季节的植物色彩，悬浮汀步，铺装透视断裂，水面反射失真，模糊杂乱，水印"
+}

@@ -1,0 +1,72 @@
+{
+  "key": "graphic.reference-poster",
+  "name": "参考图驱动海报",
+  "category": "D 平面与传播",
+  "priority": "P1",
+  "version": "1.0",
+  "status": "ready_not_wired",
+  "purpose": "深度提取参考海报的构图骨架、光影色温与设计语言，重塑专属主题海报",
+  "notFor": "不做参考图的临摹复制。",
+  "inputs": [
+    {
+      "k": "reference_images",
+      "label": "参考图（1–3 张）",
+      "type": "image",
+      "required": true
+    },
+    {
+      "k": "copy",
+      "label": "文案",
+      "type": "text",
+      "required": true
+    },
+    {
+      "k": "ratio",
+      "label": "尺寸",
+      "type": "enum",
+      "options": [
+        "3:4",
+        "1:1",
+        "16:9",
+        "9:16"
+      ],
+      "required": true
+    }
+  ],
+  "locks": [
+    "只提炼版式结构、配色逻辑、字体层级、图形语言四项。",
+    "不复制参考图里的具体图形、人物与文案。",
+    "客户文案逐字保留。"
+  ],
+  "steps": [
+    "拆解参考图：版式 / 配色 / 字体 / 图形，各写一句结论。",
+    "用结论搭新画面骨架，先不放内容。",
+    "填入客户文案与主视觉，检查是否「像但不同」。"
+  ],
+  "checks": [
+    "结构相似但元素不重复",
+    "配色关系一致",
+    "字体层级一致",
+    "文案完整",
+    "无参考图原元素残留"
+  ],
+  "output": "1–2 版，附参考图拆解说明。",
+  "notes": [
+    "常见翻车：直接把参考图的图形搬过来、只换文字。",
+    "「像」应该来自结构和气质，不是元素。"
+  ],
+  "sourceRefs": [
+    {
+      "title": "商业海报智能参考",
+      "author": "周周的设计笔记",
+      "tryCount": 2319,
+      "favoriteCount": 904,
+      "usage": "method-only"
+    }
+  ],
+  "files": {
+    "skill": "SKILL.md",
+    "prompt": "prompt.md"
+  },
+  "negativePrompt": "直接照抄原图主体未替换，丢失参考图的色调与版式骨架，融入的产品变形失真，字图叠压杂乱不可读，乱码文字，生硬拼贴痕迹"
+}

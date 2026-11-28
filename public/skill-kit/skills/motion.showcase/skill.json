@@ -1,0 +1,96 @@
+{
+  "key": "motion.showcase",
+  "name": "动态展示 / GIF",
+  "category": "E 动态",
+  "priority": "P2",
+  "version": "1.0",
+  "status": "ready_not_wired",
+  "purpose": "为动态视频/GIF 短片生成具备强烈镜头运动感、景深层次与光影张力的关键帧主视觉",
+  "notFor": "不做长视频、不做口播、不做剪辑。",
+  "inputs": [
+    {
+      "k": "base_image",
+      "label": "底图",
+      "type": "image",
+      "required": true
+    },
+    {
+      "k": "camera_moves",
+      "label": "镜头运动",
+      "type": "multi",
+      "options": [
+        "推近",
+        "横移",
+        "环绕",
+        "升降"
+      ],
+      "required": true
+    },
+    {
+      "k": "duration",
+      "label": "时长（秒）",
+      "type": "number",
+      "required": false
+    },
+    {
+      "k": "format",
+      "label": "输出格式",
+      "type": "multi",
+      "options": [
+        "GIF",
+        "MP4"
+      ],
+      "required": true
+    }
+  ],
+  "locks": [
+    "空间结构与陈设不变，只做镜头运动。",
+    "运动速度平缓，不出现急停急转。",
+    "首尾帧可循环。"
+  ],
+  "steps": [
+    "定首帧与尾帧，确保两帧构图接近以便循环。",
+    "选一种主运动 + 一种辅助运动，不要叠加三种以上。",
+    "生成后检查循环接缝。"
+  ],
+  "checks": [
+    "循环接缝无跳变",
+    "运动速度均匀",
+    "无穿模、无物体漂移",
+    "分辨率与时长符合平台限制",
+    "GIF 体积可控"
+  ],
+  "output": "1 段 3–6 秒循环（GIF + MP4）。",
+  "notes": [
+    "常见翻车：镜头乱飞、结尾回不到开头、GIF 十几兆。",
+    "循环优先，动效克制。"
+  ],
+  "sourceRefs": [
+    {
+      "title": "动态海报",
+      "author": "Jackson",
+      "tryCount": 130,
+      "favoriteCount": 100,
+      "usage": "method-only"
+    },
+    {
+      "title": "交互动态生成",
+      "author": "设计师阿柑",
+      "tryCount": 30,
+      "favoriteCount": 68,
+      "usage": "method-only"
+    },
+    {
+      "title": "拼贴风格MG动画",
+      "author": "托尼三三",
+      "tryCount": 253,
+      "favoriteCount": 227,
+      "usage": "method-only"
+    }
+  ],
+  "files": {
+    "skill": "SKILL.md",
+    "prompt": "prompt.md"
+  },
+  "negativePrompt": "扁平死板无景深层次，主体变形或运动模糊过度导致看不清，光影平淡无方向感，画面边缘撕裂伪影，色彩断层，水印字幕"
+}

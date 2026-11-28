@@ -1,0 +1,64 @@
+{
+  "key": "style.handdrawn",
+  "name": "手绘咖啡插画风",
+  "category": "H 风格包",
+  "priority": "P2",
+  "version": "1.0",
+  "status": "ready_not_wired",
+  "purpose": "保留主体结构特征，转绘为松弛温暖的钢笔淡彩与手绘咖啡馆插画风格",
+  "notFor": "不做写实、不做 3D。",
+  "inputs": [
+    {
+      "k": "base_image",
+      "label": "主体",
+      "type": "image",
+      "required": true
+    },
+    {
+      "k": "palette",
+      "label": "配色",
+      "type": "enum",
+      "options": [
+        "奶油大地色",
+        "莫兰迪",
+        "高饱和撞色"
+      ],
+      "required": false
+    }
+  ],
+  "locks": [
+    "主体识别特征保留（姿态/物件）。",
+    "线条粗细统一。",
+    "配色不超过 5 色。"
+  ],
+  "steps": [
+    "提取主体轮廓与关键特征。",
+    "套用风格三要素：粗线、平涂、纸纹。",
+    "统一噪点与纹理强度。"
+  ],
+  "checks": [
+    "线条粗细一致",
+    "色块平涂无渐变",
+    "纸纹强度统一",
+    "主体仍可识别",
+    "留白合理"
+  ],
+  "output": "1–3 版。",
+  "notes": [
+    "常见翻车：线条忽粗忽细、色块里混进写实渐变。"
+  ],
+  "sourceRefs": [
+    {
+      "title": "Naive Hand-drawn Office Worker Coffee",
+      "author": "左岸Clove",
+      "tryCount": 4057,
+      "favoriteCount": 1720,
+      "usage": "method-only"
+    }
+  ],
+  "files": {
+    "skill": "SKILL.md",
+    "prompt": "prompt.md"
+  },
+  "negativePrompt": "照片级生硬写实，3D渲染塑料感，机械死板的矢量直线，高饱和荧光刺眼色彩，无纸张肌理，涂抹脏乱浑浊，丢失原图主体结构"
+}

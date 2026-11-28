@@ -1,0 +1,77 @@
+{
+  "key": "graphic.social-cover",
+  "name": "社媒封面",
+  "category": "D 平面与传播",
+  "priority": "P1",
+  "version": "1.0",
+  "status": "ready_not_wired",
+  "purpose": "兼具审美格调与社媒传播力的社交平台封面图（支持极简、杂志、拼贴等风格）",
+  "notFor": "不做信息流广告素材。",
+  "inputs": [
+    {
+      "k": "title",
+      "label": "标题",
+      "type": "text",
+      "required": true
+    },
+    {
+      "k": "ratio",
+      "label": "比例",
+      "type": "enum",
+      "options": [
+        "3:4",
+        "1:1",
+        "16:9"
+      ],
+      "required": true
+    },
+    {
+      "k": "style",
+      "label": "风格",
+      "type": "enum",
+      "options": [
+        "清爽图文",
+        "实拍感",
+        "手绘",
+        "拼贴"
+      ],
+      "required": false
+    }
+  ],
+  "locks": [
+    "标题逐字保留。",
+    "平台安全区内的文字不被裁切。",
+    "风格统一，不混搭。"
+  ],
+  "steps": [
+    "定标题断行与主次。",
+    "选底图与风格。",
+    "出 3 版，检查在信息流里的辨识度。"
+  ],
+  "checks": [
+    "标题在小图可读",
+    "安全区正确",
+    "风格统一",
+    "无多余装饰",
+    "与内容调性一致"
+  ],
+  "output": "3 版封面。",
+  "notes": [
+    "常见翻车：标题太长、花字太多、缩略图看不清。",
+    "标题超过 12 字就拆行。"
+  ],
+  "sourceRefs": [
+    {
+      "title": "小红书封面",
+      "author": "设计师张一",
+      "tryCount": 1324,
+      "favoriteCount": 469,
+      "usage": "method-only"
+    }
+  ],
+  "files": {
+    "skill": "SKILL.md",
+    "prompt": "prompt.md"
+  },
+  "negativePrompt": "风格不伦不类，关键视觉元素贴近边缘易被平台裁切，背景花哨喧宾夺主，廉价滤镜感，乱码错别字，低分辨率模糊，水印"
+}

@@ -1,0 +1,65 @@
+{
+  "key": "style.new-chinese",
+  "name": "新中式营造风",
+  "category": "H 风格包",
+  "priority": "P2",
+  "version": "1.0",
+  "status": "ready_not_wired",
+  "purpose": "融合宋式营造美学、框景留白与东方矿物色系，生成宁静雅致的新中式空间/器物视觉",
+  "notFor": "不做古建复原、不做纯水墨。",
+  "inputs": [
+    {
+      "k": "base_image",
+      "label": "主体",
+      "type": "image",
+      "required": true
+    },
+    {
+      "k": "palette",
+      "label": "色系",
+      "type": "enum",
+      "options": [
+        "黛青",
+        "赭石",
+        "墨黑",
+        "月白"
+      ],
+      "required": false
+    }
+  ],
+  "locks": [
+    "空间结构与主体比例不变。",
+    "不添加与主题无关的传统符号。",
+    "留白比例不少于 30%。"
+  ],
+  "steps": [
+    "定主色与留白区域。",
+    "用材质的「旧」与构图的「简」建立中式气质。",
+    "克制使用纹样，最多一处。"
+  ],
+  "checks": [
+    "留白充足",
+    "符号使用克制",
+    "色彩不艳俗",
+    "结构未变",
+    "整体气质统一"
+  ],
+  "output": "1–2 版。",
+  "notes": [
+    "常见翻车：堆满窗棂、祥云、红灯笼。"
+  ],
+  "sourceRefs": [
+    {
+      "title": "Yingzao · 营造",
+      "author": "歸藏",
+      "tryCount": 1695,
+      "favoriteCount": 776,
+      "usage": "method-only"
+    }
+  ],
+  "files": {
+    "skill": "SKILL.md",
+    "prompt": "prompt.md"
+  },
+  "negativePrompt": "大红大金俗艳土味中式，繁复厚重的清式雕花堆砌，猪肝红亮光漆家具，荧光彩色灯带，毫无留白的拥挤构图，塑料假盆景，透视变形"
+}

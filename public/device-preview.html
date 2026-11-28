@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>6 端同屏实时预览台 · 一测全通</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b0d13;
+      --panel: #141824;
+      --border: rgba(255, 255, 255, 0.09);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      height: 54px;
+      padding: 0 20px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      position: sticky;
+      top: 0;
+      z-index: 50;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 14px;
+    }
+    .badge {
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.14);
+      color: var(--accent);
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    button {
+      height: 32px;
+      padding: 0 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    button:hover { background: rgba(255, 255, 255, 0.1); }
+    button.active {
+      background: var(--text);
+      color: #0b0d13;
+      border-color: var(--text);
+    }
+    main {
+      flex: 1;
+      padding: 20px;
+      display: grid;
+      gap: 20px;
+      grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+      align-items: start;
+    }
+    main.single-mode {
+      grid-template-columns: 1fr;
+      justify-items: center;
+    }
+    .device-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+    .device-header {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+    }
+    .device-title { font-weight: 700; }
+    .device-meta { color: var(--muted); font-family: monospace; font-size: 11px; }
+    .viewport-stage {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      position: relative;
+      padding: 6px 0;
+    }
+    /* 真机拟物硬件外壳系统 */
+    .hw-scaler {
+      transform-origin: top center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      position: relative;
+    }
+    .hw-chassis {
+      position: relative;
+      background: #090a0f;
+      box-shadow:
+        0 24px 60px rgba(0, 0, 0, 0.65),
+        inset 0 0 0 2px rgba(255, 255, 255, 0.22),
+        inset 0 0 0 5px #1e222d;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .hw-screen {
+      position: relative;
+      overflow: hidden;
+      background: #fff;
+      box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25);
+    }
+    /* iPhone 15 Pro 钛金属机身 + 灵动岛大圆角 + 物理侧键 */
+    .hw-chassis[data-device="iphone"] {
+      padding: 14px;
+      border-radius: 56px;
+      background: linear-gradient(145deg, #2b2e36 0%, #15171c 50%, #252830 100%);
+      box-shadow:
+        0 25px 60px rgba(0, 0, 0, 0.7),
+        inset 0 0 0 2px #7c828d,
+        inset 0 0 0 5px #181a20;
+    }
+    .hw-chassis[data-device="iphone"] .hw-screen {
+      border-radius: 44px;
+    }
+    /* Pixel 8 铝合金机身 + 34px 圆角 */
+    .hw-chassis[data-device="android-phone"] {
+      padding: 12px;
+      border-radius: 44px;
+      background: linear-gradient(145deg, #22262e 0%, #111318 100%);
+      box-shadow:
+        0 25px 60px rgba(0, 0, 0, 0.7),
+        inset 0 0 0 2px #525866,
+        inset 0 0 0 4px #14171d;
+    }
+    .hw-chassis[data-device="android-phone"] .hw-screen {
+      border-radius: 34px;
+    }
+    /* Android 平板 11" 窄边机身 */
+    .hw-chassis[data-device="android-tablet"] {
+      padding: 18px;
+      border-radius: 34px;
+      background: linear-gradient(145deg, #262932 0%, #14161c 100%);
+      box-shadow:
+        0 25px 60px rgba(0, 0, 0, 0.7),
+        inset 0 0 0 2px #5b6270;
+    }
+    .hw-chassis[data-device="android-tablet"] .hw-screen {
+      border-radius: 20px;
+    }
+    /* iPad Air 太空灰 CNC 一体成型机身 */
+    .hw-chassis[data-device="ipad"] {
+      padding: 22px;
+      border-radius: 38px;
+      background: linear-gradient(145deg, #323640 0%, #181a20 100%);
+      box-shadow:
+        0 25px 60px rgba(0, 0, 0, 0.7),
+        inset 0 0 0 2px #858b98,
+        inset 0 0 0 5px #1d2026;
+    }
+    .hw-chassis[data-device="ipad"] .hw-screen {
+      border-radius: 22px;
+    }
+    /* macOS MacBook Air 屏幕顶盖 + 铝合金键盘底座 */
+    .hw-chassis[data-device="macos"] {
+      padding: 14px 14px 18px 14px;
+      border-radius: 22px 22px 4px 4px;
+      background: #14161b;
+      box-shadow:
+        0 20px 50px rgba(0, 0, 0, 0.65),
+        inset 0 0 0 2px #5c6270;
+    }
+    .hw-chassis[data-device="macos"] .hw-screen {
+      border-radius: 10px 10px 0 0;
+    }
+    .macbook-base {
+      width: calc(100% + 110px);
+      height: 20px;
+      background: linear-gradient(180deg, #9aa1ae 0%, #686f7d 55%, #3d424d 100%);
+      border-radius: 2px 2px 16px 16px;
+      position: relative;
+      box-shadow: 0 14px 30px rgba(0, 0, 0, 0.65);
+      display: flex;
+      justify-content: center;
+    }
+    .macbook-notch {
+      width: 140px;
+      height: 8px;
+      background: #4d5360;
+      border-radius: 0 0 8px 8px;
+      box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.6);
+    }
+    /* Windows 桌面显示器窄边框 + 金属底座支架 */
+    .hw-chassis[data-device="windows"] {
+      padding: 10px 10px 22px 10px;
+      border-radius: 12px;
+      background: #16181f;
+      box-shadow:
+        0 20px 50px rgba(0, 0, 0, 0.65),
+        inset 0 0 0 2px #474d59;
+    }
+    .hw-chassis[data-device="windows"] .hw-screen {
+      border-radius: 4px;
+    }
+    .monitor-stand-neck {
+      width: 90px;
+      height: 36px;
+      background: linear-gradient(90deg, #3c414c, #6c7382, #3c414c);
+      box-shadow: inset 0 4px 8px rgba(0, 0, 0, 0.5);
+    }
+    .monitor-stand-base {
+      width: 280px;
+      height: 12px;
+      background: linear-gradient(180deg, #7d8594, #454a56);
+      border-radius: 6px 6px 2px 2px;
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.6);
+    }
+    /* 物理侧边按键（静音键/音量键/电源键） */
+    .hw-btn {
+      position: absolute;
+      background: linear-gradient(180deg, #7c828d, #454a54);
+      border-radius: 3px;
+    }
+    iframe {
+      border: 0;
+      background: #fff;
+      display: block;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span>全端同屏实时预览台</span>
+      <span class="badge">6 端同步仿真</span>
+    </div>
+    <div class="controls" id="mode-buttons"></div>
+    <div class="controls">
+      <button id="toggle-mirror" class="active" title="在任意一台设备内点击、输入、滚动，其余 5 台设备实时同步执行">🔗 镜像同步: 开启</button>
+      <button id="toggle-kb">弹出软键盘 (280px)</button>
+      <button id="reload-all">全部刷新</button>
+    </div>
+  </header>
+  <main id="stage"></main>
+
+  <script>
+    const DEVICES = [
+      { id: 'iphone', name: 'iPhone 15 Pro (iOS · 灵动岛)', width: 393, height: 852, scale: 0.48, isMobile: true, hasTouch: true, safeTop: 59, safeBottom: 34 },
+      { id: 'android-phone', name: 'Android 手机 (Pixel 8 · 挖孔屏)', width: 412, height: 915, scale: 0.45, isMobile: true, hasTouch: true, safeTop: 28, safeBottom: 24 },
+      { id: 'android-tablet', name: 'Android 平板 11" (竖屏)', width: 800, height: 1120, scale: 0.38, isMobile: true, hasTouch: true, safeTop: 24, safeBottom: 20 },
+      { id: 'ipad', name: 'iPad Air (iPadOS · 竖屏)', width: 820, height: 1180, scale: 0.36, isMobile: true, hasTouch: true, safeTop: 24, safeBottom: 20 },
+      { id: 'macos', name: 'macOS 笔记本 (红黄绿灯)', width: 1280, height: 800, scale: 0.32, isMobile: false, hasTouch: false, safeTop: 38, safeBottom: 0, macTraffic: true },
+      { id: 'windows', name: 'Windows 桌面', width: 1440, height: 900, scale: 0.29, isMobile: false, hasTouch: false, safeTop: 0, safeBottom: 0 },
+    ];
+
+    let activeFilter = 'all';
+    let keyboardOpen = false;
+    let mirrorEnabled = true;
+    let isMirroring = false;
+    const stage = document.getElementById('stage');
+    const modeButtons = document.getElementById('mode-buttons');
+    const toggleKbBtn = document.getElementById('toggle-kb');
+    const toggleMirrorBtn = document.getElementById('toggle-mirror');
+
+    /**
+     * 提取跨设备语义定位描述符：
+     * 即使手机端按钮在底部导航栏 ([data-mobile-tabbar])、桌面端按钮在左侧栏 (aside)，
+     * 只要 aria-label / title / 文本一致（例如「工作区」「设置」「选用技能」），就能跨端精准映射点击。
+     */
+    function buildTargetDescriptor(el, doc) {
+      if (!el || el === doc.body || el === doc.documentElement) return null;
+      const interactive = el.closest('button, a, input, textarea, select, [role="button"], [role="tab"], [data-task-card-id], [data-skill-id]') || el;
+      const tag = interactive.tagName.toLowerCase();
+      const ariaLabel = interactive.getAttribute('aria-label');
+      const title = interactive.getAttribute('title');
+      const placeholder = interactive.getAttribute('placeholder');
+      const nameAttr = interactive.getAttribute('name');
+      const dataSkillId = interactive.getAttribute('data-skill-id');
+      const text = (interactive.innerText || interactive.textContent || '').trim().slice(0, 40);
+
+      // 生成结构路径作为兜底
+      const path = [];
+      let cur = interactive;
+      while (cur && cur !== doc.body && path.length < 6) {
+        let seg = cur.tagName.toLowerCase();
+        if (cur.id) {
+          seg += `#${CSS.escape(cur.id)}`;
+          path.unshift(seg);
+          break;
+        }
+        const parent = cur.parentElement;
+        if (parent) {
+          const siblings = Array.from(parent.children).filter((c) => c.tagName === cur.tagName);
+          if (siblings.length > 1) {
+            seg += `:nth-of-type(${siblings.indexOf(cur) + 1})`;
+          }
+        }
+        path.unshift(seg);
+        cur = parent;
+      }
+
+      return {
+        tag,
+        ariaLabel,
+        title,
+        placeholder,
+        nameAttr,
+        dataSkillId,
+        text,
+        selectorPath: path.join(' > '),
+      };
+    }
+
+    /**
+     * 在目标设备的 DOM 中按优先级匹配等价元素
+     */
+    function resolveTargetElement(doc, desc) {
+      if (!doc || !desc) return null;
+      const isVisible = (node) => {
+        if (!node || !node.getBoundingClientRect) return false;
+        const r = node.getBoundingClientRect();
+        return r.width > 0 && r.height > 0;
+      };
+
+      if (desc.dataSkillId) {
+        const bySkill = Array.from(doc.querySelectorAll(`[data-skill-id="${CSS.escape(desc.dataSkillId)}"]`)).find(isVisible);
+        if (bySkill) return bySkill;
+      }
+      if (desc.ariaLabel) {
+        const byAria = Array.from(doc.querySelectorAll(`[aria-label="${CSS.escape(desc.ariaLabel)}"]`)).find(isVisible);
+        if (byAria) return byAria;
+      }
+      if (desc.title) {
+        const byTitle = Array.from(doc.querySelectorAll(`[title="${CSS.escape(desc.title)}"]`)).find(isVisible);
+        if (byTitle) return byTitle;
+      }
+      if (desc.placeholder) {
+        const byPh = Array.from(doc.querySelectorAll(`${desc.tag}[placeholder="${CSS.escape(desc.placeholder)}"]`)).find(isVisible);
+        if (byPh) return byPh;
+      }
+      if (desc.tag === 'textarea' || desc.tag === 'input') {
+        const byInput = Array.from(doc.querySelectorAll(desc.tag)).find(isVisible);
+        if (byInput) return byInput;
+      }
+      if (desc.text && (desc.tag === 'button' || desc.tag === 'a')) {
+        const candidates = Array.from(doc.querySelectorAll('button, a, [role="button"], [role="tab"]')).filter(isVisible);
+        const exact = candidates.find((c) => (c.innerText || c.textContent || '').trim() === desc.text);
+        if (exact) return exact;
+      }
+      if (desc.selectorPath) {
+        try {
+          const byPath = doc.querySelector(desc.selectorPath);
+          if (isVisible(byPath)) return byPath;
+        } catch (_) {}
+      }
+      return null;
+    }
+
+    /**
+     * 触发 React 18/19 受控输入框的值更新
+     */
+    function setReactInputValue(el, win, value) {
+      const proto = el.tagName === 'TEXTAREA' ? win.HTMLTextAreaElement.prototype : win.HTMLInputElement.prototype;
+      const nativeSetter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+      if (nativeSetter) {
+        nativeSetter.call(el, value);
+      } else {
+        el.value = value;
+      }
+      el.dispatchEvent(new win.Event('input', { bubbles: true }));
+      el.dispatchEvent(new win.Event('change', { bubbles: true }));
+    }
+
+    function installMirrorListeners(sourceIframe, sourceDev) {
+      const win = sourceIframe.contentWindow;
+      const doc = sourceIframe.contentDocument;
+      if (!win || !doc || doc.__mirrorInstalled) return;
+      doc.__mirrorInstalled = true;
+
+      // 1. 镜像点击事件
+      doc.addEventListener(
+        'click',
+        (e) => {
+          if (!mirrorEnabled || isMirroring || !e.isTrusted) return;
+          const desc = buildTargetDescriptor(e.target, doc);
+          if (!desc) return;
+          isMirroring = true;
+          try {
+            document.querySelectorAll('iframe').forEach((targetIframe) => {
+              if (targetIframe === sourceIframe) return;
+              const targetDoc = targetIframe.contentDocument;
+              const match = resolveTargetElement(targetDoc, desc);
+              if (match && typeof match.click === 'function') {
+                match.click();
+              }
+            });
+          } finally {
+            setTimeout(() => {
+              isMirroring = false;
+            }, 30);
+          }
+        },
+        true,
+      );
+
+      // 2. 镜像文本输入事件（支持 React 受控 textarea / input）
+      doc.addEventListener(
+        'input',
+        (e) => {
+          if (!mirrorEnabled || isMirroring || !e.isTrusted) return;
+          const target = e.target;
+          if (!target || (target.tagName !== 'TEXTAREA' && target.tagName !== 'INPUT')) return;
+          const desc = buildTargetDescriptor(target, doc);
+          const nextValue = target.value;
+          isMirroring = true;
+          try {
+            document.querySelectorAll('iframe').forEach((targetIframe) => {
+              if (targetIframe === sourceIframe) return;
+              const targetWin = targetIframe.contentWindow;
+              const targetDoc = targetIframe.contentDocument;
+              const match = resolveTargetElement(targetDoc, desc);
+              if (match && targetWin) {
+                setReactInputValue(match, targetWin, nextValue);
+              }
+            });
+          } finally {
+            isMirroring = false;
+          }
+        },
+        true,
+      );
+
+      // 3. 镜像滚动位置（按百分比同步滚动容器或窗口）
+      doc.addEventListener(
+        'scroll',
+        (e) => {
+          if (!mirrorEnabled || isMirroring) return;
+          const scroller = e.target === doc ? doc.scrollingElement : e.target;
+          if (!scroller || !scroller.scrollHeight) return;
+          const maxScrollY = scroller.scrollHeight - scroller.clientHeight;
+          const ratioY = maxScrollY > 0 ? scroller.scrollTop / maxScrollY : 0;
+          const desc = e.target === doc ? { isRoot: true } : buildTargetDescriptor(scroller, doc);
+
+          isMirroring = true;
+          try {
+            document.querySelectorAll('iframe').forEach((targetIframe) => {
+              if (targetIframe === sourceIframe) return;
+              const targetDoc = targetIframe.contentDocument;
+              if (!targetDoc) return;
+              const targetScroller = desc?.isRoot
+                ? targetDoc.scrollingElement
+                : resolveTargetElement(targetDoc, desc);
+              if (targetScroller && targetScroller.scrollHeight > targetScroller.clientHeight) {
+                targetScroller.scrollTop = ratioY * (targetScroller.scrollHeight - targetScroller.clientHeight);
+              }
+            });
+          } finally {
+            setTimeout(() => {
+              isMirroring = false;
+            }, 16);
+          }
+        },
+        true,
+      );
+    }
+
+    function injectHardwareEnvironment(iframe, dev) {
+      try {
+        const win = iframe.contentWindow;
+        const doc = iframe.contentDocument;
+        if (!win || !doc) return;
+
+        if (dev.macTraffic) {
+          Object.defineProperty(win.navigator, 'platform', { configurable: true, get: () => 'MacIntel' });
+        }
+        if (dev.hasTouch) {
+          Object.defineProperty(win.navigator, 'maxTouchPoints', { configurable: true, get: () => 5 });
+          // 将桌面鼠标 PointerEvent 1:1 映射为真机 touch 触控事件，确保画布单指拖拽平移与触控手势与真机完全一致
+          if (win.PointerEvent && !win.__touchPointerPatched) {
+            win.__touchPointerPatched = true;
+            Object.defineProperty(win.PointerEvent.prototype, 'pointerType', {
+              configurable: true,
+              get: () => 'touch',
+            });
+          }
+        }
+
+        const root = doc.documentElement;
+        if (dev.isMobile) {
+          root.style.setProperty('--safe-area-inset-top', `${dev.safeTop}px`);
+          root.style.setProperty('--safe-area-inset-bottom', `${dev.safeBottom}px`);
+        }
+
+        const statusIconsSvg = `
+          <span style="display:inline-flex;align-items:center;gap:5px;">
+            <svg width="15" height="11" viewBox="0 0 15 11" fill="currentColor"><rect x="0.5" y="7" width="2.2" height="3.5" rx="0.6"/><rect x="4" y="5" width="2.2" height="5.5" rx="0.6"/><rect x="7.5" y="3" width="2.2" height="7.5" rx="0.6"/><rect x="11" y="0.8" width="2.2" height="9.7" rx="0.6"/></svg>
+            <svg width="14" height="11" viewBox="0 0 16 12" fill="currentColor"><path d="M8 9.2a1.4 1.4 0 1 0 0 2.8 1.4 1.4 0 0 0 0-2.8zm-3.6-1.8a5.2 5.2 0 0 1 7.2 0l1.2-1.2a6.9 6.9 0 0 0-9.6 0l1.2 1.2zm-2.6-2.6a8.9 8.9 0 0 1 12.4 0l1.2-1.2a10.6 10.6 0 0 0-14.8 0l1.2 1.2z"/></svg>
+            <svg width="22" height="11" viewBox="0 0 24 12" fill="none"><rect x="0.8" y="1" width="19.5" height="10" rx="3" stroke="currentColor" stroke-width="1.3"/><rect x="2.5" y="2.7" width="16" height="6.6" rx="1.6" fill="currentColor"/><path d="M21.8 4.2v3.6a1.6 1.6 0 0 0 0-3.6z" fill="currentColor"/></svg>
+          </span>`;
+
+        let overlay = doc.getElementById('__preview_hw_overlay__');
+        if (!overlay && doc.body) {
+          overlay = doc.createElement('div');
+          overlay.id = '__preview_hw_overlay__';
+
+          if (dev.id === 'iphone') {
+            overlay.innerHTML += `
+              <div title="iPhone 15 Pro 灵动岛与状态栏物理安全区 (59px)" style="position:fixed;top:0;left:0;right:0;height:59px;z-index:2147483647;pointer-events:auto;display:flex;align-items:flex-start;justify-content:space-between;padding:15px 24px 0 28px;font-family:-apple-system,BlinkMacSystemFont,sans-serif;font-size:14px;font-weight:700;color:#0f172a;user-select:none;">
+                <span style="letter-spacing:-0.3px;">9:41</span>
+                <div style="position:absolute;left:50%;top:11px;transform:translateX(-50%);width:125px;height:36px;border-radius:999px;background:#050608;box-shadow:0 2px 10px rgba(0,0,0,0.35),inset 0 0 0 1px rgba(255,255,255,0.08);display:flex;align-items:center;justify-content:flex-end;padding-right:12px;gap:8px;">
+                  <span style="width:9px;height:9px;border-radius:999px;background:radial-gradient(circle at 35% 35%,#3b82f6,#0f172a 70%);border:1.5px solid #1e293b;"></span>
+                </div>
+                ${statusIconsSvg}
+              </div>`;
+          } else if (dev.id === 'android-phone') {
+            overlay.innerHTML += `
+              <div title="Pixel 8 挖孔相机与状态栏物理安全区 (28px)" style="position:fixed;top:0;left:0;right:0;height:${dev.safeTop}px;z-index:2147483647;pointer-events:auto;display:flex;align-items:center;justify-content:space-between;padding:0 20px;font-size:12px;font-weight:700;color:#1e293b;user-select:none;">
+                <span>9:41</span>
+                <span style="position:absolute;left:50%;top:7px;transform:translateX(-50%);width:13px;height:13px;border-radius:999px;background:radial-gradient(circle at 35% 35%,#38bdf8,#050608 65%);box-shadow:0 0 0 1.5px rgba(255,255,255,0.12);"></span>
+                ${statusIconsSvg}
+              </div>`;
+          } else if (dev.isMobile && dev.safeTop > 0) {
+            overlay.innerHTML += `
+              <div title="平板顶部状态栏物理安全区 (${dev.safeTop}px)" style="position:fixed;top:0;left:0;right:0;height:${dev.safeTop}px;z-index:2147483647;pointer-events:auto;display:flex;align-items:center;justify-content:space-between;padding:0 20px;font-size:12px;font-weight:600;color:#334155;user-select:none;">
+                <span>9:41 &nbsp;11月29日 周日</span>
+                ${statusIconsSvg}
+              </div>`;
+          }
+
+          if (dev.isMobile && dev.safeBottom > 0) {
+            const barWidth = dev.id === 'iphone' ? 138 : dev.id === 'android-phone' ? 112 : 160;
+            overlay.innerHTML += `
+              <div title="底部 Home Indicator / 手势导航条物理安全区 (${dev.safeBottom}px)" style="position:fixed;bottom:0;left:0;right:0;height:${dev.safeBottom}px;z-index:2147483647;pointer-events:auto;display:flex;align-items:flex-end;justify-content:center;padding-bottom:8px;">
+                <div style="width:${barWidth}px;height:5px;border-radius:999px;background:rgba(15,23,42,0.45);"></div>
+              </div>`;
+          }
+
+          if (dev.macTraffic) {
+            overlay.innerHTML += `
+              <div title="macOS 原生红黄绿灯物理禁区 (76×38px)" style="position:fixed;top:0;left:0;width:76px;height:38px;z-index:2147483647;pointer-events:auto;display:flex;align-items:center;gap:8px;padding-left:16px;">
+                <span style="width:12px;height:12px;border-radius:999px;background:#ff5f57;border:1px solid rgba(0,0,0,0.15);"></span>
+                <span style="width:12px;height:12px;border-radius:999px;background:#febc2e;border:1px solid rgba(0,0,0,0.15);"></span>
+                <span style="width:12px;height:12px;border-radius:999px;background:#28c840;border:1px solid rgba(0,0,0,0.15);"></span>
+              </div>`;
+          }
+
+          // 触控设备专属：44×44px 真机电容手指触点指示环（直观检验触控热区与单指平移）
+          if (dev.hasTouch) {
+            const touchDot = doc.createElement('div');
+            touchDot.id = '__preview_touch_dot__';
+            touchDot.style.cssText = 'position:fixed;left:-100px;top:-100px;width:44px;height:44px;margin-left:-22px;margin-top:-22px;border-radius:999px;background:rgba(56,189,248,0.16);border:1.5px solid rgba(56,189,248,0.65);pointer-events:none;z-index:2147483647;transition:transform 0.08s ease,background 0.08s ease,opacity 0.15s ease;opacity:0;';
+            overlay.appendChild(touchDot);
+
+            doc.addEventListener('pointermove', (e) => {
+              touchDot.style.left = `${e.clientX}px`;
+              touchDot.style.top = `${e.clientY}px`;
+              touchDot.style.opacity = '1';
+            }, true);
+            doc.addEventListener('pointerdown', (e) => {
+              touchDot.style.left = `${e.clientX}px`;
+              touchDot.style.top = `${e.clientY}px`;
+              touchDot.style.opacity = '1';
+              touchDot.style.transform = 'scale(0.84)';
+              touchDot.style.background = 'rgba(56,189,248,0.38)';
+            }, true);
+            doc.addEventListener('pointerup', () => {
+              touchDot.style.transform = 'scale(1)';
+              touchDot.style.background = 'rgba(56,189,248,0.16)';
+            }, true);
+            doc.addEventListener('pointerleave', () => {
+              touchDot.style.opacity = '0';
+            }, true);
+          }
+
+          doc.body.appendChild(overlay);
+        }
+
+        applyKeyboardToIframe(iframe, dev);
+        installMirrorListeners(iframe, dev);
+      } catch (e) {
+        console.warn('注入真机预览层失败:', e);
+      }
+    }
+
+    function applyKeyboardToIframe(iframe, dev) {
+      if (!dev.hasTouch) return;
+      try {
+        const win = iframe.contentWindow;
+        const doc = iframe.contentDocument;
+        if (!win || !doc) return;
+        const kbHeight = keyboardOpen ? 280 : 0;
+        const vv = win.visualViewport;
+        if (vv) {
+          Object.defineProperty(vv, 'height', {
+            configurable: true,
+            get: () => Math.max(200, win.innerHeight - kbHeight),
+          });
+          vv.dispatchEvent(new Event('resize'));
+        }
+        win.dispatchEvent(new Event('resize'));
+
+        let kbEl = doc.getElementById('__preview_kb__');
+        if (kbHeight > 0) {
+          if (!kbEl && doc.body) {
+            kbEl = doc.createElement('div');
+            kbEl.id = '__preview_kb__';
+            doc.body.appendChild(kbEl);
+          }
+          if (kbEl) {
+            kbEl.style.cssText = `position:fixed;bottom:0;left:0;right:0;height:${kbHeight}px;z-index:2147483646;pointer-events:auto;background:rgba(15,23,42,0.92);backdrop-filter:blur(12px);color:#cbd5e1;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:system-ui,sans-serif;font-size:13px;font-weight:600;border-top:1px solid rgba(255,255,255,0.15);`;
+            kbEl.innerHTML = '<div>系统软键盘仿真层 (280px)</div><div style="font-size:11px;color:#94a3b8;margin-top:4px;">输入框已自动抬升至软键盘上方 · 底部导航自动收起</div>';
+          }
+        } else if (kbEl) {
+          kbEl.remove();
+        }
+      } catch (e) {
+        // ignore
+      }
+    }
+
+    function renderButtons() {
+      const items = [{ id: 'all', name: '6 端同屏矩阵' }, ...DEVICES];
+      modeButtons.innerHTML = '';
+      for (const item of items) {
+        const btn = document.createElement('button');
+        btn.textContent = item.name;
+        if (item.id === activeFilter) btn.classList.add('active');
+        btn.onclick = () => {
+          activeFilter = item.id;
+          renderButtons();
+          renderStage();
+        };
+        modeButtons.appendChild(btn);
+      }
+    }
+
+    function renderStage() {
+      stage.innerHTML = '';
+      const isSingle = activeFilter !== 'all';
+      stage.classList.toggle('single-mode', isSingle);
+      const list = isSingle ? DEVICES.filter((d) => d.id === activeFilter) : DEVICES;
+
+      for (const dev of list) {
+        const extraFrameH = dev.id === 'windows' ? 80 : dev.id === 'macos' ? 56 : 44;
+        const extraFrameW = dev.id === 'macos' ? 140 : 44;
+        const scale = isSingle
+          ? Math.min(0.95, (window.innerHeight - 150) / (dev.height + extraFrameH))
+          : dev.scale;
+        const card = document.createElement('div');
+        card.className = 'device-card';
+        if (isSingle) {
+          card.style.width = `${Math.round((dev.width + extraFrameW) * scale) + 48}px`;
+        }
+
+        const header = document.createElement('div');
+        header.className = 'device-header';
+        header.innerHTML = `<span class="device-title">${dev.name}</span><span class="device-meta">${dev.width} × ${dev.height} · 安全区 Top:${dev.safeTop} Bottom:${dev.safeBottom} (${Math.round(scale * 100)}%)</span>`;
+
+        const wrap = document.createElement('div');
+        wrap.className = 'viewport-stage';
+        wrap.style.height = `${Math.round((dev.height + extraFrameH) * scale)}px`;
+
+        const scaler = document.createElement('div');
+        scaler.className = 'hw-scaler';
+        scaler.style.transform = `scale(${scale})`;
+
+        const chassis = document.createElement('div');
+        chassis.className = 'hw-chassis';
+        chassis.dataset.device = dev.id;
+
+        // 拟真物理侧键（静音键 / 音量加减 / 电源键）
+        if (dev.id === 'iphone') {
+          chassis.innerHTML += `
+            <span class="hw-btn" style="left:-4px;top:116px;width:4px;height:28px;" title="Action 动作按钮"></span>
+            <span class="hw-btn" style="left:-4px;top:164px;width:4px;height:56px;" title="音量 +"></span>
+            <span class="hw-btn" style="left:-4px;top:232px;width:4px;height:56px;" title="音量 -"></span>
+            <span class="hw-btn" style="right:-4px;top:186px;width:4px;height:84px;" title="侧边电源键"></span>`;
+        } else if (dev.id === 'android-phone') {
+          chassis.innerHTML += `
+            <span class="hw-btn" style="right:-4px;top:150px;width:4px;height:44px;" title="电源键"></span>
+            <span class="hw-btn" style="right:-4px;top:212px;width:4px;height:86px;" title="音量调节键"></span>`;
+        } else if (dev.id === 'ipad' || dev.id === 'android-tablet') {
+          chassis.innerHTML += `
+            <span class="hw-btn" style="top:-4px;right:68px;width:46px;height:4px;" title="顶部 Touch ID / 电源键"></span>
+            <span class="hw-btn" style="right:-4px;top:84px;width:4px;height:48px;" title="音量 +"></span>
+            <span class="hw-btn" style="right:-4px;top:144px;width:4px;height:48px;" title="音量 -"></span>`;
+        }
+
+        const screen = document.createElement('div');
+        screen.className = 'hw-screen';
+        screen.style.width = `${dev.width}px`;
+        screen.style.height = `${dev.height}px`;
+
+        const iframe = document.createElement('iframe');
+        iframe.src = '/?device=' + dev.id;
+        iframe.dataset.deviceId = dev.id;
+        iframe.style.width = `${dev.width}px`;
+        iframe.style.height = `${dev.height}px`;
+        iframe.onload = () => injectHardwareEnvironment(iframe, dev);
+
+        screen.appendChild(iframe);
+        chassis.appendChild(screen);
+        scaler.appendChild(chassis);
+
+        if (dev.id === 'macos') {
+          const base = document.createElement('div');
+          base.className = 'macbook-base';
+          base.innerHTML = '<div class="macbook-notch"></div>';
+          scaler.appendChild(base);
+        } else if (dev.id === 'windows') {
+          const neck = document.createElement('div');
+          neck.className = 'monitor-stand-neck';
+          const standBase = document.createElement('div');
+          standBase.className = 'monitor-stand-base';
+          scaler.appendChild(neck);
+          scaler.appendChild(standBase);
+        }
+
+        wrap.appendChild(scaler);
+        card.appendChild(header);
+        card.appendChild(wrap);
+        stage.appendChild(card);
+      }
+    }
+
+    toggleMirrorBtn.onclick = () => {
+      mirrorEnabled = !mirrorEnabled;
+      toggleMirrorBtn.classList.toggle('active', mirrorEnabled);
+      toggleMirrorBtn.textContent = mirrorEnabled ? '🔗 镜像同步: 开启' : '⛓️‍💥 镜像同步: 关闭';
+    };
+
+    toggleKbBtn.onclick = () => {
+      keyboardOpen = !keyboardOpen;
+      toggleKbBtn.classList.toggle('active', keyboardOpen);
+      toggleKbBtn.textContent = keyboardOpen ? '收起软键盘 (280px)' : '弹出软键盘 (280px)';
+      document.querySelectorAll('iframe').forEach((f) => {
+        const dev = DEVICES.find((d) => d.id === f.dataset.deviceId);
+        if (dev) applyKeyboardToIframe(f, dev);
+      });
+    };
+
+    document.getElementById('reload-all').onclick = () => {
+      document.querySelectorAll('iframe').forEach((f) => f.contentWindow?.location.reload());
+    };
+
+    renderButtons();
+    renderStage();
+  </script>
+</body>
+</html>

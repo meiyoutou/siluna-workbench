@@ -1,0 +1,87 @@
+{
+  "key": "retouch.before-after",
+  "name": "改造前/后对比",
+  "category": "B 改造与材质",
+  "priority": "P0",
+  "version": "1.0",
+  "status": "ready_not_wired",
+  "purpose": "基于改造前实拍照片，同机位生成结构严丝合缝的改造后对比效果图",
+  "notFor": "不做结构改造（拆墙/加层）、不做两个不同空间的拼接。",
+  "inputs": [
+    {
+      "k": "before_image",
+      "label": "改造前照片",
+      "type": "image",
+      "required": true
+    },
+    {
+      "k": "scope",
+      "label": "改造范围",
+      "type": "multi",
+      "options": [
+        "表面材质",
+        "软装家具",
+        "景观",
+        "照明",
+        "全改"
+      ],
+      "required": true
+    },
+    {
+      "k": "target_style",
+      "label": "目标风格",
+      "type": "text",
+      "required": false
+    },
+    {
+      "k": "layout",
+      "label": "对比版式",
+      "type": "enum",
+      "options": [
+        "左右并排",
+        "上下",
+        "滑轨对比",
+        "三选一"
+      ],
+      "required": false
+    }
+  ],
+  "locks": [
+    "墙体、梁柱、门窗、楼梯的位置与数量完全一致。",
+    "相机机位、视角、焦距完全一致。",
+    "原图中不可移除的元素不得消失。",
+    "改造范围外的东西不动。"
+  ],
+  "steps": [
+    "提取结构骨架：把不可动的墙、柱、窗、楼梯列出来。",
+    "列改造清单：每一项写「从什么改成什么」，不写模糊形容词。",
+    "生成 after，再与原图逐项对齐结构。"
+  ],
+  "checks": [
+    "结构逐项对齐（窗数、门位、梁位）",
+    "透视与视角无漂移",
+    "原图元素未被无故删除",
+    "新增元素在改造范围内",
+    "光线方向与前后一致",
+    "对比版式文字标注清晰"
+  ],
+  "output": "before/after 成对图 + 对比版式（默认左右并排，可选上下或滑轨）。",
+  "notes": [
+    "常见翻车：改着改着把窗改了、把层高改了、把机位挪了。",
+    "先锁结构，再谈风格。"
+  ],
+  "sourceRefs": [
+    {
+      "title": "前后对比图",
+      "author": "周远视觉实验室",
+      "tryCount": 378,
+      "favoriteCount": 145,
+      "usage": "method-only"
+    }
+  ],
+  "files": {
+    "skill": "SKILL.md",
+    "prompt": "prompt.md"
+  },
+  "negativePrompt": "机位移动或视角偏移，承重墙与门窗位置改变，非改造区域被意外重绘，改造区与原图透视脱节，拼接硬边，廉价贴图质感，模糊失真"
+}

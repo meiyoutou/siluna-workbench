@@ -1,0 +1,403 @@
+{
+  "kit": "builtin-skill-kit",
+  "version": "1.0.0",
+  "generatedAt": "2026-11-10",
+  "status": "wired",
+  "note": "技能包已接入工作台生图技能体系，按 key 读取 skills/<key>/prompt.md 与 skill.json。",
+  "total": 27,
+  "byCategory": {
+    "A 空间与场地": 5,
+    "B 改造与材质": 2,
+    "C 产品与电商": 5,
+    "D 平面与传播": 6,
+    "E 动态": 1,
+    "F UI 与网页": 2,
+    "G 角色与配景": 2,
+    "H 风格包": 4
+  },
+  "byPriority": {
+    "P0": 7,
+    "P1": 10,
+    "P2": 10
+  },
+  "skeleton": [
+    "适用范围",
+    "输入契约",
+    "保真清单",
+    "执行流程",
+    "出图自检门",
+    "交付规格"
+  ],
+  "skills": [
+    {
+      "key": "space.commercial-photo",
+      "name": "商业空间摄影",
+      "category": "A 空间与场地",
+      "priority": "P0",
+      "path": "skills/space.commercial-photo/",
+      "inputs": [
+        "base_image",
+        "space_type",
+        "brand_tone",
+        "shot_pref",
+        "ratio"
+      ],
+      "outputs": "3 版不同机位（或指定机位 1–2 版），每版附一行说明：机位 / 光位 / 焦段感。"
+    },
+    {
+      "key": "space.facade",
+      "name": "建筑外观效果图",
+      "category": "A 空间与场地",
+      "priority": "P0",
+      "path": "skills/space.facade/",
+      "inputs": [
+        "base_image",
+        "building_type",
+        "view",
+        "time_of_day",
+        "context"
+      ],
+      "outputs": "按时段输出（默认日景+黄昏+夜景三档），每档 1 版；可指定 2 个机位。"
+    },
+    {
+      "key": "space.landscape",
+      "name": "景观庭院效果图",
+      "category": "A 空间与场地",
+      "priority": "P1",
+      "path": "skills/space.landscape/",
+      "inputs": [
+        "base_image",
+        "site_type",
+        "style",
+        "must_have",
+        "season"
+      ],
+      "outputs": "主景 + 对景 2–3 版，附元素清单与植物配置说明。"
+    },
+    {
+      "key": "space.interior-styling",
+      "name": "室内软装方案",
+      "category": "A 空间与场地",
+      "priority": "P0",
+      "path": "skills/space.interior-styling/",
+      "inputs": [
+        "base_image",
+        "room_type",
+        "area",
+        "budget",
+        "keep"
+      ],
+      "outputs": "策略 3 案 → 选定 1 案；交付搭配板 + 家具清单（名称/建议尺寸/数量/材质）。"
+    },
+    {
+      "key": "space.lighting",
+      "name": "灯光时段变体",
+      "category": "A 空间与场地",
+      "priority": "P0",
+      "path": "skills/space.lighting/",
+      "inputs": [
+        "base_image",
+        "time_slots",
+        "light_type"
+      ],
+      "outputs": "所选时段的同机位版本（最多 4 版），附色温与光比说明。"
+    },
+    {
+      "key": "retouch.before-after",
+      "name": "改造前/后对比",
+      "category": "B 改造与材质",
+      "priority": "P0",
+      "path": "skills/retouch.before-after/",
+      "inputs": [
+        "before_image",
+        "scope",
+        "target_style",
+        "layout"
+      ],
+      "outputs": "before/after 成对图 + 对比版式（默认左右并排，可选上下或滑轨）。"
+    },
+    {
+      "key": "retouch.material-swap",
+      "name": "材质替换",
+      "category": "B 改造与材质",
+      "priority": "P0",
+      "path": "skills/retouch.material-swap/",
+      "inputs": [
+        "base_image",
+        "target",
+        "material",
+        "light"
+      ],
+      "outputs": "同一机位、不同材质 2–4 版，附材质名称与规格说明。"
+    },
+    {
+      "key": "product.scene",
+      "name": "产品场景图",
+      "category": "C 产品与电商",
+      "priority": "P0",
+      "path": "skills/product.scene/",
+      "inputs": [
+        "product_image",
+        "scene_type",
+        "mood",
+        "ratio"
+      ],
+      "outputs": "3 个场景方案各 1 版；默认 1:1，可按平台切换比例。"
+    },
+    {
+      "key": "commerce.main-images",
+      "name": "电商主图套件",
+      "category": "C 产品与电商",
+      "priority": "P1",
+      "path": "skills/commerce.main-images/",
+      "inputs": [
+        "product_image",
+        "platform",
+        "selling_points",
+        "white_bg"
+      ],
+      "outputs": "首图 1 + 卖点图 2–3 + 场景图 1 + 细节图 1，共 5–6 张。"
+    },
+    {
+      "key": "commerce.listing",
+      "name": "跨境 Listing 套图",
+      "category": "C 产品与电商",
+      "priority": "P1",
+      "path": "skills/commerce.listing/",
+      "inputs": [
+        "product_image",
+        "platforms",
+        "copy"
+      ],
+      "outputs": "每个平台 1 套（主图 + 3 张辅助图），附尺寸对照表。"
+    },
+    {
+      "key": "commerce.detail-page",
+      "name": "详情页长图",
+      "category": "C 产品与电商",
+      "priority": "P1",
+      "path": "skills/commerce.detail-page/",
+      "inputs": [
+        "product_image",
+        "sections",
+        "tone"
+      ],
+      "outputs": "分段图 + 拼接长图，附段落大纲。"
+    },
+    {
+      "key": "commerce.promo",
+      "name": "大促视觉",
+      "category": "C 产品与电商",
+      "priority": "P1",
+      "path": "skills/commerce.promo/",
+      "inputs": [
+        "campaign",
+        "assets",
+        "channels"
+      ],
+      "outputs": "主视觉 1 + 变体 2 + 渠道延展若干，附规范说明。"
+    },
+    {
+      "key": "graphic.poster",
+      "name": "海报设计",
+      "category": "D 平面与传播",
+      "priority": "P1",
+      "path": "skills/graphic.poster/",
+      "inputs": [
+        "brief",
+        "ratio",
+        "reference",
+        "copy"
+      ],
+      "outputs": "3 个方向各 1 版 → 选定方向深化 1 版。"
+    },
+    {
+      "key": "graphic.reference-poster",
+      "name": "参考图驱动海报",
+      "category": "D 平面与传播",
+      "priority": "P1",
+      "path": "skills/graphic.reference-poster/",
+      "inputs": [
+        "reference_images",
+        "copy",
+        "ratio"
+      ],
+      "outputs": "1–2 版，附参考图拆解说明。"
+    },
+    {
+      "key": "graphic.size-matrix",
+      "name": "投放素材尺寸矩阵",
+      "category": "D 平面与传播",
+      "priority": "P1",
+      "path": "skills/graphic.size-matrix/",
+      "inputs": [
+        "key_visual",
+        "copies",
+        "ratios"
+      ],
+      "outputs": "所选比例各 1 版 + 对照表。"
+    },
+    {
+      "key": "graphic.content-cover",
+      "name": "内容封面",
+      "category": "D 平面与传播",
+      "priority": "P1",
+      "path": "skills/graphic.content-cover/",
+      "inputs": [
+        "content_type",
+        "title",
+        "subject",
+        "ratio"
+      ],
+      "outputs": "2 版封面 + 缩略图预览。"
+    },
+    {
+      "key": "graphic.social-cover",
+      "name": "社媒封面",
+      "category": "D 平面与传播",
+      "priority": "P1",
+      "path": "skills/graphic.social-cover/",
+      "inputs": [
+        "title",
+        "ratio",
+        "style"
+      ],
+      "outputs": "3 版封面。"
+    },
+    {
+      "key": "graphic.proposal-board",
+      "name": "品牌提案板",
+      "category": "D 平面与传播",
+      "priority": "P2",
+      "path": "skills/graphic.proposal-board/",
+      "inputs": [
+        "reference_images",
+        "content",
+        "ratio"
+      ],
+      "outputs": "1 页提案板（可导出 PNG/PDF）。"
+    },
+    {
+      "key": "motion.showcase",
+      "name": "动态展示 / GIF",
+      "category": "E 动态",
+      "priority": "P2",
+      "path": "skills/motion.showcase/",
+      "inputs": [
+        "base_image",
+        "camera_moves",
+        "duration",
+        "format"
+      ],
+      "outputs": "1 段 3–6 秒循环（GIF + MP4）。"
+    },
+    {
+      "key": "ui.mobile",
+      "name": "移动端视觉",
+      "category": "F UI 与网页",
+      "priority": "P2",
+      "path": "skills/ui.mobile/",
+      "inputs": [
+        "screens",
+        "style",
+        "brand"
+      ],
+      "outputs": "页面视觉稿 + 设计令牌说明。"
+    },
+    {
+      "key": "ui.web",
+      "name": "Web 视觉",
+      "category": "F UI 与网页",
+      "priority": "P2",
+      "path": "skills/ui.web/",
+      "inputs": [
+        "sections",
+        "style",
+        "brand"
+      ],
+      "outputs": "分段视觉稿 + 栅格说明。"
+    },
+    {
+      "key": "people.scale-figures",
+      "name": "人物配景一致性",
+      "category": "G 角色与配景",
+      "priority": "P2",
+      "path": "skills/people.scale-figures/",
+      "inputs": [
+        "scene_image",
+        "people_count",
+        "activity"
+      ],
+      "outputs": "1–2 版配景图。"
+    },
+    {
+      "key": "people.character-sheet",
+      "name": "IP / 角色设定",
+      "category": "G 角色与配景",
+      "priority": "P2",
+      "path": "skills/people.character-sheet/",
+      "inputs": [
+        "brief",
+        "views",
+        "sheet"
+      ],
+      "outputs": "三视图 + 设定表（可选）。"
+    },
+    {
+      "key": "style.handdrawn",
+      "name": "手绘咖啡插画风",
+      "category": "H 风格包",
+      "priority": "P2",
+      "path": "skills/style.handdrawn/",
+      "inputs": [
+        "base_image",
+        "palette"
+      ],
+      "outputs": "1–3 版。"
+    },
+    {
+      "key": "style.split-abstract",
+      "name": "对半抽象海报风",
+      "category": "H 风格包",
+      "priority": "P2",
+      "path": "skills/style.split-abstract/",
+      "inputs": [
+        "base_image",
+        "ratio"
+      ],
+      "outputs": "1–2 版。"
+    },
+    {
+      "key": "style.crayon",
+      "name": "蜡笔手绘风",
+      "category": "H 风格包",
+      "priority": "P2",
+      "path": "skills/style.crayon/",
+      "inputs": [
+        "base_image"
+      ],
+      "outputs": "1–2 版。"
+    },
+    {
+      "key": "style.new-chinese",
+      "name": "新中式营造风",
+      "category": "H 风格包",
+      "priority": "P2",
+      "path": "skills/style.new-chinese/",
+      "inputs": [
+        "base_image",
+        "palette"
+      ],
+      "outputs": "1–2 版。"
+    }
+  ],
+  "wiring": {
+    "doNot": "不要直接改动产品代码；先确认接入窗口没有并行修改。",
+    "steps": [
+      "把 skills/ 目录复制到产品的技能资源目录（或保持外部路径引用）。",
+      "读取 MANIFEST.json，按 key 建立技能索引；不要用自然语言猜技能。",
+      "调用时：skill.json 的 inputs 渲染表单 → prompt.md 作为系统提示 → 用户输入填入。",
+      "输出按 skill.json 的 output 字段做校验。"
+    ]
+  }
+}

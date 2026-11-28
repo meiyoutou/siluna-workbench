@@ -1,0 +1,75 @@
+{
+  "key": "people.scale-figures",
+  "name": "人物配景一致性",
+  "category": "G 角色与配景",
+  "priority": "P2",
+  "version": "1.0",
+  "status": "ready_not_wired",
+  "purpose": "在不破坏原场景结构与光影的前提下，自然植入透视、比例与受光完全匹配的配景人物",
+  "notFor": "不做角色设定集、不做人物特写。",
+  "inputs": [
+    {
+      "k": "scene_image",
+      "label": "场景图",
+      "type": "image",
+      "required": true
+    },
+    {
+      "k": "people_count",
+      "label": "人数",
+      "type": "number",
+      "required": false
+    },
+    {
+      "k": "activity",
+      "label": "活动",
+      "type": "enum",
+      "options": [
+        "行走",
+        "交谈",
+        "就坐",
+        "工作",
+        "观展"
+      ],
+      "required": false
+    }
+  ],
+  "locks": [
+    "人物身高与空间尺度匹配（层高/家具作参照）。",
+    "光照方向与场景一致。",
+    "服装与场景气质匹配。",
+    "人物不遮挡设计重点。"
+  ],
+  "steps": [
+    "以门高/家具为参照确定人物高度。",
+    "按活动类型选定姿态。",
+    "统一光向与阴影。"
+  ],
+  "checks": [
+    "身高比例正确",
+    "脚部接触地面、无悬浮",
+    "阴影方向一致",
+    "服装不突兀",
+    "不遮挡主体",
+    "人物数量合理"
+  ],
+  "output": "1–2 版配景图。",
+  "notes": [
+    "常见翻车：人比门高、脚不落地、光照方向反了。",
+    "先用家具标定尺度。"
+  ],
+  "sourceRefs": [
+    {
+      "title": "角色设定集",
+      "author": "白墨",
+      "tryCount": 1354,
+      "favoriteCount": 336,
+      "usage": "method-only"
+    }
+  ],
+  "files": {
+    "skill": "SKILL.md",
+    "prompt": "prompt.md"
+  },
+  "negativePrompt": "巨人或小人比例失调，人物悬浮无脚底阴影，人物受光方向与场景相反，改变原场景建筑与家具结构，面部或肢体畸变多指，僵硬摆拍看镜头"
+}

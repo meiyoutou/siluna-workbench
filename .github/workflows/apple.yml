@@ -1,0 +1,237 @@
+name: Build Apple (macOS & iOS)
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+    inputs:
+      app_name:
+        description: "可选：自定义软件名称（默认 Siluna）"
+        required: false
+        default: ""
+
+concurrency:
+  group: apple-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install Rust toolchain & macOS targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - name: Rust Cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Apply custom app name (optional)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.app_name != '' }}
+        env:
+          CUSTOM_APP_NAME: ${{ inputs.app_name }}
+        run: |
+          node -e "
+            const fs = require('fs');
+            const p = 'src-tauri/tauri.conf.json';
+            const cfg = JSON.parse(fs.readFileSync(p, 'utf8'));
+            cfg.productName = process.env.CUSTOM_APP_NAME;
+            if (cfg.app?.windows?.[0]) cfg.app.windows[0].title = process.env.CUSTOM_APP_NAME;
+            fs.writeFileSync(p, JSON.stringify(cfg, null, 2) + '\n');
+          "
+
+      - name: Build Universal CLI sidecar binary
+        run: |
+          cargo build --manifest-path src-tauri/Cargo.toml --release --bin gpt-image-playground-cli --target aarch64-apple-darwin
+          cargo build --manifest-path src-tauri/Cargo.toml --release --bin gpt-image-playground-cli --target x86_64-apple-darwin
+          mkdir -p src-tauri/target/universal-apple-darwin/release
+          lipo -create \
+            src-tauri/target/aarch64-apple-darwin/release/gpt-image-playground-cli \
+            src-tauri/target/x86_64-apple-darwin/release/gpt-image-playground-cli \
+            -output src-tauri/target/universal-apple-darwin/release/gpt-image-playground-cli
+
+      - name: Build macOS Universal App & DMG
+        run: npx tauri build --target universal-apple-darwin --bundles app,dmg --config '{"bundle":{"createUpdaterArtifacts":false}}'
+
+      - name: Package & Name macOS Installers
+        id: pkg_macos
+        run: |
+          mkdir -p dist-macos release-macos
+          APP_VERSION=$(node -p "require('./package.json').version")
+          SHORT_SHA="${GITHUB_SHA::7}"
+          BASE_NAME="Siluna-v${APP_VERSION}-macOS-Universal-${SHORT_SHA}"
+
+          DMG_SRC=$(find src-tauri/target/universal-apple-darwin/release/bundle/dmg -maxdepth 1 -name "*.dmg" | head -n 1)
+          if [ -n "$DMG_SRC" ]; then
+            cp "$DMG_SRC" "dist-macos/${BASE_NAME}.dmg"
+            cp "$DMG_SRC" "release-macos/Siluna-v${APP_VERSION}-macOS-Universal.dmg"
+          fi
+
+          APP_SRC=$(find src-tauri/target/universal-apple-darwin/release/bundle/macos -maxdepth 1 -name "*.app" | head -n 1)
+          if [ -n "$APP_SRC" ]; then
+            ditto -c -k --sequesterRsrc --keepParent "$APP_SRC" "dist-macos/${BASE_NAME}.app.zip"
+            cp "dist-macos/${BASE_NAME}.app.zip" "release-macos/Siluna-v${APP_VERSION}-macOS-Universal.app.zip"
+          fi
+
+          echo "artifact_name=${BASE_NAME}" >> "$GITHUB_OUTPUT"
+          echo "app_version=${APP_VERSION}" >> "$GITHUB_OUTPUT"
+          ls -lh dist-macos/ release-macos/
+
+      - name: Upload macOS DMG & App Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.pkg_macos.outputs.artifact_name }}
+          path: dist-macos/*
+          if-no-files-found: error
+
+      - name: Publish macOS Installers to GitHub Release
+        if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: "v${{ steps.pkg_macos.outputs.app_version }}"
+        run: |
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" \
+              --title "月帛 Siluna ${TAG}（六端全平台安装包）" \
+              --notes "月帛 (Siluna) ${TAG} 跨端 AI 视觉创作与生图画布工作台（Windows / macOS / Android 手机&平板 / iOS&iPadOS / Web PWA）。" || true
+          fi
+          gh release upload "$TAG" release-macos/* --clobber
+
+  build-ios:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install Rust toolchain & iOS targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim
+
+      - name: Rust Cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Apply custom app name (optional)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.app_name != '' }}
+        env:
+          CUSTOM_APP_NAME: ${{ inputs.app_name }}
+        run: |
+          node -e "
+            const fs = require('fs');
+            const p = 'src-tauri/tauri.conf.json';
+            const cfg = JSON.parse(fs.readFileSync(p, 'utf8'));
+            cfg.productName = process.env.CUSTOM_APP_NAME;
+            if (cfg.app?.windows?.[0]) cfg.app.windows[0].title = process.env.CUSTOM_APP_NAME;
+            fs.writeFileSync(p, JSON.stringify(cfg, null, 2) + '\n');
+          "
+
+      - name: Initialize Tauri iOS project & Build iOS/iPadOS Universal IPA
+        id: pkg_ios
+        env:
+          CUSTOM_APP_NAME: ${{ inputs.app_name }}
+        run: |
+          npm run build
+          npx tauri ios init --ci
+          APPICON_SET=$(find src-tauri/gen/apple -type d -name "AppIcon.appiconset" | head -n 1)
+          if [ -n "$APPICON_SET" ] && [ -d "src-tauri/icons/ios" ]; then
+            cp -f src-tauri/icons/ios/*.png "$APPICON_SET/" || true
+          fi
+          PLIST=$(find src-tauri/gen/apple -name "Info.plist" | head -n 1)
+          DISPLAY_NAME="${CUSTOM_APP_NAME:-月帛}"
+          if [ -n "$PLIST" ]; then
+            /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName ${DISPLAY_NAME}" "$PLIST" 2>/dev/null || \
+              /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string ${DISPLAY_NAME}" "$PLIST" 2>/dev/null || true
+            /usr/libexec/PlistBuddy -c "Add :UIFileSharingEnabled bool true" "$PLIST" 2>/dev/null || true
+            /usr/libexec/PlistBuddy -c "Add :LSSupportsOpeningDocumentsInPlace bool true" "$PLIST" 2>/dev/null || true
+            /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes array" "$PLIST" 2>/dev/null || true
+            /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0 dict" "$PLIST" 2>/dev/null || true
+            /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0:CFBundleURLName string com.siluna.workbench" "$PLIST" 2>/dev/null || true
+            /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes array" "$PLIST" 2>/dev/null || true
+            /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string siluna" "$PLIST" 2>/dev/null || true
+            /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:1 string siluna-workbench" "$PLIST" 2>/dev/null || true
+          fi
+
+          XCODEPROJ=$(find src-tauri/gen/apple -maxdepth 1 -name "*.xcodeproj" | head -n 1)
+          SCHEME=$(xcodebuild -list -project "$XCODEPROJ" -json | node -e 'const d=JSON.parse(require("fs").readFileSync(0,"utf8")); const s=d.project.schemes; console.log(s.find(x => x.includes("_iOS")) || s[0]);')
+          echo "Building iOS scheme: $SCHEME in $XCODEPROJ"
+
+          xcodebuild -project "$XCODEPROJ" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath src-tauri/gen/apple/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            build
+
+          APP_BUNDLE=$(find src-tauri/gen/apple/DerivedData/Build/Products -name "*.app" -type d | head -n 1)
+          if [ -z "$APP_BUNDLE" ]; then
+            echo "ERROR: Built iOS .app bundle not found"
+            exit 1
+          fi
+
+          APP_VERSION=$(node -p "require('./package.json').version")
+          SHORT_SHA="${GITHUB_SHA::7}"
+          BASE_NAME="Siluna-v${APP_VERSION}-iOS-iPadOS-Universal-${SHORT_SHA}"
+
+          mkdir -p dist-ios release-ios Payload
+          cp -R "$APP_BUNDLE" Payload/
+          zip -qry "dist-ios/${BASE_NAME}.ipa" Payload
+          cp "dist-ios/${BASE_NAME}.ipa" "release-ios/Siluna-v${APP_VERSION}-iOS-iPadOS-Universal.ipa"
+          rm -rf Payload
+
+          echo "artifact_name=${BASE_NAME}" >> "$GITHUB_OUTPUT"
+          echo "app_version=${APP_VERSION}" >> "$GITHUB_OUTPUT"
+          ls -lh dist-ios/ release-ios/
+
+      - name: Upload iOS/iPadOS IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.pkg_ios.outputs.artifact_name }}
+          path: dist-ios/*
+          if-no-files-found: error
+
+      - name: Publish iOS/iPadOS IPA to GitHub Release
+        if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: "v${{ steps.pkg_ios.outputs.app_version }}"
+        run: |
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" \
+              --title "月帛 Siluna ${TAG}（六端全平台安装包）" \
+              --notes "月帛 (Siluna) ${TAG} 跨端 AI 视觉创作与生图画布工作台（Windows / macOS / Android 手机&平板 / iOS&iPadOS / Web PWA）。" || true
+          fi
+          gh release upload "$TAG" release-ios/* --clobber

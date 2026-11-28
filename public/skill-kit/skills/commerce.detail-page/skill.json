@@ -1,0 +1,87 @@
+{
+  "key": "commerce.detail-page",
+  "name": "详情页长图",
+  "category": "C 产品与电商",
+  "priority": "P1",
+  "version": "1.0",
+  "status": "ready_not_wired",
+  "purpose": "围绕产品核心痛点与工艺细节，生成高转化、强视觉叙事的电商详情页核心画面",
+  "notFor": "不做主图、不做店铺首页装修。",
+  "inputs": [
+    {
+      "k": "product_image",
+      "label": "产品图",
+      "type": "image",
+      "required": true
+    },
+    {
+      "k": "sections",
+      "label": "需要的段落",
+      "type": "multi",
+      "options": [
+        "首屏",
+        "核心卖点",
+        "参数表",
+        "使用场景",
+        "细节工艺",
+        "售后保障"
+      ],
+      "required": true
+    },
+    {
+      "k": "tone",
+      "label": "文案语气",
+      "type": "enum",
+      "options": [
+        "理性参数",
+        "生活方式",
+        "促销紧迫"
+      ],
+      "required": false
+    }
+  ],
+  "locks": [
+    "产品信息与参数以用户提供为准。",
+    "各段之间不重复同一卖点。",
+    "文字不压在关键细节上。"
+  ],
+  "steps": [
+    "先出段落大纲，每段一句话说明「解决什么疑问」。",
+    "逐段出图，统一宽度与左右安全边距。",
+    "拼接后检查段落节奏与阅读动线。"
+  ],
+  "checks": [
+    "段落顺序符合购买决策逻辑",
+    "每段信息不重复",
+    "文字与图不打架",
+    "长图拼接处自然",
+    "整体色彩统一",
+    "总长度合理（不超过平台限制）"
+  ],
+  "output": "分段图 + 拼接长图，附段落大纲。",
+  "notes": [
+    "常见翻车：每段都在喊卖点、参数表看不清、长图越拼越长。",
+    "先写大纲，再出图。"
+  ],
+  "sourceRefs": [
+    {
+      "title": "电商详情页、组图设计",
+      "author": "JACKPOORS",
+      "tryCount": 729,
+      "favoriteCount": 304,
+      "usage": "method-only"
+    },
+    {
+      "title": "Amazon A+ 内容",
+      "author": "Jackson",
+      "tryCount": 862,
+      "favoriteCount": 352,
+      "usage": "method-only"
+    }
+  ],
+  "files": {
+    "skill": "SKILL.md",
+    "prompt": "prompt.md"
+  },
+  "negativePrompt": "产品细节结构失真，微距材质模糊涂抹，版面拥挤无留白，杂乱无章的背景元素，乱码参数文字，廉价高饱和渐变，光影逻辑混乱"
+}

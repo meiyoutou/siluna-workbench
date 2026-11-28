@@ -1,0 +1,72 @@
+{
+  "key": "commerce.listing",
+  "name": "跨境 Listing 套图",
+  "category": "C 产品与电商",
+  "priority": "P1",
+  "version": "1.0",
+  "status": "ready_not_wired",
+  "purpose": "符合 Amazon/TikTok Shop 等海外平台审美规范的国际化产品视觉图",
+  "notFor": "不做 A+ 长图、不做站外广告素材。",
+  "inputs": [
+    {
+      "k": "product_image",
+      "label": "产品图",
+      "type": "image",
+      "required": true
+    },
+    {
+      "k": "platforms",
+      "label": "目标平台",
+      "type": "multi",
+      "options": [
+        "Amazon",
+        "Shopee",
+        "TikTok Shop",
+        "Temu"
+      ],
+      "required": true
+    },
+    {
+      "k": "copy",
+      "label": "英文卖点（可选）",
+      "type": "text",
+      "required": false
+    }
+  ],
+  "locks": [
+    "产品外观与包装不得修改。",
+    "主图背景纯白，产品占比 85% 左右。",
+    "英文文案不出现拼写错误与夸大宣传。"
+  ],
+  "steps": [
+    "先做一张母版主图，再按各平台尺寸做安全边距适配。",
+    "统一字体与字号层级，英文优先无衬线。",
+    "输出各平台对照表。"
+  ],
+  "checks": [
+    "各比例下主体不被裁切",
+    "白底干净无渐变",
+    "英文无拼写错误",
+    "平台差异已标注",
+    "辅助图信息不重复"
+  ],
+  "output": "每个平台 1 套（主图 + 3 张辅助图），附尺寸对照表。",
+  "notes": [
+    "常见翻车：一套图硬套所有平台、文字被裁掉、英文机翻。",
+    "先满足最严的平台，再做减法。"
+  ],
+  "sourceRefs": [
+    {
+      "title": "Amazon Listing 商品图",
+      "author": "周远视觉实验室",
+      "tryCount": 1470,
+      "favoriteCount": 380,
+      "usage": "method-only"
+    }
+  ],
+  "files": {
+    "skill": "SKILL.md",
+    "prompt": "prompt.md"
+  },
+  "negativePrompt": "产品工业设计变形，虚假夸大产品尺寸比例，五毛特效抠图感，国内花哨促销风排版，拼写错误的乱码英文，昏暗背光，低清模糊"
+}

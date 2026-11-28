@@ -1,0 +1,73 @@
+{
+  "key": "graphic.size-matrix",
+  "name": "投放素材尺寸矩阵",
+  "category": "D 平面与传播",
+  "priority": "P1",
+  "version": "1.0",
+  "status": "ready_not_wired",
+  "purpose": "保持主视觉 KV 品牌基因、色调与核心主体一致，重构适配目标画幅比例的延展画面",
+  "notFor": "不做视频、不做落地页。",
+  "inputs": [
+    {
+      "k": "key_visual",
+      "label": "主视觉",
+      "type": "image",
+      "required": true
+    },
+    {
+      "k": "copies",
+      "label": "各比例文案",
+      "type": "text",
+      "required": false
+    },
+    {
+      "k": "ratios",
+      "label": "需要的比例",
+      "type": "multi",
+      "options": [
+        "1:1",
+        "4:5",
+        "16:9",
+        "9:16",
+        "3:2"
+      ],
+      "required": true
+    }
+  ],
+  "locks": [
+    "主视觉主体不被裁切。",
+    "品牌元素位置相对固定。",
+    "文字随比例重排，不拉伸。"
+  ],
+  "steps": [
+    "先做主版（最大信息量的比例）。",
+    "按比例重排：改构图不改主体。",
+    "输出尺寸对照表。"
+  ],
+  "checks": [
+    "主体完整",
+    "文字未拉伸或压边",
+    "各比例风格一致",
+    "安全区正确",
+    "尺寸标注准确"
+  ],
+  "output": "所选比例各 1 版 + 对照表。",
+  "notes": [
+    "常见翻车：直接拉伸、文字被裁、竖版把主体切一半。",
+    "先保主体，再谈信息量。"
+  ],
+  "sourceRefs": [
+    {
+      "title": "Banner 设计",
+      "author": "周远视觉实验室",
+      "tryCount": 992,
+      "favoriteCount": 343,
+      "usage": "method-only"
+    }
+  ],
+  "files": {
+    "skill": "SKILL.md",
+    "prompt": "prompt.md"
+  },
+  "negativePrompt": "画面生硬拉伸压扁变形，核心主体被边缘截断，延展背景出现接缝伪影，色调或光影与主KV不一致，缺少文案安全留白区，乱码文字"
+}

@@ -1,0 +1,95 @@
+{
+  "key": "product.scene",
+  "name": "产品场景图",
+  "category": "C 产品与电商",
+  "priority": "P0",
+  "version": "1.0",
+  "status": "ready_not_wired",
+  "purpose": "保持产品外观、Logo 与比例 100% 不变，将产品自然融入高质感商业实拍场景",
+  "notFor": "不改产品形态、不做纯白底图、不做平面海报。",
+  "inputs": [
+    {
+      "k": "product_image",
+      "label": "产品图（可多角度）",
+      "type": "image",
+      "required": true
+    },
+    {
+      "k": "scene_type",
+      "label": "场景业态",
+      "type": "enum",
+      "options": [
+        "咖啡/餐饮",
+        "零售货架",
+        "展厅台面",
+        "户外生活",
+        "纯色背景"
+      ],
+      "required": true
+    },
+    {
+      "k": "mood",
+      "label": "氛围关键词",
+      "type": "text",
+      "required": false
+    },
+    {
+      "k": "ratio",
+      "label": "画幅",
+      "type": "enum",
+      "options": [
+        "1:1",
+        "4:5",
+        "16:9",
+        "3:2"
+      ],
+      "required": false
+    }
+  ],
+  "locks": [
+    "产品形态、比例、标签文字、颜色、logo 位置不得改变。",
+    "包装结构（瓶型/盒型/封口）保持原样。",
+    "不补造产品参数、认证与卖点。",
+    "同一组图内产品角度与光向一致。"
+  ],
+  "steps": [
+    "建立产品档案：形态、材质、标签内容、主色、可展示角度。",
+    "给 3 个场景方案：场景、台面材质、道具、光线，每个写清为什么适合该产品。",
+    "生成时先放产品、再铺场景，确保接触阴影与反射自然。"
+  ],
+  "checks": [
+    "产品比例与真实尺寸相符",
+    "标签文字清晰、无乱码、无错字",
+    "接触阴影自然，产品不悬浮",
+    "反射与台面材质匹配",
+    "道具不抢主体、不遮挡关键信息",
+    "场景与品牌调性一致",
+    "画幅内主体占比合理"
+  ],
+  "output": "3 个场景方案各 1 版；默认 1:1，可按平台切换比例。",
+  "notes": [
+    "常见翻车：产品被拉伸、标签重写、场景道具比产品还抢眼。",
+    "先确定产品在画面里的大小，再决定场景信息量。"
+  ],
+  "sourceRefs": [
+    {
+      "title": "营销风格·场景图",
+      "author": "Jackson",
+      "tryCount": 53,
+      "favoriteCount": 118,
+      "usage": "method-only"
+    },
+    {
+      "title": "电商产品图精修",
+      "author": "杨洋",
+      "tryCount": 472,
+      "favoriteCount": 395,
+      "usage": "method-only"
+    }
+  ],
+  "files": {
+    "skill": "SKILL.md",
+    "prompt": "prompt.md"
+  },
+  "negativePrompt": "产品外形变形，品牌Logo或包装文字乱码扭曲，产品悬浮无接触阴影，抠图白边，环境光方向与产品高光冲突，背景杂乱抢戏，廉价塑料感"
+}

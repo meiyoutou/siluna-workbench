@@ -1,0 +1,1331 @@
+import React, { useState, useRef, useEffect } from 'react';
+import {
+  ChevronDown,
+  Plus,
+  ArrowUp,
+  Check,
+  Trash2,
+  X,
+  Sliders,
+  Layers,
+  Crosshair,
+  BookmarkPlus,
+  Sparkles,
+} from 'lucide-react';
+import { useCloseOnEscape } from '../../hooks/useCloseOnEscape';
+import type { GenerationParams, ReferenceImage } from '../types.ts';
+import type { Skill, SkillSlotValue } from '../../types';
+import { getAtImageQuery, imageMentionMatches } from '../../lib/promptImageMentions';
+import { normalizeDeepLinkDimension, normalizeDeepLinkQuality, parseGenerateDeepLink } from '../../lib/importLink';
+import { MAX_PROMPT_LENGTH, clampPrompt } from '../../lib/promptLimits';
+import { isMobile, isTouchDevice, submitShortcutHint } from '../../lib/platform';
+import { useStore } from '../../store';
+import { Menu as PopMenu } from '../../ui';
+import { PromptMentionOverlay } from './PromptMentionOverlay';
+import SizePickerModal from '../../components/SizePickerModal';
+import { loadBuiltinSkills, resolveSkillParamPatch, skillSlotImageIds } from '../../lib/capabilitySkills';
+import { useCapabilitySkillStore } from '../../lib/capabilitySkillStore';
+import { useSkillStore } from '../../lib/skillStore';
+import { buildRegisteredSkillCatalog, resolveRegisteredSkill } from '../../lib/skillRegistry';
+import { ensureImageCached } from '../../lib/imageCache';
+import { SkillPickerModal } from './SkillPickerModal';
+import { STUDIO_FORMATS } from '../constants.ts';
+
+interface BottomPromptBarProps {
+  prompt: string;
+  onPromptChange: (newPrompt: string) => void;
+  onGenerate: (promptText: string, params: GenerationParams) => void;
+  isGenerating: boolean;
+  referenceImages: ReferenceImage[];
+  onAddReferenceImage?: (image: ReferenceImage) => void;
+  onAddReferenceFile?: (file: File) => Promise<void> | void;
+  onOpenMask?: () => void;
+  batchEnabled?: boolean;
+  onToggleBatch?: () => void;
+  onRemoveReferenceImage?: (id: string) => void;
+  onClearReferenceImages?: () => void;
+  onReorderReferenceImages?: (newOrder: ReferenceImage[]) => void;
+  params?: GenerationParams;
+  onParamsChange?: (params: GenerationParams) => void;
+  modelOptions?: Array<{ id: string; label: string }>;
+  aspectRatios?: Array<{ label: string; res: string }>;
+  countOptions?: number[];
+  onStartCanvasPick?: () => void;
+  canvasPickActive?: boolean;
+  onSaveAsSkill?: () => void;
+  /** 打开设置里的模型配置（模型列表由 API profile 的逗号分隔字段决定） */
+  onManageModels?: () => void;
+  viewMode?: 'canvas' | 'grid';
+  onViewModeChange?: (mode: 'canvas' | 'grid') => void;
+  /** 手机窄屏模式：折叠参数胶囊为摘要条，点击展开完整参数 */
+  compactMobile?: boolean;
+}
+
+export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
+  prompt,
+  onPromptChange,
+  onGenerate,
+  isGenerating,
+  referenceImages,
+  onAddReferenceImage,
+  onAddReferenceFile,
+  onOpenMask,
+  batchEnabled = false,
+  onToggleBatch,
+  onRemoveReferenceImage,
+  onClearReferenceImages,
+  onReorderReferenceImages,
+  params: externalParams,
+  onParamsChange,
+  onStartCanvasPick,
+  canvasPickActive = false,
+  onSaveAsSkill,
+  onManageModels,
+  viewMode = 'canvas',
+  onViewModeChange,
+  compactMobile = false,
+  modelOptions = [{ id: 'gpt-image-2.5', label: 'gpt-image-2.5' }],
+  aspectRatios = [
+    { label: '1:1', res: '1024x1024' },
+    { label: '3:2', res: '1536x1024' },
+    { label: '2:3', res: '1024x1536' },
+  ],
+  countOptions = [1, 2, 4],
+}) => {
+  const [internalParams, setInternalParams] = useState<GenerationParams>({
+    model: 'gpt-image-2.5',
+    dimension: '2560×1440',
+    quality: 'auto',
+    count: 1,
+    format: 'PNG',
+    transparent: false,
+    filter: 'auto',
+  });
+
+  const params = externalParams || internalParams;
+  const setParams = (newP: GenerationParams) => {
+    if (onParamsChange) {
+      onParamsChange(newP);
+    } else {
+      setInternalParams(newP);
+    }
+  };
+
+  const [draggedRefIndex, setDraggedRefIndex] = useState<number | null>(null);
+  const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
+  const [refContextMenu, setRefContextMenu] = useState<{ x: number; y: number; index: number; refItem: ReferenceImage } | null>(null);
+  const refLongPressRef = useRef<{ timer: number | null; startX: number; startY: number; triggered: boolean }>({
+    timer: null,
+    startX: 0,
+    startY: 0,
+    triggered: false,
+  });
+  const clearRefLongPress = () => {
+    if (refLongPressRef.current.timer !== null) {
+      window.clearTimeout(refLongPressRef.current.timer);
+      refLongPressRef.current.timer = null;
+    }
+  };
+  useEffect(() => () => clearRefLongPress(), []);
+  useEffect(() => {
+    if (!refContextMenu) return;
+    const close = () => setRefContextMenu(null);
+    window.addEventListener('pointerdown', close);
+    window.addEventListener('blur', close);
+    return () => {
+      window.removeEventListener('pointerdown', close);
+      window.removeEventListener('blur', close);
+    };
+  }, [refContextMenu]);
+  useCloseOnEscape(Boolean(refContextMenu), () => setRefContextMenu(null));
+  const touchRefDragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    fromIndex: number;
+    overIndex: number;
+    dragging: boolean;
+    suppressClick: boolean;
+  }>({
+    pointerId: -1,
+    startX: 0,
+    startY: 0,
+    fromIndex: -1,
+    overIndex: -1,
+    dragging: false,
+    suppressClick: false,
+  });
+
+  const [promptHeight, setPromptHeight] = useState(64)
+  const [promptScrollTop, setPromptScrollTop] = useState(0);
+  const [isResizingPromptHeight, setIsResizingPromptHeight] = useState(false);
+  const startDragYRef = useRef(0);
+  const startPromptHeightRef = useRef(64);
+
+  const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
+  const [mobileParamsExpanded, setMobileParamsExpanded] = useState(false);
+  const [showSizePicker, setShowSizePicker] = useState(false);
+  const [showSkillPicker, setShowSkillPicker] = useState(false);
+  const [builtinSkills, setBuiltinSkills] = useState<Skill[]>([]);
+  const [builtinLoaded, setBuiltinLoaded] = useState(false);
+  const activeSkillId = useStore((s) => s.activeSkillId);
+  const skillSlotValues = useStore((s) => s.skillSlotValues);
+  const setActiveSkillId = useStore((s) => s.setActiveSkillId);
+  const setSkillSlotValues = useStore((s) => s.setSkillSlotValues);
+  const clearSkillChip = useStore((s) => s.clearSkillChip);
+  const mineSkills = useCapabilitySkillStore((s) => s.mine);
+  const promptSkills = useSkillStore((s) => s.skills);
+  const skillOverrides = useCapabilitySkillStore((s) => s.builtinOverrides);
+  const activeSkill = resolveRegisteredSkill(buildRegisteredSkillCatalog({
+    promptSkills,
+    capabilitySkills: mineSkills,
+    builtinSkills,
+    overrides: skillOverrides,
+  }), activeSkillId);
+
+  useEffect(() => {
+    let cancelled = false;
+    void loadBuiltinSkills()
+      .then((skills) => {
+        if (!cancelled) {
+          setBuiltinSkills(skills);
+          setBuiltinLoaded(true);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setBuiltinLoaded(true);
+      });
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    if (builtinLoaded && activeSkillId && !activeSkill) {
+      clearSkillChip();
+    }
+  }, [builtinLoaded, activeSkillId, activeSkill, clearSkillChip]);
+
+  const applySkill = async (skill: Skill, values: Record<string, SkillSlotValue>) => {
+    for (const imageId of skillSlotImageIds(skill, values)) {
+      if (useStore.getState().inputImages.some((image) => image.id === imageId)) continue;
+      const dataUrl = await ensureImageCached(imageId);
+      if (dataUrl) useStore.getState().addInputImage({ id: imageId, dataUrl });
+    }
+    const patch = resolveSkillParamPatch(skill, values);
+    const nextParams = {
+      ...params,
+      ...(patch.size ? { dimension: patch.size } : {}),
+      ...(patch.count ? { count: patch.count } : {}),
+    };
+    if (patch.size || patch.count) {
+      onParamsChange?.(nextParams);
+    }
+    setActiveSkillId(skill.registryId ?? skill.id);
+    setSkillSlotValues(values);
+    setShowSkillPicker(false);
+    return nextParams;
+  };
+
+  const applySkillAndGenerate = async (skill: Skill, values: Record<string, SkillSlotValue>) => {
+    const nextParams = await applySkill(skill, values);
+    onGenerate(prompt, nextParams);
+  };
+
+  const atMenuRef = useRef<HTMLDivElement>(null);
+  const submitHint = submitShortcutHint;
+  const modelMenuRef = useRef<HTMLButtonElement>(null);
+  const sizeMenuRef = useRef<HTMLButtonElement>(null);
+  const countMenuRef = useRef<HTMLButtonElement>(null);
+  const qualityMenuRef = useRef<HTMLButtonElement>(null);
+  const moreMenuRef = useRef<HTMLButtonElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Upward pull handle drag logic (supports both mouse and touch pointer events)
+  useEffect(() => {
+    const updateHeight = (clientY: number) => {
+      if (!isResizingPromptHeight) return;
+      const deltaY = startDragYRef.current - clientY;
+      const newHeight = Math.max(50, Math.min(240, startPromptHeightRef.current + deltaY));
+      setPromptHeight(newHeight);
+    };
+
+    const handlePointerMove = (e: PointerEvent) => updateHeight(e.clientY);
+    const handleMouseMove = (e: MouseEvent) => updateHeight(e.clientY);
+
+    const handleEnd = () => {
+      setIsResizingPromptHeight(false);
+    };
+
+    if (isResizingPromptHeight) {
+      window.addEventListener('pointermove', handlePointerMove);
+      window.addEventListener('pointerup', handleEnd);
+      window.addEventListener('pointercancel', handleEnd);
+      window.addEventListener('mousemove', handleMouseMove);
+      window.addEventListener('mouseup', handleEnd);
+      document.body.style.cursor = 'row-resize';
+      document.body.style.userSelect = 'none';
+    }
+
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handleEnd);
+      window.removeEventListener('pointercancel', handleEnd);
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', handleEnd);
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+    };
+  }, [isResizingPromptHeight]);
+
+  const moveReferenceImage = (fromIndex: number, toIndex: number) => {
+    if (!onReorderReferenceImages) return;
+    if (toIndex < 0 || toIndex >= referenceImages.length || fromIndex === toIndex) return;
+    const next = [...referenceImages];
+    const [removed] = next.splice(fromIndex, 1);
+    next.splice(toIndex, 0, removed);
+    onReorderReferenceImages(next);
+  };
+
+  const missingReference = referenceImages.some((ref) => ref.missing);
+  const handleSend = () => {
+    if ((!prompt.trim() && !activeSkill) || isGenerating) return;
+    if (missingReference) {
+      useStore.getState().showToast('参考图中有已被删除的素材，请先移除后再提交。', 'error');
+      return;
+    }
+    onGenerate(clampPrompt(prompt), params);
+  };
+
+  const enterSubmit = useStore((s) => s.settings.enterSubmit);
+  const isComposingRef = useRef(false);
+  const [atMenuOpen, setAtMenuOpen] = useState(false);
+  const [atMenuIndex, setAtMenuIndex] = useState(0);
+
+  // 下拉菜单的外部点击由 Menu 组件自己用 pointerdown 处理（它会同时排除锚点与 portal 内容）。
+  // 这里只负责内联的 @参考图候选层：早期版本在此监听 document mousedown 并用
+  // dropdownRef.contains 判断外部点击，但 P5 把 Menu 改成 portal 挂到 document.body 后，
+  // 菜单不在 dropdownRef 内，mousedown 会把「点选项」误判成「点在外面」，
+  // 菜单在 click 之前被卸载，导致所有下拉选项静默失效（BUG-01）。
+  useEffect(() => {
+    if (!atMenuOpen) return;
+    const handleAtMenuOutside = (event: PointerEvent) => {
+      if (atMenuRef.current?.contains(event.target as Node)) return;
+      setAtMenuOpen(false);
+      setAtMenuIndex(0);
+    };
+    document.addEventListener('pointerdown', handleAtMenuOutside);
+    return () => document.removeEventListener('pointerdown', handleAtMenuOutside);
+  }, [atMenuOpen]);
+
+  const atOptions = referenceImages.filter((_, index) => {
+    const cursor = textareaRef.current?.selectionStart ?? prompt.length;
+    const query = getAtImageQuery(prompt, cursor, referenceImages);
+    return query ? imageMentionMatches(query.query, index) : false;
+  });
+
+  const closeAtMenu = () => {
+    setAtMenuOpen(false);
+    setAtMenuIndex(0);
+  };
+  useCloseOnEscape(atMenuOpen && atOptions.length > 0, closeAtMenu);
+
+  const refreshAtMenu = (value: string, cursor: number) => {
+    setAtMenuOpen(Boolean(getAtImageQuery(value, cursor, referenceImages)));
+    setAtMenuIndex(0);
+  };
+
+  // 选中候选或点击参考图：把 @ 查询替换为 @图N
+  const insertImageTag = (tagNum: number, replaceQuery = false) => {
+    const tag = `@图${tagNum} `;
+    const el = textareaRef.current;
+    if (!el) {
+      onPromptChange(clampPrompt(`${prompt} ${tag}`));
+      closeAtMenu();
+      return;
+    }
+    const cursor = el.selectionStart ?? prompt.length;
+    const query = replaceQuery ? getAtImageQuery(prompt, cursor, referenceImages) : null;
+    const start = query ? query.start : (el.selectionStart ?? prompt.length);
+    const end = query ? cursor : (el.selectionEnd ?? prompt.length);
+    const updated = clampPrompt(prompt.slice(0, start) + tag + prompt.slice(end));
+    onPromptChange(updated);
+    closeAtMenu();
+    setTimeout(() => {
+      if (textareaRef.current) {
+        textareaRef.current.focus();
+        textareaRef.current.setSelectionRange(start + tag.length, start + tag.length);
+      }
+    }, 10);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    // 中文输入法组字期间用 Enter 选词，不能当作提交
+    if (e.key === 'Enter' && (e.nativeEvent.isComposing || isComposingRef.current || e.nativeEvent.keyCode === 229)) {
+      return;
+    }
+    if (atMenuOpen && atOptions.length > 0) {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setAtMenuIndex((idx) => (idx + 1) % atOptions.length);
+        return;
+      }
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setAtMenuIndex((idx) => (idx - 1 + atOptions.length) % atOptions.length);
+        return;
+      }
+      if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') {
+        e.preventDefault();
+        const option = atOptions[atMenuIndex] ?? atOptions[0];
+        if (option) insertImageTag(option.tagNumber, true);
+        return;
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeAtMenu();
+        return;
+      }
+    }
+    if (e.key === 'Enter') {
+      const withModifier = e.metaKey || e.ctrlKey;
+      if ((enterSubmit && !e.shiftKey) || withModifier) {
+        e.preventDefault();
+        handleSend();
+      }
+    }
+  };
+
+  // Handle local file upload as reference
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const inputEl = e.target;
+    const files = inputEl.files ? Array.from(inputEl.files) : [];
+    if (files.length === 0) {
+      inputEl.value = '';
+      return;
+    }
+    try {
+      if (onAddReferenceFile) {
+        for (const file of files) {
+          await onAddReferenceFile(file);
+        }
+        return;
+      }
+      const file = files[0];
+      await new Promise<void>((resolve) => {
+        const reader = new FileReader();
+        reader.onload = (event) => {
+          if (event.target?.result && onAddReferenceImage) {
+            const newRef: ReferenceImage = {
+              id: `ref-${Date.now()}`,
+              url: event.target.result as string,
+              name: file.name,
+              tagNumber: (referenceImages?.length || 0) + 1,
+              weight: 0.75,
+              role: 'ref',
+            };
+            onAddReferenceImage(newRef);
+          }
+          resolve();
+        };
+        reader.onerror = () => resolve();
+        reader.readAsDataURL(file);
+      });
+    } finally {
+      inputEl.value = '';
+    }
+  };
+
+  // 输入台宽度随窗口自适应，大屏封顶保证行长可读；缩放控件在输入台下方的右侧角落
+  return (
+    <div className={`w-full max-w-[1320px] mx-auto ${compactMobile ? 'px-1' : 'px-4 lg:px-6'} z-30 shrink-0 pointer-events-none`}>
+      {/* Visually hidden file input for uploading references (avoid display:none for Android WebView compatibility) */}
+      <input
+        id="bottom-prompt-ref-upload"
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        multiple
+        onChange={(e) => { void handleFileUpload(e); }}
+        className="sr-only"
+      />
+
+      {/* Upward Drag Gripper Bar (Minimalist Monochrome, Touch + Mouse compatible) */}
+      <div
+        onPointerDown={(e) => {
+          e.preventDefault();
+          startDragYRef.current = e.clientY;
+          startPromptHeightRef.current = promptHeight;
+          setIsResizingPromptHeight(true);
+        }}
+        onMouseDown={(e) => {
+          e.preventDefault();
+          startDragYRef.current = e.clientY;
+          startPromptHeightRef.current = promptHeight;
+          setIsResizingPromptHeight(true);
+        }}
+        style={{ touchAction: 'none' }}
+        className="pointer-events-auto w-full h-[10px] cursor-row-resize hover:bg-black/[0.04] dark:hover:bg-white/[0.06] active:bg-black/[0.08] flex items-center justify-center transition-colors group mb-1"
+        title="按住向上拉伸提示词输入框"
+      >
+        <div className="w-8 h-[2.5px] rounded-full bg-black/15 dark:bg-white/20 group-hover:bg-black/40 dark:group-hover:bg-white/50 transition-colors"></div>
+      </div>
+
+      {/* Main Generative Prompt Card (Frosted Floating Acrylic Glass HUD, 12px rounded-xl) */}
+      <div data-input-card className="pointer-events-auto relative flex flex-col gap-2 rounded-[20px] border border-black/[0.05] bg-white/95 p-3 shadow-[0_16px_40px_-6px_rgba(15,23,42,0.09),0_0_0_1px_rgba(15,23,42,0.03)] backdrop-blur-xl transition-all duration-150 focus-within:shadow-[0_20px_48px_rgba(15,23,42,0.13)] dark:border-white/[0.08] dark:bg-[#151824]/95">
+        {/* 1. INLINE REFERENCE IMAGE PREVIEW SHELF (Inside prompt card so user clearly sees references sent with prompt) */}
+        {referenceImages && referenceImages.length > 0 && (
+          <div
+            data-reference-shelf
+            className="flex flex-col gap-1.5 rounded-xl border border-black/[0.05] bg-black/[0.02] px-2.5 py-2 dark:border-white/[0.07] dark:bg-white/[0.03]"
+          >
+            <div className="flex items-center justify-between gap-2 text-caption text-slate-500 dark:text-slate-400">
+              <span className="truncate font-medium">
+                已添加 {referenceImages.length} 张参考图 · 点击插入 @图N{referenceImages.length > 1 ? '，拖动可调整顺序' : ''}
+              </span>
+              {onClearReferenceImages && (
+                <button
+                  type="button"
+                  onClick={onClearReferenceImages}
+                  className="shrink-0 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-caption text-slate-500 hover:bg-black/[0.06] hover:text-slate-800 dark:text-slate-400 dark:hover:bg-white/[0.08] dark:hover:text-slate-200 transition cursor-pointer"
+                  title="清空全部参考图"
+                >
+                  <Trash2 className="w-3 h-3 stroke-[1.5]" />
+                  <span>清空</span>
+                </button>
+              )}
+            </div>
+            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pt-0.5 pb-0.5">
+              {referenceImages.map((ref, idx) => (
+                <div
+                  key={ref.id}
+                  data-ref-index={idx}
+                  draggable
+                  onDragStart={(e) => {
+                    setDraggedRefIndex(idx);
+                    e.dataTransfer.effectAllowed = 'copyMove';
+                    e.dataTransfer.setData('application/x-studio-image', JSON.stringify({ imageId: ref.id, url: ref.url, name: ref.name }));
+                  }}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    if (dragOverIndex !== idx) setDragOverIndex(idx);
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    if (draggedRefIndex !== null && draggedRefIndex !== idx && onReorderReferenceImages) {
+                      moveReferenceImage(draggedRefIndex, idx);
+                    }
+                    setDraggedRefIndex(null);
+                    setDragOverIndex(null);
+                  }}
+                  onDragEnd={() => {
+                    setDraggedRefIndex(null);
+                    setDragOverIndex(null);
+                  }}
+                  onPointerDown={(e) => {
+                    if ((e.target as HTMLElement | null)?.closest('button')) return;
+                    clearRefLongPress();
+                    refLongPressRef.current.triggered = false;
+                    if (e.pointerType === 'touch') {
+                      const { clientX, clientY } = e;
+                      refLongPressRef.current.startX = clientX;
+                      refLongPressRef.current.startY = clientY;
+                      refLongPressRef.current.timer = window.setTimeout(() => {
+                        refLongPressRef.current.timer = null;
+                        refLongPressRef.current.triggered = true;
+                        touchRefDragRef.current.pointerId = -1;
+                        touchRefDragRef.current.dragging = false;
+                        setDraggedRefIndex(null);
+                        setDragOverIndex(null);
+                        setRefContextMenu({ x: clientX, y: clientY, index: idx, refItem: ref });
+                      }, 450);
+                    }
+                    if (!onReorderReferenceImages || referenceImages.length <= 1) return;
+                    touchRefDragRef.current = {
+                      pointerId: e.pointerId,
+                      startX: e.clientX,
+                      startY: e.clientY,
+                      fromIndex: idx,
+                      overIndex: idx,
+                      dragging: false,
+                      suppressClick: false,
+                    };
+                    try {
+                      e.currentTarget.setPointerCapture?.(e.pointerId);
+                    } catch {
+                      // ignore in synthetic test environments
+                    }
+                  }}
+                  onPointerMove={(e) => {
+                    if (refLongPressRef.current.timer !== null) {
+                      if (Math.hypot(e.clientX - refLongPressRef.current.startX, e.clientY - refLongPressRef.current.startY) > 6) {
+                        clearRefLongPress();
+                      }
+                    }
+                    const state = touchRefDragRef.current;
+                    if (state.pointerId !== e.pointerId || state.fromIndex < 0) return;
+                    const dx = Math.abs(e.clientX - state.startX);
+                    const dy = Math.abs(e.clientY - state.startY);
+                    if (!state.dragging) {
+                      if (dx < 6 || dy > dx) return;
+                      clearRefLongPress();
+                      state.dragging = true;
+                      setDraggedRefIndex(state.fromIndex);
+                      setDragOverIndex(state.fromIndex);
+                    }
+                    const shelf = e.currentTarget.parentElement;
+                    let hitEl = typeof document.elementFromPoint === 'function'
+                      ? (document.elementFromPoint(e.clientX, e.clientY)?.closest?.('[data-ref-index]') as HTMLElement | null)
+                      : null;
+                    if (!hitEl && shelf) {
+                      const items = Array.from(shelf.querySelectorAll<HTMLElement>('[data-ref-index]'));
+                      hitEl = items.find((item) => {
+                        const rect = item.getBoundingClientRect();
+                        return rect.width > 0 && e.clientX >= rect.left && e.clientX <= rect.right;
+                      }) ?? null;
+                    }
+                    if (!hitEl) {
+                      hitEl = (e.target as HTMLElement | null)?.closest?.('[data-ref-index]') as HTMLElement | null;
+                    }
+                    const nextIdx = hitEl ? Number(hitEl.dataset.refIndex) : Number.NaN;
+                    if (Number.isInteger(nextIdx) && nextIdx >= 0 && nextIdx < referenceImages.length) {
+                      state.overIndex = nextIdx;
+                      if (dragOverIndex !== nextIdx) setDragOverIndex(nextIdx);
+                    }
+                  }}
+                  onPointerUp={(e) => {
+                    clearRefLongPress();
+                    const state = touchRefDragRef.current;
+                    if (state.pointerId !== e.pointerId) return;
+                    if (state.dragging) {
+                      state.suppressClick = true;
+                      if (state.fromIndex !== state.overIndex) {
+                        moveReferenceImage(state.fromIndex, state.overIndex);
+                      }
+                    }
+                    state.pointerId = -1;
+                    state.fromIndex = -1;
+                    state.overIndex = -1;
+                    state.dragging = false;
+                    setDraggedRefIndex(null);
+                    setDragOverIndex(null);
+                  }}
+                  onPointerCancel={() => {
+                    clearRefLongPress();
+                    touchRefDragRef.current.pointerId = -1;
+                    touchRefDragRef.current.fromIndex = -1;
+                    touchRefDragRef.current.overIndex = -1;
+                    touchRefDragRef.current.dragging = false;
+                    setDraggedRefIndex(null);
+                    setDragOverIndex(null);
+                  }}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    clearRefLongPress();
+                    setRefContextMenu({ x: e.clientX, y: e.clientY, index: idx, refItem: ref });
+                  }}
+                  className={`relative group shrink-0 select-none transition-all duration-150 ${
+                    referenceImages.length > 1 ? 'touch-none' : ''
+                  } ${
+                    draggedRefIndex === idx ? 'opacity-30 scale-95' : ''
+                  } ${
+                    dragOverIndex === idx && draggedRefIndex !== idx
+                      ? 'ring-2 ring-black/40 dark:ring-white/40 scale-105'
+                      : ''
+                  }`}
+                >
+                  {/* Thumbnail card */}
+                  <div
+                    onClick={() => {
+                      if (refLongPressRef.current.triggered) {
+                        refLongPressRef.current.triggered = false;
+                        return;
+                      }
+                      if (touchRefDragRef.current.suppressClick) {
+                        touchRefDragRef.current.suppressClick = false;
+                        return;
+                      }
+                      if (!ref.missing) insertImageTag(ref.tagNumber);
+                    }}
+                    className={`w-[52px] h-[52px] rounded-xl overflow-hidden border border-black/15 dark:border-white/20 bg-black/5 dark:bg-white/5 shadow-sm relative ${ref.missing ? 'cursor-not-allowed' : 'cursor-pointer hover:scale-105 transition-all duration-150'}`}
+                    title={ref.missing ? `${ref.name}：画布素材已删除，请移除该参考图` : `点击在提示词插入 @图${ref.tagNumber} (${ref.name}) · 长按或右键更多操作 · 可左右拖动调整顺序`}
+                  >
+                    {ref.missing ? (
+                      <div className="flex h-full w-full flex-col items-center justify-center gap-0.5 bg-black/[0.08] px-1 text-center text-caption leading-tight text-slate-500 dark:bg-white/[0.1] dark:text-slate-300">
+                        <span className="text-body-sm">×</span>
+                        <span>素材已删除</span>
+                      </div>
+                    ) : (
+                      <img
+                        src={ref.url}
+                        alt={ref.name}
+                        className="w-full h-full object-cover pointer-events-none"
+                        referrerPolicy="no-referrer"
+                      />
+                    )}
+                    {/* Number Badge */}
+                    <div className="absolute bottom-1 left-1 min-w-4 rounded-full bg-black/80 px-1 text-white flex items-center justify-center text-caption font-mono font-bold shadow-xs">
+                      图{ref.tagNumber}
+                    </div>
+                  </div>
+
+                  {/* Floating Micro Delete Cross (Desktop hover/focus only, touch uses long-press menu) */}
+                  {onRemoveReferenceImage && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onRemoveReferenceImage(ref.id);
+                      }}
+                      className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-black/85 text-white hover:bg-red-600 flex items-center justify-center opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity cursor-pointer shadow-xs text-caption"
+                      title="移除该参考图"
+                    >
+                      ×
+                    </button>
+                  )}
+                </div>
+              ))}
+
+              {/* Add more reference images button inside shelf */}
+              <label
+                htmlFor="bottom-prompt-ref-upload"
+                className="w-[52px] h-[52px] rounded-xl border border-dashed border-black/20 dark:border-white/20 hover:border-black/40 dark:hover:border-white/40 bg-black/[0.02] dark:bg-white/[0.02] hover:bg-black/[0.05] dark:hover:bg-white/[0.06] flex flex-col items-center justify-center gap-0.5 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 transition cursor-pointer shrink-0"
+                title="继续添加参考图"
+              >
+                <Plus className="w-3.5 h-3.5 stroke-[1.6]" />
+                <span className="text-caption">添加</span>
+              </label>
+            </div>
+            {refContextMenu && (
+              <div
+                className="fixed z-[9999] w-40 rounded-xl border border-black/10 bg-white/98 p-1 text-caption shadow-2xl backdrop-blur-xl dark:border-white/10 dark:bg-[#1a1d28]/98"
+                style={{
+                  left: Math.min(refContextMenu.x, window.innerWidth - 170),
+                  top: Math.max(8, Math.min(refContextMenu.y - 120, window.innerHeight - 160)),
+                }}
+                onPointerDown={(e) => e.stopPropagation()}
+                onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); }}
+              >
+                {!refContextMenu.refItem.missing && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const tagNum = refContextMenu.refItem.tagNumber;
+                      setRefContextMenu(null);
+                      insertImageTag(tagNum);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-slate-700 hover:bg-black/[0.05] dark:text-slate-200 dark:hover:bg-white/[0.08] cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>{`插入 @图${refContextMenu.refItem.tagNumber}`}</span>
+                  </button>
+                )}
+                {refContextMenu.index > 0 && onReorderReferenceImages && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const fromIdx = refContextMenu.index;
+                      setRefContextMenu(null);
+                      moveReferenceImage(fromIdx, 0);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-slate-700 hover:bg-black/[0.05] dark:text-slate-200 dark:hover:bg-white/[0.08] cursor-pointer"
+                  >
+                    <ArrowUp className="w-3.5 h-3.5" />
+                    <span>置顶设为图1</span>
+                  </button>
+                )}
+                {onRemoveReferenceImage && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const targetId = refContextMenu.refItem.id;
+                      setRefContextMenu(null);
+                      onRemoveReferenceImage(targetId);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-rose-600 hover:bg-rose-500/10 dark:text-rose-400 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>移除该参考图</span>
+                  </button>
+                )}
+                {referenceImages.length > 1 && onClearReferenceImages && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRefContextMenu(null);
+                      onClearReferenceImages();
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-rose-600 hover:bg-rose-500/10 dark:text-rose-400 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    <span>清空全部参考图</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+        {/* Clear prompt button if has text */}
+        {(prompt || activeSkill) && (
+          <div className="absolute top-2.5 right-2.5 z-10 text-slate-400">
+            <button
+              onClick={() => { onPromptChange(''); clearSkillChip(); }}
+              className="p-1 rounded-md hover:bg-black/5 dark:hover:bg-white/10 hover:text-slate-700 dark:hover:text-white transition cursor-pointer"
+              title="清空提示词"
+            >
+              <X className="w-3.5 h-3.5 stroke-[1.4]" />
+            </button>
+          </div>
+        )}
+
+        {/* Textarea */}
+        <div className="relative">
+          {activeSkill && (
+            <div className="flex px-1 pb-1">
+              <span className="inline-flex max-w-[240px] items-center gap-1 rounded-full bg-black/[0.06] py-0.5 pl-2 pr-1 text-caption text-slate-600 dark:bg-white/[0.09] dark:text-slate-300">
+                <button
+                  type="button"
+                  onClick={() => setShowSkillPicker(true)}
+                  className="inline-flex min-w-0 items-center gap-1 rounded-full pr-0.5 transition hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                  title="点击调整技能参数"
+                  aria-label={`编辑技能：${activeSkill.name}`}
+                >
+                  <Sparkles className="h-3 w-3 shrink-0 opacity-70" />
+                  <span className="truncate font-medium">{activeSkill.name}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={clearSkillChip}
+                  className="ml-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full hover:bg-black/10 dark:hover:bg-white/15"
+                  title="移除技能（保留输入文字）"
+                  aria-label="移除技能"
+                >
+                  <X className="h-2.5 w-2.5" />
+                </button>
+              </span>
+            </div>
+          )}
+          {atMenuOpen && atOptions.length > 0 && (
+            <div ref={atMenuRef} className="absolute bottom-full left-0 z-50 mb-1 w-56 overflow-hidden rounded-xl border border-black/[0.08] bg-white/95 p-1 shadow-xl backdrop-blur-xl dark:border-white/[0.1] dark:bg-[#1c1e29]/95">
+              <div className="px-2 pb-1 pt-0.5 text-caption text-slate-400">选择参考图</div>
+              <div className="max-h-52 overflow-y-auto">
+                {atOptions.map((ref, optionIndex) => (
+                  <button
+                    key={ref.id}
+                    type="button"
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      insertImageTag(ref.tagNumber, true);
+                    }}
+                    onMouseEnter={() => setAtMenuIndex(optionIndex)}
+                    className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-body-sm transition ${
+                      optionIndex === atMenuIndex
+                        ? 'bg-black/[0.06] text-slate-900 dark:bg-white/[0.1] dark:text-white'
+                        : 'text-slate-600 hover:bg-black/[0.04] dark:text-slate-300 dark:hover:bg-white/[0.06]'
+                    }`}
+                  >
+                    <img src={ref.url} alt="" className="h-6 w-6 rounded object-cover" referrerPolicy="no-referrer" />
+                    <span className="min-w-0 flex-1 truncate font-medium">@图{ref.tagNumber}</span>
+                    <span className="shrink-0 text-caption text-slate-400">{ref.name}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          <div className="relative">
+            <textarea
+              ref={textareaRef}
+              style={{ height: `${promptHeight}px` }}
+              value={prompt}
+              maxLength={MAX_PROMPT_LENGTH}
+              onChange={(e) => {
+                const rawVal = e.target.value;
+                if (/(?:siluna(?:-workbench)?:\/\/|\/open\/?\?[^\s]*prompt=)/i.test(rawVal)) {
+                  const parsed = parseGenerateDeepLink(rawVal);
+                  if (parsed) {
+                    if (activeSkillId) clearSkillChip();
+                    const unpacked = clampPrompt(parsed.prompt);
+                    onPromptChange(unpacked);
+                    if (parsed.size || parsed.model || parsed.quality) {
+                      const resolvedDimension = normalizeDeepLinkDimension(parsed.size);
+                      const resolvedQuality = normalizeDeepLinkQuality(parsed.quality);
+                      onParamsChange?.({
+                        ...params,
+                        ...(resolvedDimension ? { dimension: resolvedDimension } : {}),
+                        ...(resolvedQuality ? { quality: resolvedQuality } : {}),
+                        ...(parsed.model ? { model: parsed.model } : {}),
+                      });
+                    }
+                    useStore.getState().showToast('已解析外部 AI 联动提示词', 'success');
+                    refreshAtMenu(unpacked, unpacked.length);
+                    return;
+                  }
+                }
+                const next = clampPrompt(rawVal);
+                onPromptChange(next);
+                refreshAtMenu(next, e.target.selectionStart ?? next.length);
+              }}
+              onScroll={(e) => setPromptScrollTop(e.currentTarget.scrollTop)}
+              onKeyDown={handleKeyDown}
+              onCompositionStart={() => { isComposingRef.current = true; }}
+              onCompositionEnd={() => { isComposingRef.current = false; }}
+              placeholder={
+                compactMobile
+                  ? '描述你想生成的设计方案…（可输入 @图1 引用参考图）'
+                  : `描述你想生成的设计方案... (可输入 @图1、@图2 引用上方参考图，${enterSubmit ? 'Enter' : 'Ctrl+Enter'} 发送)`
+              }
+              className={`relative w-full bg-transparent resize-none border-none p-1 pr-8 text-body-sm leading-relaxed text-transparent caret-slate-800 dark:caret-slate-100 placeholder-slate-400 focus:ring-0 outline-none font-sans no-scrollbar`}
+            />
+            <PromptMentionOverlay
+              prompt={prompt}
+              scrollTop={promptScrollTop}
+              className="p-1 pr-8 text-body-sm leading-relaxed font-sans text-slate-800 dark:text-slate-100"
+            />
+          </div>
+          {prompt.length >= MAX_PROMPT_LENGTH && (
+            <div className="pointer-events-none absolute bottom-1 right-2 text-caption text-amber-600 dark:text-amber-400">
+              已达 {MAX_PROMPT_LENGTH} 字上限
+            </div>
+          )}
+        </div>
+
+        {/* Single-line Pill Options Row (Strictly matching user screenshot) */}
+        <div data-params-row className="flex flex-wrap items-center gap-2 pt-1.5 border-t border-black/[0.04] dark:border-white/[0.05] relative text-caption select-none">
+          {compactMobile && (
+            <button
+              type="button"
+              onClick={() => setMobileParamsExpanded((v) => !v)}
+              aria-expanded={mobileParamsExpanded}
+              className="flex items-center gap-1.5 px-2.5 py-1 min-h-[32px] max-w-[65%] rounded-full bg-black/[0.04] dark:bg-white/[0.07] text-slate-700 dark:text-slate-200 text-caption font-medium transition cursor-pointer"
+              title="展开或收起生成参数"
+            >
+              <span className="truncate font-mono">
+                {params.model} · {aspectRatios.find((item) => item.res === params.dimension)?.label ?? params.dimension} · {params.count}张
+              </span>
+              <ChevronDown className={`w-3.5 h-3.5 shrink-0 text-slate-400 transition-transform ${mobileParamsExpanded ? 'rotate-180' : ''}`} />
+            </button>
+          )}
+          {/* Left: Scrollable single row of pills (no wrap, strictly 1 line) */}
+          <div className={compactMobile && !mobileParamsExpanded ? 'hidden' : 'contents'}>
+            {/* 1. Model Capsule: gpt-image-2.5 ⌵ */}
+            <div className="relative shrink-0">
+              <button
+                ref={modelMenuRef}
+                onClick={() => setActiveDropdown(activeDropdown === 'model' ? null : 'model')}
+                className="flex items-center gap-1 px-2.5 py-0.5 h-[28px] rounded-full bg-black/[0.04] dark:bg-white/[0.07] hover:bg-black/[0.07] dark:hover:bg-white/[0.1] text-slate-700 dark:text-slate-200 text-caption font-medium transition cursor-pointer"
+              >
+                <span className="font-mono">{params.model}</span>
+                <ChevronDown className="w-3 h-3 text-slate-400 stroke-[1.8]" />
+              </button>
+              <PopMenu open={activeDropdown === 'model'} anchorRef={modelMenuRef} width={220} onClose={() => setActiveDropdown(null)}>
+                {modelOptions.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    role="menuitem"
+                    tabIndex={-1}
+                    data-active={params.model === m.id ? 'true' : undefined}
+                    onClick={() => {
+                      setParams({ ...params, model: m.id });
+                      setActiveDropdown(null);
+                    }}
+                    className={`text-caption w-full text-left px-2 py-1 rounded-md cursor-pointer transition flex items-center justify-between ${
+                      params.model === m.id
+                        ? 'bg-black/[0.08] dark:bg-white/[0.12] text-slate-900 dark:text-white font-medium'
+                        : 'hover:bg-black/5 dark:hover:bg-white/10 text-slate-700 dark:text-slate-200'
+                    }`}
+                  >
+                    <span>{m.label}</span>
+                    {params.model === m.id && <Check className="w-3 h-3 stroke-[2.5]" />}
+                  </button>
+                ))}
+                {onManageModels && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    tabIndex={-1}
+                    onClick={() => {
+                      setActiveDropdown(null);
+                      onManageModels();
+                    }}
+                    className="mt-0.5 w-full text-left cursor-pointer rounded-md border-t border-black/5 px-2 py-1 text-caption text-slate-500 hover:bg-black/5 dark:border-white/10 dark:text-slate-400 dark:hover:bg-white/10"
+                  >
+                    管理模型列表…
+                  </button>
+                )}
+              </PopMenu>
+            </div>
+
+            {/* 2. Dimension Capsule: 尺寸 2560×1440 ⌵ */}
+            <div className="relative shrink-0">
+              <button
+                ref={sizeMenuRef}
+                onClick={() => setActiveDropdown(activeDropdown === 'dimension' ? null : 'dimension')}
+                className="flex items-center gap-1 px-2.5 py-0.5 h-[28px] rounded-full bg-black/[0.04] dark:bg-white/[0.07] hover:bg-black/[0.07] dark:hover:bg-white/[0.1] text-slate-700 dark:text-slate-200 text-caption font-medium transition cursor-pointer"
+              >
+                <span className="text-slate-400">尺寸</span>
+                <span className="font-mono">{aspectRatios.find((item) => item.res === params.dimension)?.label ?? params.dimension}</span>
+                <ChevronDown className="w-3 h-3 text-slate-400 stroke-[1.8]" />
+              </button>
+              <PopMenu open={activeDropdown === 'dimension'} anchorRef={sizeMenuRef} width={220} onClose={() => setActiveDropdown(null)}>
+                {aspectRatios.map((d) => (
+                  <button
+                    key={d.res}
+                    type="button"
+                    role="menuitem"
+                    tabIndex={-1}
+                    data-active={params.dimension === d.res ? 'true' : undefined}
+                    onClick={() => {
+                      setParams({ ...params, dimension: d.res });
+                      setActiveDropdown(null);
+                    }}
+                    className={`text-caption w-full text-left px-2 py-1 rounded-md cursor-pointer transition flex items-center justify-between ${
+                      params.dimension === d.res
+                        ? 'bg-black/[0.08] dark:bg-white/[0.12] text-slate-900 dark:text-white font-medium'
+                        : 'hover:bg-black/5 dark:hover:bg-white/10 text-slate-700 dark:text-slate-200'
+                    }`}
+                  >
+                    <span className="whitespace-nowrap">{d.label}</span>
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  role="menuitem"
+                  tabIndex={-1}
+                  onClick={() => {
+                    setActiveDropdown(null);
+                    setShowSizePicker(true);
+                  }}
+                  className="mt-0.5 w-full text-left cursor-pointer rounded-md border-t border-black/5 px-2 py-1 text-caption text-slate-500 hover:bg-black/5 dark:border-white/10 dark:text-slate-400 dark:hover:bg-white/10"
+                >
+                  更多尺寸 / 比例…
+                </button>
+              </PopMenu>
+            </div>
+
+            {/* 3. Count Capsule: 数量 1 ⌵ */}
+            <div className="relative shrink-0">
+              <button
+                ref={countMenuRef}
+                onClick={() => setActiveDropdown(activeDropdown === 'count' ? null : 'count')}
+                className="flex items-center gap-1 px-2.5 py-0.5 h-[28px] rounded-full bg-black/[0.04] dark:bg-white/[0.07] hover:bg-black/[0.07] dark:hover:bg-white/[0.1] text-slate-700 dark:text-slate-200 text-caption font-medium transition cursor-pointer"
+              >
+                <span className="text-slate-400">数量</span>
+                <span>{params.count}</span>
+                <ChevronDown className="w-3 h-3 text-slate-400 stroke-[1.8]" />
+              </button>
+              <PopMenu open={activeDropdown === 'count'} anchorRef={countMenuRef} width={96} onClose={() => setActiveDropdown(null)}>
+                {countOptions.map((cnt) => (
+                  <button
+                    key={cnt}
+                    type="button"
+                    role="menuitem"
+                    tabIndex={-1}
+                    data-active={params.count === cnt ? 'true' : undefined}
+                    onClick={() => {
+                      setParams({ ...params, count: cnt });
+                      setActiveDropdown(null);
+                    }}
+                    className={`text-caption w-full text-left px-2 py-1 rounded-md cursor-pointer transition ${
+                      params.count === cnt
+                        ? 'bg-black/[0.08] dark:bg-white/[0.12] text-slate-900 dark:text-white font-medium'
+                        : 'hover:bg-black/5 dark:hover:bg-white/10 text-slate-700 dark:text-slate-200'
+                    }`}
+                  >
+                    {cnt} 张
+                  </button>
+                ))}
+              </PopMenu>
+            </div>
+
+            {/* 4. Quality Capsule: 质量 自动 ⌵ */}
+            <div className="relative shrink-0">
+              <button
+                ref={qualityMenuRef}
+                onClick={() => setActiveDropdown(activeDropdown === 'quality' ? null : 'quality')}
+                className="flex items-center gap-1 px-2.5 py-0.5 h-[28px] rounded-full bg-black/[0.04] dark:bg-white/[0.07] hover:bg-black/[0.07] dark:hover:bg-white/[0.1] text-slate-700 dark:text-slate-200 text-caption font-medium transition cursor-pointer"
+              >
+                <span className="text-slate-400">质量</span>
+                <span className="font-mono">{params.quality}</span>
+                <ChevronDown className="w-3 h-3 text-slate-400 stroke-[1.8]" />
+              </button>
+              <PopMenu open={activeDropdown === 'quality'} anchorRef={qualityMenuRef} width={112} onClose={() => setActiveDropdown(null)}>
+                {(['auto', 'low', 'medium', 'high', 'xhigh', 'max'] as const).map((quality) => (
+                  <button
+                    key={quality}
+                    type="button"
+                    role="menuitem"
+                    tabIndex={-1}
+                    data-active={params.quality === quality ? 'true' : undefined}
+                    onClick={() => {
+                      setParams({ ...params, quality });
+                      setActiveDropdown(null);
+                    }}
+                    className={`w-full text-left px-2 py-1 rounded-md text-caption font-mono cursor-pointer transition ${
+                      params.quality === quality
+                        ? 'bg-black/[0.08] dark:bg-white/[0.12] text-slate-900 dark:text-white font-medium'
+                        : 'hover:bg-black/5 dark:hover:bg-white/10 text-slate-700 dark:text-slate-200'
+                    }`}
+                  >
+                    {quality}
+                  </button>
+                ))}
+              </PopMenu>
+            </div>
+
+            {/* 5. More Capsule: 导出格式、透明背景、内容审核、批量 */}
+            <div className="relative shrink-0">
+              <button
+                ref={moreMenuRef}
+                onClick={() => setActiveDropdown(activeDropdown === 'more' ? null : 'more')}
+                className="flex items-center gap-1 px-2.5 py-0.5 h-[28px] rounded-full bg-black/[0.04] dark:bg-white/[0.07] hover:bg-black/[0.07] dark:hover:bg-white/[0.1] text-slate-700 dark:text-slate-200 text-caption font-medium transition cursor-pointer"
+              >
+                <span>更多</span>
+                <span className="font-mono text-caption opacity-60">
+                  {params.format}
+                </span>
+                <ChevronDown className="w-3 h-3 text-slate-400 stroke-[1.8]" />
+              </button>
+              <PopMenu
+                open={activeDropdown === 'more'}
+                anchorRef={moreMenuRef}
+                width={compactMobile ? Math.min(268, (typeof window !== 'undefined' ? window.innerWidth : 360) - 24) : 280}
+                onClose={() => setActiveDropdown(null)}
+              >
+                  <div className="text-body-sm font-semibold text-slate-800 dark:text-white pb-1 border-b border-black/5 dark:border-white/10 flex items-center justify-between">
+                    <span>通道与元数据设置</span>
+                    <Sliders className="w-3 h-3 stroke-[1.4]" />
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-caption text-slate-500">导出格式</span>
+                    <div className="flex flex-wrap justify-end gap-1">
+                      {STUDIO_FORMATS.map((fmt) => (
+                        <button
+                          key={fmt}
+                          type="button"
+                          role="menuitem"
+                          tabIndex={-1}
+                          onClick={() => setParams({ ...params, format: fmt })}
+                          className={`px-2 py-0.5 rounded text-caption font-mono transition cursor-pointer ${
+                            params.format === fmt
+                              ? 'bg-black text-white dark:bg-white dark:text-black font-medium'
+                              : 'bg-black/5 dark:bg-white/10 text-slate-600 dark:text-slate-300'
+                          }`}
+                        >
+                          {fmt}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  {(params.format === 'GIF' || params.format === 'SVG') && (
+                    <p className="text-caption leading-relaxed text-slate-400">GIF/SVG 不直接发给 API，生成后用本地转换保存；GIF 最长边上限 2048px，超出会等比缩小。</p>
+                  )}
+                  <div className="flex items-center justify-between">
+                    <span className="text-caption text-slate-500">透明背景通道</span>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      tabIndex={-1}
+                      onClick={() => setParams({ ...params, transparent: !params.transparent })}
+                      className={`px-2 py-0.5 rounded text-caption font-mono transition cursor-pointer ${
+                        params.transparent
+                          ? 'bg-black text-white dark:bg-white dark:text-black font-medium'
+                          : 'bg-black/5 dark:bg-white/10 text-slate-600 dark:text-slate-400'
+                      }`}
+                    >
+                      {params.transparent ? '开启' : '关闭'}
+                    </button>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-caption text-slate-500">内容审核</span>
+                    <div className="flex gap-1">
+                      {[
+                        { value: 'auto', label: 'auto' },
+                        { value: 'standard', label: 'low' },
+                      ].map((item) => (
+                        <button
+                          key={item.value}
+                          type="button"
+                          role="menuitem"
+                          tabIndex={-1}
+                          onClick={() => setParams({ ...params, filter: item.value as GenerationParams['filter'] })}
+                          className={`px-2 py-0.5 rounded text-caption font-mono transition cursor-pointer ${
+                            params.filter === item.value
+                              ? 'bg-black text-white dark:bg-white dark:text-black font-medium'
+                              : 'bg-black/5 dark:bg-white/10 text-slate-600 dark:text-slate-400'
+                          }`}
+                        >
+                          {item.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  {onToggleBatch && (
+                    <div className="flex items-center justify-between">
+                      <span className="text-caption text-slate-500">批量提交</span>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        tabIndex={-1}
+                        onClick={onToggleBatch}
+                        className={`px-2 py-0.5 rounded text-caption font-mono transition cursor-pointer ${
+                          batchEnabled
+                            ? 'bg-black text-white dark:bg-white dark:text-black font-medium'
+                            : 'bg-black/5 dark:bg-white/10 text-slate-600 dark:text-slate-400'
+                        }`}
+                      >
+                        {batchEnabled ? '开启' : '关闭'}
+                      </button>
+                    </div>
+                  )}
+              </PopMenu>
+            </div>
+          </div>
+
+          {/* Right Action Buttons: [+] Upload Reference, [◨] Canvas Pick, [✦] Skill, [↑] Generate */}
+          <div className="ml-auto flex shrink-0 items-center gap-1.5 pl-1">
+            {/* [+] Button: Trigger reference image upload via native label association for reliable mobile WebView activation */}
+            <label
+              htmlFor="bottom-prompt-ref-upload"
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  fileInputRef.current?.click();
+                }
+              }}
+              className="h-6 px-2 rounded-full bg-black/[0.04] dark:bg-white/[0.07] hover:bg-black/[0.08] dark:hover:bg-white/[0.12] text-slate-600 dark:text-slate-200 flex items-center justify-center gap-1 text-caption transition cursor-pointer"
+              title="添加本地参考图（发送前预览在参考图框，发送后进入画布）"
+              aria-label="添加本地参考图"
+            >
+              <Plus className="w-3.5 h-3.5 stroke-[1.8]" />
+              <span>参考图{referenceImages.length > 0 ? `(${referenceImages.length})` : ''}</span>
+            </label>
+
+            {onStartCanvasPick && (
+              <button
+                onClick={onStartCanvasPick}
+                className={`w-6 h-6 rounded-full flex items-center justify-center transition cursor-pointer ${
+                  canvasPickActive
+                    ? 'bg-black text-white dark:bg-white dark:text-black'
+                    : 'bg-black/[0.04] dark:bg-white/[0.07] hover:bg-black/[0.08] dark:hover:bg-white/[0.12] text-slate-600 dark:text-slate-200'
+                }`}
+                title={isTouchDevice ? '从画布选择参考图' : '从画布选择参考图（Esc 取消）'}
+                aria-label="从画布选择参考图"
+                aria-pressed={canvasPickActive}
+              >
+                <Crosshair className="w-3.5 h-3.5 stroke-[1.8]" />
+              </button>
+            )}
+
+            {onOpenMask && (
+              <button
+                onClick={onOpenMask}
+                className="w-6 h-6 rounded-full bg-black/[0.04] dark:bg-white/[0.07] hover:bg-black/[0.08] dark:hover:bg-white/[0.12] text-slate-600 dark:text-slate-200 flex items-center justify-center transition cursor-pointer"
+                title="遮罩编辑器"
+                aria-label="遮罩编辑器"
+              >
+                <Layers className="w-3.5 h-3.5 stroke-[1.8]" />
+              </button>
+            )}
+
+            <button
+              onClick={() => setShowSkillPicker(true)}
+              className={`flex h-6 items-center justify-center gap-1 rounded-full bg-black/[0.04] text-caption text-slate-600 transition hover:bg-black/[0.08] dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.12] ${compactMobile ? 'w-6 px-0' : 'px-2'}`}
+              title="选用技能"
+              aria-label="选用技能"
+            >
+              <Sparkles className="h-3 w-3 stroke-[1.8]" />
+              {!compactMobile && '选用技能'}
+            </button>
+
+            {onSaveAsSkill && (
+              <button
+                onClick={onSaveAsSkill}
+                disabled={!prompt.trim() && !activeSkill}
+                className="w-6 h-6 rounded-full bg-black/[0.04] dark:bg-white/[0.07] hover:bg-black/[0.08] dark:hover:bg-white/[0.12] text-slate-600 dark:text-slate-200 flex items-center justify-center transition cursor-pointer disabled:opacity-35"
+                title="保存为技能"
+                aria-label="保存为技能"
+              >
+                <BookmarkPlus className="w-3.5 h-3.5 stroke-[1.8]" />
+              </button>
+            )}
+
+            {onViewModeChange && !compactMobile && (
+              <div role="tablist" aria-label="视图切换" className="flex h-6 items-center rounded-full bg-black/[0.04] p-0.5 dark:bg-white/[0.07]">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={viewMode === 'canvas'}
+                  onClick={() => onViewModeChange('canvas')}
+                  className={`flex h-5 items-center rounded-full px-1.5 text-caption transition ${
+                    viewMode === 'canvas'
+                      ? 'bg-black text-white dark:bg-white dark:text-black'
+                      : 'text-slate-500 hover:text-slate-800 dark:text-slate-300 dark:hover:text-white'
+                  }`}
+                  title="画布视图"
+                >
+                  画布
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={viewMode === 'grid'}
+                  onClick={() => onViewModeChange('grid')}
+                  className={`flex h-5 items-center rounded-full px-1.5 text-caption transition ${
+                    viewMode === 'grid'
+                      ? 'bg-black text-white dark:bg-white dark:text-black'
+                      : 'text-slate-500 hover:text-slate-800 dark:text-slate-300 dark:hover:text-white'
+                  }`}
+                  title="卡片视图"
+                >
+                  卡片
+                </button>
+              </div>
+            )}
+
+            {/* Pure Monochrome Send Button with embedded micro shortcut badge */}
+            <button
+              onClick={handleSend}
+              disabled={isGenerating || (!prompt.trim() && !activeSkill) || missingReference}
+              className="h-7 px-2.5 rounded-full bg-black text-white dark:bg-white dark:text-black hover:opacity-85 active:scale-95 flex items-center justify-center gap-1 transition shadow-xs disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
+              title={isMobile ? '立即生成方案' : `立即生成方案 (${submitHint})`}
+            >
+              {isGenerating ? (
+                <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white dark:border-black/30 dark:border-t-black rounded-full animate-spin"></div>
+              ) : (
+                <>
+                  <ArrowUp className="w-3.5 h-3.5 stroke-[2.2]" />
+                  {isMobile ? (
+                    <span className="text-caption font-medium">生成</span>
+                  ) : (
+                    <span className="text-caption font-mono opacity-50 font-normal">{submitHint}</span>
+                  )}
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {showSizePicker && (
+        <SizePickerModal
+          currentSize={params.dimension}
+          onSelect={(size) => setParams({ ...params, dimension: size })}
+          onClose={() => setShowSizePicker(false)}
+        />
+      )}
+
+      {showSkillPicker && (
+        <SkillPickerModal
+          onClose={() => setShowSkillPicker(false)}
+          onApply={(skill, values) => { void applySkill(skill, values) }}
+          onApplyAndGenerate={(skill, values) => { void applySkillAndGenerate(skill, values) }}
+          activeSkillId={activeSkillId}
+          initialValues={skillSlotValues}
+        />
+      )}
+    </div>
+  );
+};

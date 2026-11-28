@@ -1,0 +1,72 @@
+{
+  "key": "people.character-sheet",
+  "name": "IP / 角色设定",
+  "category": "G 角色与配景",
+  "priority": "P2",
+  "version": "1.0",
+  "status": "ready_not_wired",
+  "purpose": "同一角色形象、五官服饰与画风严格一致的多视角 IP 角色三视图与设定画面",
+  "notFor": "不做品牌 VI、不做表情包批量。",
+  "inputs": [
+    {
+      "k": "brief",
+      "label": "角色设定描述",
+      "type": "text",
+      "required": true
+    },
+    {
+      "k": "views",
+      "label": "视图",
+      "type": "multi",
+      "options": [
+        "正面",
+        "侧面",
+        "背面",
+        "3/4"
+      ],
+      "required": true
+    },
+    {
+      "k": "sheet",
+      "label": "是否需要设定表",
+      "type": "bool",
+      "required": false
+    }
+  ],
+  "locks": [
+    "同一角色的比例、配色、标志性特征在各视图一致。",
+    "不擅自增加配饰。",
+    "设定表信息与图像一致。"
+  ],
+  "steps": [
+    "先定三条不可变特征（体型/主色/标志物）。",
+    "按视图逐一生成。",
+    "拼设定表并核对。"
+  ],
+  "checks": [
+    "各视图特征一致",
+    "比例一致",
+    "配色一致",
+    "设定表信息准确",
+    "线条风格统一"
+  ],
+  "output": "三视图 + 设定表（可选）。",
+  "notes": [
+    "常见翻车：侧面和正面不是同一个角色。",
+    "先锁三条特征，再画视图。"
+  ],
+  "sourceRefs": [
+    {
+      "title": "动漫角色设定集",
+      "author": "麦子今天没灵感",
+      "tryCount": 667,
+      "favoriteCount": 197,
+      "usage": "method-only"
+    }
+  ],
+  "files": {
+    "skill": "SKILL.md",
+    "prompt": "prompt.md"
+  },
+  "negativePrompt": "不同视角角色换脸或发型服饰不一致，头身比忽大忽小，手脚截断不完整，多手指或肢体结构畸变，杂乱背景干扰轮廓，线条脏乱模糊"
+}

@@ -1,0 +1,72 @@
+{
+  "key": "commerce.promo",
+  "name": "大促视觉",
+  "category": "C 产品与电商",
+  "priority": "P1",
+  "version": "1.0",
+  "status": "ready_not_wired",
+  "purpose": "融合品牌视觉资产与节日大促氛围，生成强视觉冲击力的活动主视觉 KV",
+  "notFor": "不做品牌 VI 体系、不做线下物料印刷稿。",
+  "inputs": [
+    {
+      "k": "campaign",
+      "label": "活动节点与主题",
+      "type": "text",
+      "required": true
+    },
+    {
+      "k": "assets",
+      "label": "品牌资产（logo/主色/字体）",
+      "type": "image",
+      "required": false
+    },
+    {
+      "k": "channels",
+      "label": "投放渠道",
+      "type": "multi",
+      "options": [
+        "首页banner",
+        "会场页",
+        "社媒",
+        "短信/推送配图"
+      ],
+      "required": true
+    }
+  ],
+  "locks": [
+    "品牌 logo 位置与比例不变。",
+    "价格与优惠信息以用户提供为准，不编造。",
+    "活动标识只与品牌标并排，不单独放大。"
+  ],
+  "steps": [
+    "先确认视觉规范（主色、字体、版式），确认后才进入生产。",
+    "出主视觉 1 版 + 变体 2 版。",
+    "按渠道延展，保持同一视觉语言。"
+  ],
+  "checks": [
+    "价格区清晰、无遮挡",
+    "logo 与活动标识关系正确",
+    "各渠道尺寸适配",
+    "主视觉与延展一致",
+    "无夸大宣传用语"
+  ],
+  "output": "主视觉 1 + 变体 2 + 渠道延展若干，附规范说明。",
+  "notes": [
+    "常见翻车：活动标比品牌标还大、价格看不清、每个渠道各做一套风格。",
+    "先定规范，再批量生产。"
+  ],
+  "sourceRefs": [
+    {
+      "title": "电商促销品牌设计",
+      "author": "阿简在进步",
+      "tryCount": 931,
+      "favoriteCount": 176,
+      "usage": "method-only"
+    }
+  ],
+  "files": {
+    "skill": "SKILL.md",
+    "prompt": "prompt.md"
+  },
+  "negativePrompt": "杂乱无焦点的满版堆砌，违背品牌色板的刺眼撞色，廉价塑料气球与粗糙彩带，无留白字区，乱码促销文字，边缘裁切残缺，低精度渲染噪点"
+}

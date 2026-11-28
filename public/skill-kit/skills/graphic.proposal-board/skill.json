@@ -1,0 +1,78 @@
+{
+  "key": "graphic.proposal-board",
+  "name": "品牌提案板",
+  "category": "D 平面与传播",
+  "priority": "P2",
+  "version": "1.0",
+  "status": "ready_not_wired",
+  "purpose": "将品牌定位、色板、材质样本与灵感意象整合为一张结构考究的设计师提案情绪板",
+  "notFor": "不做 VI 手册、不做应用延展、不做多页画册。",
+  "inputs": [
+    {
+      "k": "reference_images",
+      "label": "参考图/情绪板",
+      "type": "image",
+      "required": false
+    },
+    {
+      "k": "content",
+      "label": "提案内容（定位/关键词/色板/字体）",
+      "type": "text",
+      "required": true
+    },
+    {
+      "k": "ratio",
+      "label": "版式",
+      "type": "enum",
+      "options": [
+        "16:9",
+        "A3横版",
+        "A3竖版"
+      ],
+      "required": true
+    }
+  ],
+  "locks": [
+    "色彩、字体、logo 以用户提供为准。",
+    "不编造品牌故事与数据。",
+    "版式信息层级固定：定位 → 关键词 → 视觉 → 应用。"
+  ],
+  "steps": [
+    "先从参考图提炼版式、配色、字体、图形四条规则。",
+    "搭版式骨架，先放占位再填内容。",
+    "检查信息层级与留白。"
+  ],
+  "checks": [
+    "信息层级清晰",
+    "色板与字体标注准确",
+    "图片清晰无拉伸",
+    "留白均衡",
+    "一页能讲完一个提案"
+  ],
+  "output": "1 页提案板（可导出 PNG/PDF）。",
+  "notes": [
+    "常见翻车：一页塞进整个品牌手册、色板没有色值、字体没名字。",
+    "提案板是「让人快速理解」，不是「展示工作量」。"
+  ],
+  "sourceRefs": [
+    {
+      "title": "咨询提案视觉系统",
+      "author": "AI蝶变工坊",
+      "tryCount": 34,
+      "favoriteCount": 21,
+      "usage": "method-only"
+    },
+    {
+      "title": "品牌设计总监系统",
+      "author": "186****7590",
+      "tryCount": 9,
+      "favoriteCount": 21,
+      "usage": "method-only"
+    }
+  ],
+  "files": {
+    "skill": "SKILL.md",
+    "prompt": "prompt.md"
+  },
+  "negativePrompt": "网格对齐混乱，各分块色调割裂冲突，材质样本模糊无肌理，杂乱重叠像垃圾堆，乱码标签文字，缺少留白呼吸感，廉价阴影边框"
+}

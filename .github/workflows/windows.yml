@@ -1,0 +1,110 @@
+name: Build Windows & Web Installers
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      app_name:
+        description: "可选：自定义软件名称（默认 月帛 / Siluna）"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust Cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Apply custom app name (optional)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.app_name != '' }}
+        shell: bash
+        env:
+          CUSTOM_APP_NAME: ${{ inputs.app_name }}
+        run: |
+          node -e "
+            const fs = require('fs');
+            const p = 'src-tauri/tauri.conf.json';
+            const cfg = JSON.parse(fs.readFileSync(p, 'utf8'));
+            cfg.productName = process.env.CUSTOM_APP_NAME;
+            if (cfg.app?.windows?.[0]) cfg.app.windows[0].title = process.env.CUSTOM_APP_NAME;
+            fs.writeFileSync(p, JSON.stringify(cfg, null, 2) + '\n');
+          "
+
+      - name: Build Windows CLI & NSIS Installer
+        shell: bash
+        run: |
+          cargo build --manifest-path src-tauri/Cargo.toml --release --bin gpt-image-playground-cli
+          npx tauri build --bundles nsis --config '{"bundle":{"createUpdaterArtifacts":false}}'
+
+      - name: Package Windows Installer & Web PWA Bundle
+        id: pkg_win
+        shell: bash
+        run: |
+          mkdir -p dist-win release-win
+          APP_VERSION=$(node -p "require('./package.json').version")
+          SHORT_SHA="${GITHUB_SHA::7}"
+          BASE_NAME="Siluna-v${APP_VERSION}-Windows-x64-${SHORT_SHA}"
+
+          NSIS_SRC=$(find src-tauri/target/release/bundle/nsis -maxdepth 1 -name "*.exe" | head -n 1)
+          if [ -z "$NSIS_SRC" ]; then
+            echo "ERROR: NSIS installer .exe not found"
+            exit 1
+          fi
+          cp "$NSIS_SRC" "dist-win/${BASE_NAME}-setup.exe"
+          cp "$NSIS_SRC" "release-win/Siluna-v${APP_VERSION}-Windows-x64-setup.exe"
+
+          if [ -d "dist" ]; then
+            7z a -tzip "dist-win/Siluna-v${APP_VERSION}-Web-PWA-${SHORT_SHA}.zip" ./dist/* >/dev/null
+            cp "dist-win/Siluna-v${APP_VERSION}-Web-PWA-${SHORT_SHA}.zip" "release-win/Siluna-v${APP_VERSION}-Web-PWA.zip"
+          fi
+
+          echo "artifact_name=${BASE_NAME}" >> "$GITHUB_OUTPUT"
+          echo "app_version=${APP_VERSION}" >> "$GITHUB_OUTPUT"
+          ls -lh dist-win/ release-win/
+
+      - name: Upload Windows & Web PWA Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.pkg_win.outputs.artifact_name }}
+          path: dist-win/*
+          if-no-files-found: error
+
+      - name: Publish to GitHub Release
+        if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: "v${{ steps.pkg_win.outputs.app_version }}"
+        run: |
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" \
+              --title "月帛 Siluna ${TAG}（六端全平台安装包）" \
+              --notes "月帛 (Siluna) ${TAG} 跨端 AI 视觉创作与生图画布工作台（Windows / macOS / Android 手机&平板 / iOS&iPadOS / Web PWA）。" || true
+          fi
+          gh release upload "$TAG" release-win/* --clobber

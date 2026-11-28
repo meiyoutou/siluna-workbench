@@ -1,0 +1,52 @@
+{
+  "key": "style.crayon",
+  "name": "蜡笔手绘风",
+  "category": "H 风格包",
+  "priority": "P2",
+  "version": "1.0",
+  "status": "ready_not_wired",
+  "purpose": "保留参考图核心主体特征，转绘为厚涂颗粒感十足的童趣油画棒/蜡笔手绘艺术风格",
+  "notFor": "不做精细插画、不做写实。",
+  "inputs": [
+    {
+      "k": "base_image",
+      "label": "主体",
+      "type": "image",
+      "required": true
+    }
+  ],
+  "locks": [
+    "保持主体构图不变。",
+    "笔触方向统一。",
+    "颜色不超过 4 色。"
+  ],
+  "steps": [
+    "降低细节，提取大形状。",
+    "叠加蜡笔笔触与纸纹。",
+    "统一噪点强度。"
+  ],
+  "checks": [
+    "笔触方向一致",
+    "无明显数码感",
+    "主体可识别",
+    "纸质纹理自然"
+  ],
+  "output": "1–2 版。",
+  "notes": [
+    "常见翻车：像滤镜、笔触方向乱。"
+  ],
+  "sourceRefs": [
+    {
+      "title": "潦草蜡笔画风",
+      "author": "11",
+      "tryCount": 1105,
+      "favoriteCount": 716,
+      "usage": "method-only"
+    }
+  ],
+  "files": {
+    "skill": "SKILL.md",
+    "prompt": "prompt.md"
+  },
+  "negativePrompt": "光滑平整的数码渐变，照片级写实细节，生硬锐利的矢量边缘，无蜡笔颗粒与纸张纹理，色彩灰暗脏浊，主体结构崩坏无法辨认"
+}

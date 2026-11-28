@@ -1,0 +1,64 @@
+{
+  "key": "style.split-abstract",
+  "name": "对半抽象海报风",
+  "category": "H 风格包",
+  "priority": "P2",
+  "version": "1.0",
+  "status": "ready_not_wired",
+  "purpose": "一半保留高质感写实摄影、一半解构为包豪斯/孟菲斯几何色块的对半抽象艺术海报",
+  "notFor": "不做全抽象、不做纯排版海报。",
+  "inputs": [
+    {
+      "k": "base_image",
+      "label": "空间/场景照片",
+      "type": "image",
+      "required": true
+    },
+    {
+      "k": "ratio",
+      "label": "比例",
+      "type": "enum",
+      "options": [
+        "3:4",
+        "1:1",
+        "9:16"
+      ],
+      "required": false
+    }
+  ],
+  "locks": [
+    "上半部分保留原图内容与透视。",
+    "下半部分颜色必须取自原图。",
+    "分割线水平且位置固定（中线或黄金分割）。"
+  ],
+  "steps": [
+    "定分割线与上半保留范围。",
+    "从原图采样 3–5 个主色。",
+    "下半用几何形体重构空间关系。"
+  ],
+  "checks": [
+    "上下衔接自然",
+    "颜色来自原图",
+    "几何形不具象",
+    "分割线水平",
+    "整体可读"
+  ],
+  "output": "1–2 版。",
+  "notes": [
+    "常见翻车：下半变成了另一张风景照、颜色凭空发挥。"
+  ],
+  "sourceRefs": [
+    {
+      "title": "照片转对半抽象概念海报",
+      "author": "酥叔s",
+      "tryCount": 2429,
+      "favoriteCount": 1014,
+      "usage": "method-only"
+    }
+  ],
+  "files": {
+    "skill": "SKILL.md",
+    "prompt": "prompt.md"
+  },
+  "negativePrompt": "全图纯写实或全图纯抽象未形成对半分割，两侧透视结构错位脱节，抽象侧杂乱无几何美感，色彩脏暗冲突，分割线生硬粗糙，水印"
+}

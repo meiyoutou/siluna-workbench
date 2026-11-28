@@ -1,0 +1,92 @@
+{
+  "key": "retouch.material-swap",
+  "name": "材质替换",
+  "category": "B 改造与材质",
+  "priority": "P0",
+  "version": "1.0",
+  "status": "ready_not_wired",
+  "purpose": "锁定底图透视与周围环境，仅将指定对象精准替换为目标材质并重算真实光影反射",
+  "notFor": "不改造型、不加装饰、不做整体重设计。",
+  "inputs": [
+    {
+      "k": "base_image",
+      "label": "底图",
+      "type": "image",
+      "required": true
+    },
+    {
+      "k": "target",
+      "label": "替换对象",
+      "type": "multi",
+      "options": [
+        "墙面",
+        "地面",
+        "家具",
+        "幕墙",
+        "台面"
+      ],
+      "required": true
+    },
+    {
+      "k": "material",
+      "label": "目标材质",
+      "type": "text",
+      "required": true
+    },
+    {
+      "k": "light",
+      "label": "光照条件",
+      "type": "enum",
+      "options": [
+        "自然光",
+        "棚拍光"
+      ],
+      "required": false
+    }
+  ],
+  "locks": [
+    "几何、分格、接缝、结构不变。",
+    "材质尺度（砖缝/木纹/石纹）符合实际规格。",
+    "颜色与光泽只在该材质允许范围内变化。",
+    "其他表面不动。"
+  ],
+  "steps": [
+    "材质识别：判断当前表面属于平涂、纹理、反射还是透明。",
+    "分流处理：平涂换色、纹理换图案、反射换环境、透明换透光率。",
+    "光照适配：按目标材质的反射与粗糙度重算高光与阴影。"
+  ],
+  "checks": [
+    "分格与接缝对齐原图",
+    "材质尺度正确（不出现巨大木纹）",
+    "反射环境合理，不反射不存在的物体",
+    "颜色不失真、不偏色",
+    "阴影与接触面匹配",
+    "非替换区域完全未变"
+  ],
+  "output": "同一机位、不同材质 2–4 版，附材质名称与规格说明。",
+  "notes": [
+    "常见翻车：换了材质顺便改了造型、纹理比例失真、反射里出现错误环境。",
+    "先定材质规格（尺寸/工艺），再生成。"
+  ],
+  "sourceRefs": [
+    {
+      "title": "Logo材质特效",
+      "author": "麦子今天没灵感",
+      "tryCount": 583,
+      "favoriteCount": 384,
+      "usage": "method-only"
+    },
+    {
+      "title": "电商产品图精修",
+      "author": "杨洋",
+      "tryCount": 472,
+      "favoriteCount": 395,
+      "usage": "method-only"
+    }
+  ],
+  "files": {
+    "skill": "SKILL.md",
+    "prompt": "prompt.md"
+  },
+  "negativePrompt": "非目标区域被篡改，平面贴图不随三维透视变形，抠图边缘生硬锯齿，缺少真实高光与接触阴影，材质纹理拉伸失真，色彩违和"
+}

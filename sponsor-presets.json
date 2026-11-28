@@ -1,0 +1,14 @@
+{
+  "customProviders": [],
+  "profiles": [
+    {
+      "id": "gpt_image_playground-default-openai",
+      "name": "默认",
+      "provider": "openai",
+      "baseUrl": "https://api.openai.com/v1",
+      "model": "gpt-image-2.6-sunburst",
+      "apiMode": "images",
+      "isDefault": true
+    }
+  ]
+}

@@ -1,0 +1,98 @@
+{
+  "key": "space.interior-styling",
+  "name": "室内软装方案",
+  "category": "A 空间与场地",
+  "priority": "P0",
+  "version": "1.0",
+  "status": "ready_not_wired",
+  "purpose": "在不拆改硬装的前提下，为毛坯或空房生成协调落地的室内软装陈设效果图",
+  "notFor": "不改硬装、不出施工图、不做品牌 VI。",
+  "inputs": [
+    {
+      "k": "base_image",
+      "label": "空间底图",
+      "type": "image",
+      "required": true
+    },
+    {
+      "k": "room_type",
+      "label": "房间类型",
+      "type": "enum",
+      "options": [
+        "客厅",
+        "卧室",
+        "餐厅",
+        "书房",
+        "商业空间"
+      ],
+      "required": true
+    },
+    {
+      "k": "area",
+      "label": "面积（㎡）",
+      "type": "number",
+      "required": false
+    },
+    {
+      "k": "budget",
+      "label": "预算档",
+      "type": "enum",
+      "options": [
+        "经济",
+        "中端",
+        "高端"
+      ],
+      "required": false
+    },
+    {
+      "k": "keep",
+      "label": "必须保留的家具",
+      "type": "text",
+      "required": false
+    }
+  ],
+  "locks": [
+    "硬装不动：墙、地、顶、门窗、机电点位保持原样。",
+    "保留家具的位置与体量不变。",
+    "不改变窗墙比与采光口。"
+  ],
+  "steps": [
+    "先出 3 套风格策略，每套写清：色彩关系（3 主色）、材质组合、家具关键词、氛围一句话。",
+    "用户选定后，出软装搭配板：平面点位图 + 立面示意 + 家具清单。",
+    "核对通道宽度与家具尺度，冲突处给出替代尺寸。"
+  ],
+  "checks": [
+    "家具尺度与房间匹配（不出现塞不下的沙发）",
+    "主通道 ≥ 900 mm",
+    "主色不超过 3 个，且有主次",
+    "灯具色温统一（建议 3000 K）",
+    "风格与选定策略一致，不混搭冲突",
+    "窗帘、地毯、挂画的比例协调"
+  ],
+  "output": "策略 3 案 → 选定 1 案；交付搭配板 + 家具清单（名称/建议尺寸/数量/材质）。",
+  "notes": [
+    "常见翻车：效果图很好看但家具买不到、通道被堵、风格元素堆砌。",
+    "先解决布局，再谈风格。"
+  ],
+  "sourceRefs": [
+    {
+      "title": "室内设计案例生成",
+      "author": "136****9376",
+      "tryCount": 228,
+      "favoriteCount": 66,
+      "usage": "method-only"
+    },
+    {
+      "title": "咨询提案视觉系统",
+      "author": "AI蝶变工坊",
+      "tryCount": 34,
+      "favoriteCount": 21,
+      "usage": "method-only"
+    }
+  ],
+  "files": {
+    "skill": "SKILL.md",
+    "prompt": "prompt.md"
+  },
+  "negativePrompt": "私自拆改墙体门窗，家具悬浮无阴影，家具尺寸比例失调，堵塞通行过道，透视歪斜，五彩斑斓廉价配色，塑料感布艺，杂乱小摆件堆砌，水印"
+}

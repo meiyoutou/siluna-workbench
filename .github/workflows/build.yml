@@ -1,0 +1,43 @@
+name: build
+
+on:
+  push:
+    branches: [b02, main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install dependencies
+        run: npm ci
+      - name: Frontend gate
+        run: npm run gate:dev
+      - name: Security scan
+        run: npm run security:check
+      - name: Test Rust
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+      - name: Install Playwright browsers for 6-device matrix
+        run: npx playwright install chromium webkit
+      - name: Test 6-device cross-platform matrix
+        run: npm run test:devices
+      - name: Upload E2E artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-artifacts
+          path: |
+            artifacts/e2e-report
+            artifacts/e2e-results
+          if-no-files-found: ignore

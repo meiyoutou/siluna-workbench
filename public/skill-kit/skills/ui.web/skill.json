@@ -1,0 +1,74 @@
+{
+  "key": "ui.web",
+  "name": "Web 视觉",
+  "category": "F UI 与网页",
+  "priority": "P2",
+  "version": "1.0",
+  "status": "ready_not_wired",
+  "purpose": "具备清晰栅格系统、强烈首屏视觉张力与现代交互质感的桌面端 Web 网页设计稿",
+  "notFor": "不做响应式代码、不做 SEO 文案。",
+  "inputs": [
+    {
+      "k": "sections",
+      "label": "页面段落",
+      "type": "multi",
+      "options": [
+        "首屏",
+        "功能",
+        "案例",
+        "价格",
+        "FAQ",
+        "页脚"
+      ],
+      "required": true
+    },
+    {
+      "k": "style",
+      "label": "风格",
+      "type": "text",
+      "required": false
+    },
+    {
+      "k": "brand",
+      "label": "品牌资产",
+      "type": "image",
+      "required": false
+    }
+  ],
+  "locks": [
+    "段落顺序与内容结构不变。",
+    "品牌色与 logo 不变。",
+    "栅格与间距统一。"
+  ],
+  "steps": [
+    "定栅格（12 列）与间距体系。",
+    "逐段出视觉稿。",
+    "检查段落之间的节奏与呼吸感。"
+  ],
+  "checks": [
+    "栅格一致",
+    "标题层级清晰",
+    "CTA 突出且唯一",
+    "图片与文字比例协调",
+    "段落节奏不重复"
+  ],
+  "output": "分段视觉稿 + 栅格说明。",
+  "notes": [
+    "常见翻车：每段都是大标题+三卡片、CTA 到处都是。",
+    "节奏靠变化，不靠堆模块。"
+  ],
+  "sourceRefs": [
+    {
+      "title": "Web 产品视觉设计",
+      "author": "一颗小纽扣",
+      "tryCount": 754,
+      "favoriteCount": 208,
+      "usage": "method-only"
+    }
+  ],
+  "files": {
+    "skill": "SKILL.md",
+    "prompt": "prompt.md"
+  },
+  "negativePrompt": "移动端窄屏布局生搬到桌面端，缺乏栅格对齐，满屏密集卡片无留白，过时后台管理模板感，杂乱导航栏，刺眼配色，乱码伪影"
+}

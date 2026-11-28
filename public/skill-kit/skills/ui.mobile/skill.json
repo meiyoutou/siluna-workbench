@@ -1,0 +1,73 @@
+{
+  "key": "ui.mobile",
+  "name": "移动端视觉",
+  "category": "F UI 与网页",
+  "priority": "P2",
+  "version": "1.0",
+  "status": "ready_not_wired",
+  "purpose": "符合 iOS/Android 现代设计规范、组件层级清晰的高保真移动端 App 界面视觉稿",
+  "notFor": "不做交互原型、不做前端代码。",
+  "inputs": [
+    {
+      "k": "screens",
+      "label": "页面清单",
+      "type": "multi",
+      "options": [
+        "首页",
+        "列表",
+        "详情",
+        "个人中心",
+        "登录"
+      ],
+      "required": true
+    },
+    {
+      "k": "style",
+      "label": "风格",
+      "type": "text",
+      "required": false
+    },
+    {
+      "k": "brand",
+      "label": "品牌色/字体",
+      "type": "text",
+      "required": false
+    }
+  ],
+  "locks": [
+    "栅格与安全区固定（375 宽基准）。",
+    "同一 App 内组件样式一致。",
+    "文字不超出安全区。"
+  ],
+  "steps": [
+    "先定设计令牌：主色、圆角、字号阶梯、间距。",
+    "按页面清单逐屏生成。",
+    "统一组件与图标风格。"
+  ],
+  "checks": [
+    "栅格对齐",
+    "字号层级一致",
+    "点击区域 ≥ 44×44",
+    "状态栏与底部安全区正确",
+    "组件复用一致"
+  ],
+  "output": "页面视觉稿 + 设计令牌说明。",
+  "notes": [
+    "常见翻车：每屏圆角不一致、字号乱、图标风格混搭。",
+    "先定令牌，再画页面。"
+  ],
+  "sourceRefs": [
+    {
+      "title": "移动端应用视觉设计",
+      "author": "阿泽做设计",
+      "tryCount": 2052,
+      "favoriteCount": 382,
+      "usage": "method-only"
+    }
+  ],
+  "files": {
+    "skill": "SKILL.md",
+    "prompt": "prompt.md"
+  },
+  "negativePrompt": "过时拟物化或老旧网页感，间距对齐混乱，按钮与卡片比例失调，脏黑厚重阴影，刺眼对比度导致文字不可读，变形的手机边框，乱码乱符"
+}

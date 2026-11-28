@@ -1,0 +1,79 @@
+{
+  "key": "commerce.main-images",
+  "name": "电商主图套件",
+  "category": "C 产品与电商",
+  "priority": "P1",
+  "version": "1.0",
+  "status": "ready_not_wired",
+  "purpose": "面向主流国内电商平台，保持产品精准还原并强化核心卖点的转化型电商主图",
+  "notFor": "不做详情页长图、不做跨平台尺寸矩阵。",
+  "inputs": [
+    {
+      "k": "product_image",
+      "label": "产品图",
+      "type": "image",
+      "required": true
+    },
+    {
+      "k": "platform",
+      "label": "平台",
+      "type": "enum",
+      "options": [
+        "淘宝/天猫",
+        "京东",
+        "抖音",
+        "通用"
+      ],
+      "required": true
+    },
+    {
+      "k": "selling_points",
+      "label": "卖点（按重要性排序）",
+      "type": "text",
+      "required": true
+    },
+    {
+      "k": "white_bg",
+      "label": "是否需要白底首图",
+      "type": "bool",
+      "required": false
+    }
+  ],
+  "locks": [
+    "产品形态、标签、颜色、logo 不变。",
+    "卖点文案必须来自用户输入，不得补造参数。",
+    "白底首图背景纯白（#FFFFFF），产品占比符合平台规范。"
+  ],
+  "steps": [
+    "先排卖点优先级，确定首图只讲一个核心卖点。",
+    "按「首图 → 卖点图 → 场景图 → 细节图」出图，每张只承担一个信息。",
+    "统一整组的光向、色温与字体层级。"
+  ],
+  "checks": [
+    "首图信息层级清晰，3 秒能看懂",
+    "文字不压产品、不出安全区",
+    "整组光向一致",
+    "白底首图边缘干净、无阴影残留",
+    "卖点与用户输入一致",
+    "产品占比符合平台要求"
+  ],
+  "output": "首图 1 + 卖点图 2–3 + 场景图 1 + 细节图 1，共 5–6 张。",
+  "notes": [
+    "常见翻车：一张图塞五个卖点、文字盖住产品、每张图光线都不一样。",
+    "先定首图，再统一整组。"
+  ],
+  "sourceRefs": [
+    {
+      "title": "淘宝商品视觉",
+      "author": "麦子今天没灵感",
+      "tryCount": 1138,
+      "favoriteCount": 229,
+      "usage": "method-only"
+    }
+  ],
+  "files": {
+    "skill": "SKILL.md",
+    "prompt": "prompt.md"
+  },
+  "negativePrompt": "产品变形或颜色失真，品牌标识模糊乱码，白底发灰有杂物，主体占比过小，道具喧宾夺主，牛皮癣式廉价促销贴纸，乱码汉字，暗沉脏光"
+}

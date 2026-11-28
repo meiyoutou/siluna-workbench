@@ -1,0 +1,83 @@
+{
+  "key": "graphic.content-cover",
+  "name": "内容封面",
+  "category": "D 平面与传播",
+  "priority": "P1",
+  "version": "1.0",
+  "status": "ready_not_wired",
+  "purpose": "针对小红书/B站/公众号等平台高点击逻辑，打造一眼抓人的内容封面视觉",
+  "notFor": "不做视频剪辑、不做长图。",
+  "inputs": [
+    {
+      "k": "content_type",
+      "label": "内容类型",
+      "type": "enum",
+      "options": [
+        "短剧",
+        "播客",
+        "视频",
+        "课程"
+      ],
+      "required": true
+    },
+    {
+      "k": "title",
+      "label": "标题",
+      "type": "text",
+      "required": true
+    },
+    {
+      "k": "subject",
+      "label": "主体（人物/场景/物件）",
+      "type": "image",
+      "required": false
+    },
+    {
+      "k": "ratio",
+      "label": "尺寸",
+      "type": "enum",
+      "options": [
+        "3:4",
+        "16:9",
+        "1:1"
+      ],
+      "required": true
+    }
+  ],
+  "locks": [
+    "标题逐字保留。",
+    "封面主体与内容类型匹配。",
+    "不使用与内容无关的猎奇元素。"
+  ],
+  "steps": [
+    "按类型选模板：短剧偏冲突、播客偏人物、课程偏信息。",
+    "定标题层级与落位。",
+    "出 2 版，保证缩略图可读。"
+  ],
+  "checks": [
+    "缩略图尺寸下标题可读",
+    "主体清晰、背景不抢",
+    "标题不压脸",
+    "类型气质正确",
+    "色彩对比足够"
+  ],
+  "output": "2 版封面 + 缩略图预览。",
+  "notes": [
+    "常见翻车：大字报式堆字、缩略图里标题糊成一团。",
+    "先做小图测试，再放大。"
+  ],
+  "sourceRefs": [
+    {
+      "title": "短剧封面设计",
+      "author": "小林同学",
+      "tryCount": 2839,
+      "favoriteCount": 335,
+      "usage": "method-only"
+    }
+  ],
+  "files": {
+    "skill": "SKILL.md",
+    "prompt": "prompt.md"
+  },
+  "negativePrompt": "主体过小在缩略图中看不清，背景杂乱导致标题无法阅读，四角重要信息被平台UI角标遮挡，灰暗浑浊色调，乱码文字，畸变人脸或手部"
+}

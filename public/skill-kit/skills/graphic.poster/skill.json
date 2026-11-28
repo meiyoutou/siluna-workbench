@@ -1,0 +1,80 @@
+{
+  "key": "graphic.poster",
+  "name": "海报设计",
+  "category": "D 平面与传播",
+  "priority": "P1",
+  "version": "1.0",
+  "status": "ready_not_wired",
+  "purpose": "主次层级分明、构图留白讲究的商业与文化展览级平面海报设计",
+  "notFor": "不做长图、不做多页画册。",
+  "inputs": [
+    {
+      "k": "brief",
+      "label": "主题与用途",
+      "type": "text",
+      "required": true
+    },
+    {
+      "k": "ratio",
+      "label": "尺寸",
+      "type": "enum",
+      "options": [
+        "3:4",
+        "1:1",
+        "16:9",
+        "9:16",
+        "A3竖版"
+      ],
+      "required": true
+    },
+    {
+      "k": "reference",
+      "label": "参考图（可选）",
+      "type": "image",
+      "required": false
+    },
+    {
+      "k": "copy",
+      "label": "必须出现的文字",
+      "type": "text",
+      "required": false
+    }
+  ],
+  "locks": [
+    "指定文字逐字保留，不改写、不增删。",
+    "参考图只借版式与气质，不复制其元素。",
+    "主体不被文字遮挡。"
+  ],
+  "steps": [
+    "取景：确定主视觉是什么、放在哪。",
+    "版式：定网格与信息层级（主标题/副标题/信息/落款）。",
+    "出 3 版方向，选 1 深化并做自检。"
+  ],
+  "checks": [
+    "信息层级清晰（3 秒读主标题）",
+    "留白合理，不拥挤",
+    "文字无错字、无乱码",
+    "色彩不超过 3 主色",
+    "主体与背景对比足够",
+    "出血与安全区正确"
+  ],
+  "output": "3 个方向各 1 版 → 选定方向深化 1 版。",
+  "notes": [
+    "常见翻车：元素堆满、主标题和副标题一样大、字体超过 3 种。",
+    "先定一个视觉中心，其余做减法。"
+  ],
+  "sourceRefs": [
+    {
+      "title": "海报设计",
+      "author": "Jackson",
+      "tryCount": 2367,
+      "favoriteCount": 681,
+      "usage": "method-only"
+    }
+  ],
+  "files": {
+    "skill": "SKILL.md",
+    "prompt": "prompt.md"
+  },
+  "negativePrompt": "画面拥挤无留白，多个视觉中心互相抢戏，廉价Word艺术字感，乱码错别字，元素贴边被裁切，脏乱配色，低分辨率锯齿，水印"
+}
