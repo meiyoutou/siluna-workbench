@@ -162,6 +162,9 @@ jobs:
         run: |
           npm run build
           npx tauri ios init --ci
+          rm -rf src-tauri/gen/apple/assets
+          cp -R dist src-tauri/gen/apple/assets
+
           APPICON_SET=$(find src-tauri/gen/apple -type d -name "AppIcon.appiconset" | head -n 1)
           if [ -n "$APPICON_SET" ] && [ -d "src-tauri/icons/ios" ]; then
             cp -f src-tauri/icons/ios/*.png "$APPICON_SET/" || true
@@ -181,13 +184,33 @@ jobs:
             /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:1 string siluna-workbench" "$PLIST" 2>/dev/null || true
           fi
 
+          # Prebuild Rust staticlib for iOS arm64 and place into Externals for Xcode linking
+          cargo build --manifest-path src-tauri/Cargo.toml --release --lib --target aarch64-apple-ios
+          STATIC_LIB="src-tauri/target/aarch64-apple-ios/release/libgpt_image_playground_lib.a"
+          for cfg_dir in release debug Release Debug; do
+            mkdir -p "src-tauri/gen/apple/Externals/arm64/${cfg_dir}"
+            cp -f "$STATIC_LIB" "src-tauri/gen/apple/Externals/arm64/${cfg_dir}/libapp.a"
+          done
+
+          # Bypass tauri ios xcode-script server requirement in CI unsigned build since libapp.a & assets are already staged
+          PBXPROJ=$(find src-tauri/gen/apple -name "project.pbxproj" | head -n 1)
+          if [ -n "$PBXPROJ" ]; then
+            node -e '
+              const fs = require("fs");
+              const p = process.argv[1];
+              let txt = fs.readFileSync(p, "utf8");
+              txt = txt.replace(/npm run -- tauri ios xcode-script[^"\\]*/g, "echo Prebuilt Rust staticlib ready");
+              fs.writeFileSync(p, txt);
+            ' "$PBXPROJ"
+          fi
+
           XCODEPROJ=$(find src-tauri/gen/apple -maxdepth 1 -name "*.xcodeproj" | head -n 1)
           SCHEME=$(xcodebuild -list -project "$XCODEPROJ" -json | node -e 'const d=JSON.parse(require("fs").readFileSync(0,"utf8")); const s=d.project.schemes; console.log(s.find(x => x.includes("_iOS")) || s[0]);')
           echo "Building iOS scheme: $SCHEME in $XCODEPROJ"
 
           xcodebuild -project "$XCODEPROJ" \
             -scheme "$SCHEME" \
-            -configuration Release \
+            -configuration release \
             -sdk iphoneos \
             -derivedDataPath src-tauri/gen/apple/DerivedData \
             CODE_SIGNING_ALLOWED=NO \
