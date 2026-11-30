@@ -4,6 +4,7 @@ import {
   computeBillingSummary,
   DEFAULT_BILLING_CONFIG,
   formatCurrencyAmount,
+  getConfiguredModelUnitPriceUsd,
   probeRemoteBalance,
   resolveModelUnitPriceUsd,
   type BillingConfig,
@@ -38,26 +39,39 @@ function makeTask(overrides: Partial<TaskRecord>): TaskRecord {
 }
 
 describe('billing engine (CC Switch style)', () => {
-  it('defaults to USD currency (1:1 with relay quota) and 0.04 per image', () => {
+  it('defaults to USD currency with no preset model price when unconfigured', () => {
     expect(DEFAULT_BILLING_CONFIG.currency).toBe('USD')
+    expect(getConfiguredModelUnitPriceUsd('gpt-image-2.5', DEFAULT_BILLING_CONFIG)).toBeNull()
+    expect(resolveModelUnitPriceUsd('gpt-image-2.5', '1024x1024', 'medium', DEFAULT_BILLING_CONFIG)).toBe(0)
+
     const doneTask = makeTask({ id: 'done-1', status: 'done', outputImages: ['img-1', 'img-2'] })
     const failedTask = makeTask({ id: 'err-1', status: 'error', outputImages: [] })
     const runningTask = makeTask({ id: 'run-1', status: 'running', outputImages: [] })
 
-    const doneBilling = calculateTaskBilling(doneTask, DEFAULT_BILLING_CONFIG)
-    expect(doneBilling.billed).toBe(true)
-    expect(doneBilling.imageCount).toBe(2)
+    const unconfiguredBilling = calculateTaskBilling(doneTask, DEFAULT_BILLING_CONFIG)
+    expect(unconfiguredBilling.billed).toBe(true)
+    expect(unconfiguredBilling.imageCount).toBe(2)
+    expect(unconfiguredBilling.unitPriceUsd).toBe(0)
+    expect(unconfiguredBilling.costUsd).toBe(0)
+
+    const syncedConfig: BillingConfig = {
+      ...DEFAULT_BILLING_CONFIG,
+      modelPriceOverridesUsd: {
+        'gpt-image-2.5': 0.04,
+      },
+    }
+    const doneBilling = calculateTaskBilling(doneTask, syncedConfig)
     expect(doneBilling.unitPriceUsd).toBe(0.04)
     expect(doneBilling.costUsd).toBeCloseTo(0.08, 5)
-    expect(formatCurrencyAmount(doneBilling.unitPriceUsd, DEFAULT_BILLING_CONFIG, { precision: 3 })).toBe('$0.040')
+    expect(formatCurrencyAmount(doneBilling.unitPriceUsd, syncedConfig, { precision: 3 })).toBe('$0.040')
 
-    expect(calculateTaskBilling(failedTask, DEFAULT_BILLING_CONFIG).billed).toBe(false)
-    expect(calculateTaskBilling(failedTask, DEFAULT_BILLING_CONFIG).costUsd).toBe(0)
-    expect(calculateTaskBilling(runningTask, DEFAULT_BILLING_CONFIG).billed).toBe(false)
-    expect(calculateTaskBilling(runningTask, DEFAULT_BILLING_CONFIG).costUsd).toBe(0)
+    expect(calculateTaskBilling(failedTask, syncedConfig).billed).toBe(false)
+    expect(calculateTaskBilling(failedTask, syncedConfig).costUsd).toBe(0)
+    expect(calculateTaskBilling(runningTask, syncedConfig).billed).toBe(false)
+    expect(calculateTaskBilling(runningTask, syncedConfig).costUsd).toBe(0)
   })
 
-  it('computes today/total spent, remaining budget, and estimated remaining images', () => {
+  it('computes today/total spent, remaining budget, and estimated remaining images when price is synced', () => {
     const now = new Date('2026-11-30T15:00:00+08:00').getTime()
     const tasks: TaskRecord[] = [
       makeTask({
@@ -78,6 +92,9 @@ describe('billing engine (CC Switch style)', () => {
       ...DEFAULT_BILLING_CONFIG,
       capsuleMode: 'remaining',
       currency: 'USD',
+      modelPriceOverridesUsd: {
+        'gpt-image-2.5': 0.04,
+      },
       profileBudgetsUsd: {
         'profile-official': 1.0,
       },
@@ -172,6 +189,29 @@ describe('billing engine (CC Switch style)', () => {
     expect(snap.remainingUsd).toBeNull()
     expect(snap.source).toBe('model-pricing')
     expect(snap.syncedModelPricesUsd?.['gpt-image-2.6-sunburst']).toBe(0.038)
+  })
+
+  it('throws an explicit error when neither remote balance nor remote model price is available', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.endsWith('/v1/models')) {
+        // Returns model list without any price fields
+        return new Response(
+          JSON.stringify({
+            data: [{ id: 'gpt-image-2.5' }],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      return new Response('Not Found', { status: 404 })
+    })
+
+    await expect(
+      probeRemoteBalance('https://api.example.com/v1', 'sk-test-key', {
+        hintModelIds: ['gpt-image-2.5'],
+        allowPriceOnly: true,
+      }),
+    ).rejects.toThrow('未获取到远端余额与模型单价')
   })
 
   it('resolves fallbackApiKey when profile apiKey is masked as __stored__ and supports /api/usage/token/', async () => {

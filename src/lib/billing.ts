@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { TaskRecord } from '../types'
+import { normalizeBaseUrl } from './devProxy'
 import { apiFetch } from './platform'
 
 export type BillingCurrency = 'CNY' | 'USD'
@@ -25,11 +26,13 @@ export interface BillingConfig {
   currency: BillingCurrency
   /** 标记用户是否手动切换过币种（未手动切换的历史缓存自动对齐为默认 USD） */
   currencyUserSelected?: boolean
+  /** 标记已清理旧版自动写入的预设单价缓存 */
+  noPresetMigrated?: boolean
   /** 美元兑人民币汇率（默认 7.2） */
   usdToCnyRate: number
-  /** 全局自定义单张生图价格（按 USD 存储，null 表示使用预设模型单价表） */
+  /** 全局自定义单张生图价格（按 USD 存储，null 表示未设置） */
   customPricePerImageUsd: number | null
-  /** 按模型 ID 自定义单张价格覆盖（USD） */
+  /** 按模型 ID 远端同步或手动设置的单张价格（USD） */
   modelPriceOverridesUsd: Record<string, number>
   /** 各 API Profile 的预设总额度/充值额度（USD），用于计算「剩余可调用费用」 */
   profileBudgetsUsd: Record<string, number>
@@ -39,90 +42,6 @@ export interface BillingConfig {
   resetTimestamp: number
 }
 
-export interface ModelPricingPreset {
-  pattern: RegExp
-  label: string
-  /** 默认单张价格（USD） */
-  defaultUsd: number
-  lowUsd?: number
-  mediumUsd?: number
-  highUsd?: number
-  hdMultiplier?: number
-}
-
-/**
- * 参考 CC Switch 与主流 OneAPI/NewAPI 中转站的标准化生图价格表（按张计费，默认 0.04 额度/张）
- */
-export const IMAGE_MODEL_PRICING_PRESETS: ModelPricingPreset[] = [
-  {
-    pattern: /gpt-image-2\.\d+|gpt-image-1|gpt-image/i,
-    label: 'GPT Image 1 / 2.5 / 2.6',
-    defaultUsd: 0.04,
-    lowUsd: 0.011,
-    mediumUsd: 0.04,
-    highUsd: 0.167,
-    hdMultiplier: 1.5,
-  },
-  {
-    pattern: /dall-e-3/i,
-    label: 'DALL·E 3',
-    defaultUsd: 0.04,
-    highUsd: 0.08,
-    hdMultiplier: 1.5,
-  },
-  {
-    pattern: /dall-e-2/i,
-    label: 'DALL·E 2',
-    defaultUsd: 0.02,
-  },
-  {
-    pattern: /gpt-4o.*image|sora.*image/i,
-    label: 'GPT-4o / Sora Image',
-    defaultUsd: 0.04,
-  },
-  {
-    pattern: /flux-1\.1-pro-ultra|flux.*ultra/i,
-    label: 'FLUX 1.1 Pro Ultra',
-    defaultUsd: 0.06,
-  },
-  {
-    pattern: /flux-1\.1-pro|flux-pro|flux-kontext/i,
-    label: 'FLUX Pro / Kontext',
-    defaultUsd: 0.04,
-  },
-  {
-    pattern: /flux-dev/i,
-    label: 'FLUX Dev',
-    defaultUsd: 0.025,
-  },
-  {
-    pattern: /flux-schnell/i,
-    label: 'FLUX Schnell',
-    defaultUsd: 0.003,
-  },
-  {
-    pattern: /gemini.*image|imagen|nano-banana|banana/i,
-    label: 'Gemini Image / Imagen',
-    defaultUsd: 0.04,
-  },
-  {
-    pattern: /midjourney|mj/i,
-    label: 'Midjourney',
-    defaultUsd: 0.05,
-  },
-  {
-    pattern: /ideogram|recraft|grok.*image|sd3|stable-diffusion/i,
-    label: 'Ideogram / Recraft / SD3',
-    defaultUsd: 0.04,
-  },
-  {
-    pattern: /seedream|jimeng|doubao|wanx|qwen-image|kolors|kling|cogview|hunyuan/i,
-    label: 'Seedream / 即梦 / 万相 / 可灵',
-    defaultUsd: 0.028,
-  },
-]
-
-export const DEFAULT_FALLBACK_IMAGE_PRICE_USD = 0.04
 export const BILLING_STORAGE_KEY = 'siluna_billing_config_v1'
 const BILLING_CHANGE_EVENT = 'siluna-billing-config-change'
 
@@ -130,6 +49,7 @@ export const DEFAULT_BILLING_CONFIG: BillingConfig = {
   capsuleMode: 'spent',
   currency: 'USD',
   currencyUserSelected: false,
+  noPresetMigrated: true,
   usdToCnyRate: 7.2,
   customPricePerImageUsd: null,
   modelPriceOverridesUsd: {},
@@ -151,14 +71,15 @@ export function loadBillingConfig(): BillingConfig {
         : 'USD'
       : 'USD'
 
-    // 清理旧版曾把本地 0.042 预设假同步写入 modelPriceOverridesUsd 的残留数据
+    // 清理旧版曾把本地预设（0.042 / 0.04）假同步写入 modelPriceOverridesUsd 的残留数据
+    const noPresetMigrated = parsed.noPresetMigrated === true
     const rawOverrides =
       parsed.modelPriceOverridesUsd && typeof parsed.modelPriceOverridesUsd === 'object'
         ? { ...parsed.modelPriceOverridesUsd }
         : {}
-    if (!currencyUserSelected) {
+    if (!noPresetMigrated) {
       for (const [k, v] of Object.entries(rawOverrides)) {
-        if (v === 0.042) {
+        if (v === 0.042 || v === 0.04) {
           delete rawOverrides[k]
         }
       }
@@ -168,6 +89,7 @@ export function loadBillingConfig(): BillingConfig {
       capsuleMode: parsed.capsuleMode === 'remaining' ? 'remaining' : 'spent',
       currency: resolvedCurrency,
       currencyUserSelected,
+      noPresetMigrated: true,
       usdToCnyRate:
         typeof parsed.usdToCnyRate === 'number' && parsed.usdToCnyRate > 0 ? parsed.usdToCnyRate : 7.2,
       customPricePerImageUsd:
@@ -228,43 +150,42 @@ export function useBillingConfig(): [BillingConfig, (patch: Partial<BillingConfi
 }
 
 /**
- * 计算单张图片对应的模型单价（USD）
+ * 获取已生效（远端同步或用户手动设置）的单张图片模型单价（USD）；
+ * 若既未从远端获取到单价、用户也未手动设置，则返回 null（绝不使用预设假单价）。
  */
-export function resolveModelUnitPriceUsd(
+export function getConfiguredModelUnitPriceUsd(
   modelId: string | undefined,
-  size: string | undefined,
-  quality: string | undefined,
   config: BillingConfig = DEFAULT_BILLING_CONFIG,
-): number {
+): number | null {
   if (typeof config.customPricePerImageUsd === 'number' && config.customPricePerImageUsd >= 0) {
     return config.customPricePerImageUsd
   }
 
-  const normalizedModel = (modelId || 'gpt-image-2.5').trim().toLowerCase()
-  if (typeof config.modelPriceOverridesUsd[normalizedModel] === 'number') {
+  const normalizedModel = (modelId || '').trim().toLowerCase()
+  if (normalizedModel && typeof config.modelPriceOverridesUsd[normalizedModel] === 'number') {
     return Math.max(0, config.modelPriceOverridesUsd[normalizedModel])
   }
 
-  const preset = IMAGE_MODEL_PRICING_PRESETS.find((item) => item.pattern.test(normalizedModel))
-  if (!preset) return DEFAULT_FALLBACK_IMAGE_PRICE_USD
-
-  let baseUsd = preset.defaultUsd
-  const q = (quality || 'auto').toLowerCase()
-  if (q === 'low' && typeof preset.lowUsd === 'number') {
-    baseUsd = preset.lowUsd
-  } else if (q === 'medium' && typeof preset.mediumUsd === 'number') {
-    baseUsd = preset.mediumUsd
-  } else if ((q === 'high' || q === 'xhigh' || q === 'max') && typeof preset.highUsd === 'number') {
-    baseUsd = preset.highUsd
+  if (normalizedModel.includes('/')) {
+    const shortModel = normalizedModel.split('/').pop()!
+    if (shortModel && typeof config.modelPriceOverridesUsd[shortModel] === 'number') {
+      return Math.max(0, config.modelPriceOverridesUsd[shortModel])
+    }
   }
 
-  const s = (size || 'auto').toLowerCase()
-  const isWideOrTall = s === '1024x1536' || s === '1536x1024' || s === '1024x1792' || s === '1792x1024'
-  if (isWideOrTall && preset.hdMultiplier) {
-    baseUsd = Number((baseUsd * preset.hdMultiplier).toFixed(4))
-  }
+  return null
+}
 
-  return baseUsd
+/**
+ * 计算单张图片对应的模型单价（USD）；未获取/未配置时返回 0（不回退任何预设价）
+ */
+export function resolveModelUnitPriceUsd(
+  modelId: string | undefined,
+  _size?: string | undefined,
+  _quality?: string | undefined,
+  config: BillingConfig = DEFAULT_BILLING_CONFIG,
+): number {
+  return getConfiguredModelUnitPriceUsd(modelId, config) ?? 0
 }
 
 export interface TaskBillingDetail {
@@ -645,7 +566,54 @@ export async function probeRemoteModelPrices(
     }
   }
 
-  // 3. 探测 OneAPI / NewAPI 令牌日志接口 /api/log/token（直接从使用记录的 quota / 500000 还原真实单次扣费，如 0.04 额度）
+  // 2.5 探测 NewAPI 的 /api/ratio_config 公开倍率与固定价格接口
+  if (Object.keys(syncedModelPricesUsd).length === 0) {
+    for (const reqHeaders of [headers, publicHeaders]) {
+      if (Object.keys(syncedModelPricesUsd).length > 0) break
+      try {
+        const ratioResp = await apiFetch(`${baseRoot}/api/ratio_config`, {
+          method: 'GET',
+          headers: reqHeaders,
+        })
+        if (ratioResp.ok) {
+          reachable = true
+          const body = (await ratioResp.json()) as {
+            data?: {
+              model_price?: Record<string, unknown>
+              model_ratio?: Record<string, unknown>
+            }
+          }
+          const modelPriceMap = body.data?.model_price
+          if (modelPriceMap && typeof modelPriceMap === 'object') {
+            for (const [rawKey, rawVal] of Object.entries(modelPriceMap)) {
+              const id = rawKey.trim().toLowerCase()
+              const parsed = parsePositiveUsd(rawVal)
+              if (id && parsed !== null) {
+                syncedModelPricesUsd[id] = parsed
+                discoveredIds.add(id)
+              }
+            }
+          }
+          const modelRatioMap = body.data?.model_ratio
+          if (modelRatioMap && typeof modelRatioMap === 'object') {
+            for (const [rawKey, rawVal] of Object.entries(modelRatioMap)) {
+              const id = rawKey.trim().toLowerCase()
+              if (!id || typeof syncedModelPricesUsd[id] === 'number') continue
+              const price = extractModelPriceFromEntry({ model_name: id, model_ratio: rawVal })
+              if (price !== null) {
+                syncedModelPricesUsd[id] = price
+                discoveredIds.add(id)
+              }
+            }
+          }
+        }
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  // 3. 探测 OneAPI / NewAPI 令牌日志接口 /api/log/token（直接从使用记录的 quota / 500000 还原真实单次扣费）
   if (cleanKey) {
     try {
       const logResp = await apiFetch(
@@ -758,7 +726,8 @@ export async function probeRemoteBalance(
     throw new Error('请先在「API 配置」中填写并保存有效的接口地址与 API Key')
   }
 
-  const baseRoot = cleanUrl.replace(/\/v1$/i, '')
+  const normalizedUrl = normalizeBaseUrl(cleanUrl).replace(/\/+$/, '')
+  const baseRoot = normalizedUrl.replace(/\/v1$/i, '')
   const v1Root = `${baseRoot}/v1`
   const headers: Record<string, string> = {
     Authorization: `Bearer ${cleanKey}`,
@@ -782,6 +751,8 @@ export async function probeRemoteBalance(
       discoveredModelsCount: pricing.discoveredModelsCount,
     }
   }
+
+  let unlimitedFallbackSnap: RemoteBalanceSnapshot | null = null
 
   // 通道 1：标准 OpenAI / OneAPI / NewAPI subscription + usage / credit_grants 接口
   for (const prefix of [v1Root, baseRoot]) {
@@ -826,14 +797,18 @@ export async function probeRemoteBalance(
             }
           }
           const isUnlimited = totalUsd >= 10_000_000
-          return attachPricing({
+          const candidateSnap: RemoteBalanceSnapshot = {
             remainingUsd: isUnlimited ? null : Math.max(0, Number((totalUsd - usedUsd).toFixed(4))),
             usedUsd: Number(usedUsd.toFixed(4)),
             totalUsd: isUnlimited ? null : Number(totalUsd.toFixed(4)),
             unlimited: isUnlimited,
             updatedAt: Date.now(),
             source: 'dashboard/billing',
-          })
+          }
+          if (!isUnlimited) {
+            return attachPricing(candidateSnap)
+          }
+          unlimitedFallbackSnap = candidateSnap
         }
       }
     } catch {
@@ -853,7 +828,7 @@ export async function probeRemoteBalance(
         }
         if (typeof grantsData.total_available === 'number') {
           const isUnlimited = grantsData.total_available >= 10_000_000
-          return attachPricing({
+          const candidateSnap: RemoteBalanceSnapshot = {
             remainingUsd: isUnlimited ? null : Math.max(0, Number(grantsData.total_available.toFixed(4))),
             usedUsd: typeof grantsData.total_used === 'number' ? Number(grantsData.total_used.toFixed(4)) : undefined,
             totalUsd:
@@ -863,7 +838,11 @@ export async function probeRemoteBalance(
             unlimited: isUnlimited,
             updatedAt: Date.now(),
             source: 'dashboard/credit_grants',
-          })
+          }
+          if (!isUnlimited) {
+            return attachPricing(candidateSnap)
+          }
+          if (!unlimitedFallbackSnap) unlimitedFallbackSnap = candidateSnap
         }
       }
     } catch {
@@ -994,20 +973,21 @@ export async function probeRemoteBalance(
     // Ignore
   }
 
-  // 通道 5：若网关未公开余额接口，但已成功拉取模型价格或启用了单价同步，直接返回已同步的模型实际单价
+  if (unlimitedFallbackSnap) {
+    return attachPricing(unlimitedFallbackSnap)
+  }
+
+  // 通道 5：若网关未公开余额接口，但确实从远端拉取到了真实模型价格，返回已同步的模型实际单价
   const pricing = await pricingPromise
-  if (
-    options?.allowPriceOnly &&
-    (pricing.reachable || Object.keys(pricing.syncedModelPricesUsd).length > 0)
-  ) {
+  if (options?.allowPriceOnly && Object.keys(pricing.syncedModelPricesUsd).length > 0) {
     return {
       remainingUsd: null,
       updatedAt: Date.now(),
-      source: pricing.reachable ? 'model-pricing' : 'preset-pricing',
+      source: 'model-pricing',
       syncedModelPricesUsd: pricing.syncedModelPricesUsd,
       discoveredModelsCount: pricing.discoveredModelsCount,
     }
   }
 
-  throw new Error('当前网关未开放公开余额查询接口，您可直接下方填写「配置可用总额度」，系统将按成功生图自动扣减剩余可用费用')
+  throw new Error('未获取到远端余额与模型单价（当前中转站未对 API Key 开放余额和价格查询接口），请在下方手动填写单价与总额度')
 }

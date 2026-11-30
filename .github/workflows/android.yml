@@ -596,9 +596,10 @@ jobs:
             manifest.pub_date = new Date().toISOString();
             manifest.platforms = manifest.platforms || {};
             manifest.platforms["android-aarch64"] = {
-              url: `https://siluna.meiyoutou.top/releases/Siluna-v${ver}-Android-arm64.apk`,
+              url: `https://ghfast.top/https://github.com/meiyoutou/siluna-workbench/releases/download/v${ver}/Siluna-v${ver}-Android-arm64.apk`,
               fallback_urls: [
-                `https://ghfast.top/https://github.com/meiyoutou/siluna-workbench/releases/download/v${ver}/Siluna-v${ver}-Android-arm64.apk`,
+                `https://gh-proxy.com/https://github.com/meiyoutou/siluna-workbench/releases/download/v${ver}/Siluna-v${ver}-Android-arm64.apk`,
+                `https://ghproxy.net/https://github.com/meiyoutou/siluna-workbench/releases/download/v${ver}/Siluna-v${ver}-Android-arm64.apk`,
                 `https://github.com/meiyoutou/siluna-workbench/releases/download/v${ver}/Siluna-v${ver}-Android-arm64.apk`
               ],
               sha256: sha

@@ -9,9 +9,10 @@
 //!    - Android：返回校验通过的本地 APK 沙盒路径，由原生 `PackageInstaller.Session` 在应用内直接拉起系统更新确认弹窗。
 use std::collections::HashMap;
 use std::fs;
-use std::io::{self, ErrorKind, Write};
+use std::io::{self, BufWriter, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use semver::Version;
@@ -20,6 +21,7 @@ use sha2::{Digest, Sha256};
 use tauri::ipc::Channel;
 use tauri::Manager;
 use tauri::{AppHandle, Runtime};
+use tokio::task::JoinSet;
 
 use crate::proxy::Proxy;
 use crate::{files, http, storage};
@@ -35,12 +37,27 @@ const PACKAGE_FILE: &str = "update.dmg";
 #[cfg(not(any(target_os = "android", target_os = "windows", target_os = "macos")))]
 const PACKAGE_FILE: &str = "update.bin";
 
-/// 默认多源更新清单地址（按优先级排列，同时比较可达源的最高版本）
+/// 默认多源更新清单地址（并发竞速拉取，自动选最快且版本最高的源）
 const DEFAULT_MANIFEST_URLS: &[&str] = &[
     "https://siluna.meiyoutou.top/latest.json",
     "https://ghfast.top/https://github.com/meiyoutou/siluna-workbench/releases/latest/download/latest.json",
+    "https://gh-proxy.com/https://github.com/meiyoutou/siluna-workbench/releases/latest/download/latest.json",
     "https://github.com/meiyoutou/siluna-workbench/releases/latest/download/latest.json",
 ];
+
+/// GitHub Release 加速镜像前缀列表（用于并发竞速下载安装包）
+const GITHUB_MIRROR_PREFIXES: &[&str] = &[
+    "https://ghfast.top/",
+    "https://gh-proxy.com/",
+    "https://ghproxy.net/",
+];
+
+/// 缓存最近一次拉取到的更新清单，避免点击“立即下载”时重复等待网络请求
+static MANIFEST_CACHE: OnceLock<Mutex<Option<(Instant, RemoteManifest)>>> = OnceLock::new();
+
+fn manifest_cache() -> &'static Mutex<Option<(Instant, RemoteManifest)>> {
+    MANIFEST_CACHE.get_or_init(|| Mutex::new(None))
+}
 
 /// 下载或安装进行中；重复调用直接报错，校验命令也不触碰正在写入的文件
 static BUSY: AtomicBool = AtomicBool::new(false);
@@ -277,21 +294,39 @@ fn default_asset_name(version: &str) -> String {
     }
 }
 
-/// 解析当前平台可用的安装包下载地址列表（按国内自有服务器 → 国内镜像 → GitHub Release 顺序）及可选 sha256
+/// 判断是否为未托管二进制安装包的静态站点 404 链接
+fn is_dead_static_release_url(url: &str) -> bool {
+    url.starts_with("https://siluna.meiyoutou.top/releases/")
+}
+
+/// 从任意镜像或直连 URL 中提取原始 `https://github.com/...` 地址
+fn extract_raw_github_url(url: &str) -> Option<String> {
+    if let Some(idx) = url.find("https://github.com/") {
+        return Some(url[idx..].to_string());
+    }
+    None
+}
+
+fn push_unique_url(urls: &mut Vec<String>, candidate: String) {
+    let trimmed = candidate.trim();
+    if trimmed.is_empty() || is_dead_static_release_url(trimmed) {
+        return;
+    }
+    if !urls.iter().any(|u| u == trimmed) {
+        urls.push(trimmed.to_string());
+    }
+}
+
+/// 解析当前平台可用的安装包下载地址列表（自动剔除静态页 404 链接并展开多镜像加速源）及可选 sha256
 fn resolve_platform_download(manifest: &RemoteManifest) -> (Vec<String>, Option<String>) {
-    let mut urls = Vec::new();
+    let mut raw_urls = Vec::new();
     let mut expected_sha256 = None;
 
     for key in current_platform_keys() {
         if let Some(plat) = manifest.platforms.get(*key) {
-            if !plat.url.trim().is_empty() {
-                urls.push(plat.url.trim().to_string());
-            }
+            push_unique_url(&mut raw_urls, plat.url.clone());
             for fallback in &plat.fallback_urls {
-                let trimmed = fallback.trim();
-                if !trimmed.is_empty() && !urls.iter().any(|u| u == trimmed) {
-                    urls.push(trimmed.to_string());
-                }
+                push_unique_url(&mut raw_urls, fallback.clone());
             }
             if let Some(sha) = &plat.sha256 {
                 let trimmed = sha.trim();
@@ -305,65 +340,137 @@ fn resolve_platform_download(manifest: &RemoteManifest) -> (Vec<String>, Option<
 
     let clean_ver = manifest.version.trim().trim_start_matches('v');
     let asset = default_asset_name(clean_ver);
-    let default_urls = [
-        format!("https://siluna.meiyoutou.top/releases/{asset}"),
-        format!(
-            "https://ghfast.top/https://github.com/meiyoutou/siluna-workbench/releases/download/v{clean_ver}/{asset}"
-        ),
-        format!(
-            "https://github.com/meiyoutou/siluna-workbench/releases/download/v{clean_ver}/{asset}"
-        ),
-    ];
-    for candidate in default_urls {
-        if !urls.iter().any(|u| u == &candidate) {
-            urls.push(candidate);
+    let default_github_url = format!(
+        "https://github.com/meiyoutou/siluna-workbench/releases/download/v{clean_ver}/{asset}"
+    );
+
+    // 收集所有已知的原始 GitHub Release 地址并展开为多镜像候选列表
+    let mut github_targets = Vec::new();
+    for u in &raw_urls {
+        if let Some(gh) = extract_raw_github_url(u) {
+            if !github_targets.iter().any(|existing| existing == &gh) {
+                github_targets.push(gh);
+            }
         }
+    }
+    if !github_targets.iter().any(|existing| existing == &default_github_url) {
+        github_targets.push(default_github_url);
+    }
+
+    let mut urls = Vec::new();
+    // 保留非 GitHub 的自定义直连源（如自建對象存储 CDN）
+    for u in &raw_urls {
+        if extract_raw_github_url(u).is_none() {
+            push_unique_url(&mut urls, u.clone());
+        }
+    }
+    // 为每个 GitHub Release 产物展开多镜像加速与直连源
+    for gh in &github_targets {
+        for prefix in GITHUB_MIRROR_PREFIXES {
+            push_unique_url(&mut urls, format!("{prefix}{gh}"));
+        }
+        push_unique_url(&mut urls, gh.clone());
+    }
+    for u in raw_urls {
+        push_unique_url(&mut urls, u);
     }
 
     (urls, expected_sha256)
 }
 
-/// 从多源端点拉取更新清单，取可达源中版本号最高的一份
-async fn fetch_latest_manifest<R: Runtime>(app: &AppHandle<R>) -> Result<RemoteManifest, String> {
+/// 从多源端点并发竞速拉取更新清单：首个成功响应后仅额外等待 400ms 收集可能更高版本的源，避免慢节点拖慢检查
+async fn fetch_latest_manifest<R: Runtime>(
+    app: &AppHandle<R>,
+    prefer_cache_for_version: Option<&Version>,
+) -> Result<RemoteManifest, String> {
+    if let Some(target_ver) = prefer_cache_for_version {
+        if let Ok(guard) = manifest_cache().lock() {
+            if let Some((cached_at, cached_manifest)) = guard.as_ref() {
+                if cached_at.elapsed() < Duration::from_secs(600)
+                    && parse_version(&cached_manifest.version).as_ref() == Some(target_ver)
+                {
+                    return Ok(cached_manifest.clone());
+                }
+            }
+        }
+    }
+
     let route = app.state::<Proxy>().route();
-    let client = http::build_client(&route, Duration::from_secs(10))?;
+    let client = http::build_client(&route, Duration::from_secs(6))?;
     let endpoints = manifest_endpoints();
+
+    let mut set = JoinSet::new();
+    for url in endpoints {
+        let client = client.clone();
+        set.spawn(async move {
+            let req = client
+                .get(&url)
+                .timeout(Duration::from_secs(8))
+                .header("Cache-Control", "no-cache");
+            match req.send().await {
+                Ok(res) if res.status().is_success() => match res.json::<RemoteManifest>().await {
+                    Ok(manifest) => {
+                        if let Some(ver) = parse_version(&manifest.version) {
+                            Ok((ver, manifest))
+                        } else {
+                            Err("更新清单中的版本号格式无效".to_string())
+                        }
+                    }
+                    Err(err) => {
+                        log::warn!("解析更新清单失败 ({url})：{err}");
+                        Err("更新包信息格式无效".to_string())
+                    }
+                },
+                Ok(res) => {
+                    log::warn!("拉取更新清单状态码异常 ({url})：{}", res.status());
+                    Err(format!("更新源暂时不可用（HTTP {}）", res.status().as_u16()))
+                }
+                Err(err) => {
+                    log::warn!("连接更新源失败 ({url})：{err}");
+                    Err("网络连接失败，请检查网络设置后重试".to_string())
+                }
+            }
+        });
+    }
 
     let mut best: Option<(Version, RemoteManifest)> = None;
     let mut last_err = String::new();
 
-    for url in endpoints {
-        let req = client
-            .get(&url)
-            .timeout(Duration::from_secs(15))
-            .header("Cache-Control", "no-cache");
-        match req.send().await {
-            Ok(res) if res.status().is_success() => match res.json::<RemoteManifest>().await {
-                Ok(manifest) => {
-                    if let Some(ver) = parse_version(&manifest.version) {
-                        let replace = best
-                            .as_ref()
-                            .is_none_or(|(best_ver, _)| ver > *best_ver);
-                        if replace {
-                            best = Some((ver, manifest));
-                        }
-                    } else {
-                        last_err = "更新清单中的版本号格式无效".into();
+    while let Some(joined) = set.join_next().await {
+        if let Ok(result) = joined {
+            match result {
+                Ok((ver, manifest)) => {
+                    let replace = best.as_ref().is_none_or(|(best_ver, _)| ver > *best_ver);
+                    if replace {
+                        best = Some((ver, manifest));
+                    }
+                    break;
+                }
+                Err(err) => last_err = err,
+            }
+        }
+    }
+
+    // 首个源成功后，再给其余并发请求最多 400ms 窗口以防某个源刚同步了更高版本，随后立即中断慢源
+    if best.is_some() {
+        let grace_deadline = tokio::time::Instant::now() + Duration::from_millis(400);
+        while !set.is_empty() {
+            match tokio::time::timeout_at(grace_deadline, set.join_next()).await {
+                Ok(Some(Ok(Ok((ver, manifest))))) => {
+                    if best.as_ref().is_none_or(|(best_ver, _)| ver > *best_ver) {
+                        best = Some((ver, manifest));
                     }
                 }
-                Err(err) => {
-                    log::warn!("解析更新清单失败 ({url})：{err}");
-                    last_err = "更新包信息格式无效".into();
-                }
-            },
-            Ok(res) => {
-                log::warn!("拉取更新清单状态码异常 ({url})：{}", res.status());
-                last_err = format!("更新源暂时不可用（HTTP {}）", res.status().as_u16());
+                Ok(Some(_)) => continue,
+                _ => break,
             }
-            Err(err) => {
-                log::warn!("连接更新源失败 ({url})：{err}");
-                last_err = "网络连接失败，请检查网络设置后重试".into();
-            }
+        }
+        set.abort_all();
+    }
+
+    if let Some((_, ref manifest)) = best {
+        if let Ok(mut guard) = manifest_cache().lock() {
+            *guard = Some((Instant::now(), manifest.clone()));
         }
     }
 
@@ -381,7 +488,7 @@ async fn fetch_latest_manifest<R: Runtime>(app: &AppHandle<R>) -> Result<RemoteM
 pub async fn update_check<R: Runtime>(app: AppHandle<R>) -> Result<Option<UpdateInfo>, String> {
     let current = app.package_info().version.clone();
     let current_version = current.to_string();
-    let manifest = fetch_latest_manifest(&app).await?;
+    let manifest = fetch_latest_manifest(&app, None).await?;
     let Some(remote_ver) = parse_version(&manifest.version) else {
         return Ok(None);
     };
@@ -441,7 +548,7 @@ pub async fn update_download<R: Runtime>(
         }
     }
 
-    let manifest = fetch_latest_manifest(&app).await?;
+    let manifest = fetch_latest_manifest(&app, Some(&target_ver)).await?;
     let remote_ver = parse_version(&manifest.version).ok_or("远端版本号格式无效")?;
     if remote_ver != target_ver {
         return Err("更新包信息尚未同步到最新版本，请稍后重试".into());
@@ -453,7 +560,7 @@ pub async fn update_download<R: Runtime>(
     }
 
     let route = app.state::<Proxy>().route();
-    let client = http::build_client(&route, Duration::from_secs(20))?;
+    let client = http::build_client(&route, Duration::from_secs(12))?;
 
     if dir.exists() {
         let _ = fs::remove_dir_all(&dir);
@@ -465,33 +572,94 @@ pub async fn update_download<R: Runtime>(
     let mut last_err = String::new();
     let mut downloaded_sha256: Option<String> = None;
 
-    for url in &candidate_urls {
-        let _ = fs::remove_file(&part_path);
-        let res = match client
-            .get(url)
-            .timeout(Duration::from_secs(600))
-            .send()
-            .await
-        {
-            Ok(res) if res.status().is_success() => res,
-            Ok(res) => {
-                log::warn!("下载更新包状态码异常 ({url})：{}", res.status());
-                last_err = format!("下载源暂不可用（HTTP {}）", res.status().as_u16());
-                continue;
+    // 第一阶段：对前 4 个候选镜像发起并发连接竞速，谁最先返回 200 OK 且具备有效包体就优先使用谁
+    let mut ordered_candidates = candidate_urls.clone();
+    let mut initial_stream: Option<(String, reqwest::Response)> = None;
+    let race_count = ordered_candidates.len().min(4);
+    if race_count > 1 {
+        let mut race_set = JoinSet::new();
+        for url in ordered_candidates.iter().take(race_count).cloned() {
+            let client = client.clone();
+            race_set.spawn(async move {
+                let res = client
+                    .get(&url)
+                    .timeout(Duration::from_secs(600))
+                    .send()
+                    .await;
+                (url, res)
+            });
+        }
+        while let Some(joined) = race_set.join_next().await {
+            if let Ok((url, Ok(res))) = joined {
+                if res.status().is_success() && res.content_length().unwrap_or(1) > 0 {
+                    initial_stream = Some((url.clone(), res));
+                    // 将胜出的镜像移到首位，其余候选保持在后方作为断流兜底
+                    ordered_candidates.retain(|u| u != &url);
+                    ordered_candidates.insert(0, url);
+                    race_set.abort_all();
+                    break;
+                }
             }
-            Err(err) => {
-                log::warn!("连接更新包下载源失败 ({url})：{err}");
-                last_err = if err.is_timeout() {
-                    "下载更新包超时，请重试".into()
-                } else {
-                    "网络连接失败，请检查网络后重试".into()
-                };
-                continue;
+        }
+    }
+
+    for (idx, url) in ordered_candidates.iter().enumerate() {
+        let _ = fs::remove_file(&part_path);
+        let res = if idx == 0 {
+            if let Some((_, pre_res)) = initial_stream.take() {
+                pre_res
+            } else {
+                match client
+                    .get(url)
+                    .timeout(Duration::from_secs(600))
+                    .send()
+                    .await
+                {
+                    Ok(res) if res.status().is_success() => res,
+                    Ok(res) => {
+                        log::warn!("下载更新包状态码异常 ({url})：{}", res.status());
+                        last_err = format!("下载源暂不可用（HTTP {}）", res.status().as_u16());
+                        continue;
+                    }
+                    Err(err) => {
+                        log::warn!("连接更新包下载源失败 ({url})：{err}");
+                        last_err = if err.is_timeout() {
+                            "下载更新包超时，请重试".into()
+                        } else {
+                            "网络连接失败，请检查网络后重试".into()
+                        };
+                        continue;
+                    }
+                }
+            }
+        } else {
+            match client
+                .get(url)
+                .timeout(Duration::from_secs(600))
+                .send()
+                .await
+            {
+                Ok(res) if res.status().is_success() => res,
+                Ok(res) => {
+                    log::warn!("下载更新包状态码异常 ({url})：{}", res.status());
+                    last_err = format!("下载源暂不可用（HTTP {}）", res.status().as_u16());
+                    continue;
+                }
+                Err(err) => {
+                    log::warn!("连接更新包下载源失败 ({url})：{err}");
+                    last_err = if err.is_timeout() {
+                        "下载更新包超时，请重试".into()
+                    } else {
+                        "网络连接失败，请检查网络后重试".into()
+                    };
+                    continue;
+                }
             }
         };
 
         let total = res.content_length();
-        let mut file = fs::File::create(&part_path).map_err(save_error)?;
+        let raw_file = fs::File::create(&part_path).map_err(save_error)?;
+        let mut writer = BufWriter::with_capacity(256 * 1024, raw_file);
         let mut hasher = Sha256::new();
         let mut downloaded = 0u64;
         let mut last_tick = Instant::now();
@@ -499,22 +667,22 @@ pub async fn update_download<R: Runtime>(
         let mut chunk_failed = false;
 
         loop {
-            match stream_res.chunk().await {
-                Ok(Some(chunk)) => {
-                    if let Err(err) = file.write_all(&chunk) {
+            match tokio::time::timeout(Duration::from_secs(15), stream_res.chunk()).await {
+                Ok(Ok(Some(chunk))) => {
+                    if let Err(err) = writer.write_all(&chunk) {
                         return Err(save_error(err));
                     }
                     hasher.update(&chunk);
                     downloaded += chunk.len() as u64;
-                    if last_tick.elapsed() >= Duration::from_millis(100)
+                    if last_tick.elapsed() >= Duration::from_millis(80)
                         || total == Some(downloaded)
                     {
                         last_tick = Instant::now();
                         let _ = on_progress.send(Progress { downloaded, total });
                     }
                 }
-                Ok(None) => break,
-                Err(err) => {
+                Ok(Ok(None)) => break,
+                Ok(Err(err)) => {
                     log::warn!("读取更新包数据流中断 ({url})：{err}");
                     last_err = if err.is_timeout() {
                         "下载更新包超时，请重试".into()
@@ -524,12 +692,22 @@ pub async fn update_download<R: Runtime>(
                     chunk_failed = true;
                     break;
                 }
+                Err(_) => {
+                    log::warn!("读取更新包数据流单分片超过 15s 无响应 ({url})，切换备用镜像");
+                    last_err = "当前下载线路响应缓慢，正在切换备用镜像".into();
+                    chunk_failed = true;
+                    break;
+                }
             }
         }
 
         if chunk_failed || downloaded == 0 {
             continue;
         }
+        if let Err(err) = writer.flush() {
+            return Err(save_error(err));
+        }
+        let file = writer.into_inner().map_err(|e| save_error(e.into_error()))?;
         if let Err(err) = file.sync_all() {
             return Err(save_error(err));
         }

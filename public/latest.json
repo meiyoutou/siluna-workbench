@@ -1,27 +1,30 @@
 {
-  "version": "1.8.0",
-  "notes": "月帛 (Siluna) v1.8.0 跨端生图工作台更新：\n1. 支持 Windows / macOS / Android 应用内直接更新与后台静默下载；\n2. 修复 DeepSeek 等 AI 应用内 WebView 打开唤醒链接报错问题；\n3. 全端顶部安全区与灵动岛/挖孔屏避让优化。",
-  "pub_date": "2026-04-12T08:00:00Z",
+  "version": "1.8.7",
+  "notes": "月帛 (Siluna) v1.8.7 跨端生图工作台更新：\n1. 应用内更新全面提速：多源更新清单并发竞速、剔除无效静态页 404 跳转、多镜像并发竞速下载与 256KB 缓冲写入，并显示实时下载网速；\n2. 账单与模型单价核算优化：移除本地预设单价兜底，远端未开放余额或价格接口时明确提示实际获取状态。",
+  "pub_date": "2026-04-12T12:00:00Z",
   "platforms": {
     "android-aarch64": {
-      "url": "https://siluna.meiyoutou.top/releases/Siluna-v1.8.0-Android-arm64.apk",
+      "url": "https://ghfast.top/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.8.7/Siluna-v1.8.7-Android-arm64.apk",
       "fallback_urls": [
-        "https://ghfast.top/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.8.0/Siluna-v1.8.0-Android-arm64.apk",
-        "https://github.com/meiyoutou/siluna-workbench/releases/download/v1.8.0/Siluna-v1.8.0-Android-arm64.apk"
+        "https://gh-proxy.com/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.8.7/Siluna-v1.8.7-Android-arm64.apk",
+        "https://ghproxy.net/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.8.7/Siluna-v1.8.7-Android-arm64.apk",
+        "https://github.com/meiyoutou/siluna-workbench/releases/download/v1.8.7/Siluna-v1.8.7-Android-arm64.apk"
       ]
     },
     "windows-x86_64": {
-      "url": "https://siluna.meiyoutou.top/releases/Siluna-v1.8.0-Windows-x64-setup.exe",
+      "url": "https://ghfast.top/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.8.7/Siluna-v1.8.7-Windows-x64-setup.exe",
       "fallback_urls": [
-        "https://ghfast.top/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.8.0/Siluna-v1.8.0-Windows-x64-setup.exe",
-        "https://github.com/meiyoutou/siluna-workbench/releases/download/v1.8.0/Siluna-v1.8.0-Windows-x64-setup.exe"
+        "https://gh-proxy.com/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.8.7/Siluna-v1.8.7-Windows-x64-setup.exe",
+        "https://ghproxy.net/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.8.7/Siluna-v1.8.7-Windows-x64-setup.exe",
+        "https://github.com/meiyoutou/siluna-workbench/releases/download/v1.8.7/Siluna-v1.8.7-Windows-x64-setup.exe"
       ]
     },
     "darwin-universal": {
-      "url": "https://siluna.meiyoutou.top/releases/Siluna-v1.8.0-macOS-Universal.dmg",
+      "url": "https://ghfast.top/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.8.7/Siluna-v1.8.7-macOS-Universal.dmg",
       "fallback_urls": [
-        "https://ghfast.top/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.8.0/Siluna-v1.8.0-macOS-Universal.dmg",
-        "https://github.com/meiyoutou/siluna-workbench/releases/download/v1.8.0/Siluna-v1.8.0-macOS-Universal.dmg"
+        "https://gh-proxy.com/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.8.7/Siluna-v1.8.7-macOS-Universal.dmg",
+        "https://ghproxy.net/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.8.7/Siluna-v1.8.7-macOS-Universal.dmg",
+        "https://github.com/meiyoutou/siluna-workbench/releases/download/v1.8.7/Siluna-v1.8.7-macOS-Universal.dmg"
       ]
     }
   }

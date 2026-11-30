@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Channel, invoke } from '@tauri-apps/api/core'
 import { useCloseOnEscape } from '../../hooks/useCloseOnEscape'
@@ -23,6 +23,18 @@ let activeDownloadPromise: Promise<void> | null = null
 
 function messageOf(err: unknown) {
   return err instanceof Error ? err.message : String(err)
+}
+
+function formatBytesMb(bytes: number): string {
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
+
+function formatSpeed(bytesPerSec: number): string {
+  if (bytesPerSec <= 0) return ''
+  if (bytesPerSec >= 1024 * 1024) {
+    return `${(bytesPerSec / (1024 * 1024)).toFixed(1)} MB/s`
+  }
+  return `${Math.max(1, Math.round(bytesPerSec / 1024))} KB/s`
 }
 
 /** 启动后台或前台更新包下载（幂等防重入） */
@@ -154,6 +166,34 @@ export function UpdateEntry({ variant = 'rail' }: UpdateEntryProps) {
   const state = useAppUpdateStore()
   const { dialogOpen, setDialogOpen, dispatch } = state
   const isChecking = state.phase === 'checking'
+  const speedRef = useRef<{ time: number; bytes: number; speedBps: number }>({
+    time: 0,
+    bytes: 0,
+    speedBps: 0,
+  })
+  const [speedBps, setSpeedBps] = useState(0)
+
+  useEffect(() => {
+    if (state.phase !== 'downloading' || !state.progress) {
+      speedRef.current = { time: 0, bytes: 0, speedBps: 0 }
+      setSpeedBps(0)
+      return
+    }
+    const now = performance.now()
+    const downloaded = state.progress.downloaded
+    const prev = speedRef.current
+    if (prev.time === 0 || downloaded < prev.bytes) {
+      speedRef.current = { time: now, bytes: downloaded, speedBps: 0 }
+      return
+    }
+    const dtSec = (now - prev.time) / 1000
+    if (dtSec >= 0.25) {
+      const instantBps = (downloaded - prev.bytes) / dtSec
+      const smoothed = prev.speedBps > 0 ? prev.speedBps * 0.6 + instantBps * 0.4 : instantBps
+      speedRef.current = { time: now, bytes: downloaded, speedBps: smoothed }
+      setSpeedBps(smoothed)
+    }
+  }, [state.phase, state.progress])
 
   useEffect(() => {
     if (!isTauri || schedulerMounted) return
@@ -325,15 +365,27 @@ export function UpdateEntry({ variant = 'rail' }: UpdateEntryProps) {
 
                 {state.phase === 'downloading' && (
                   <>
-                    <p>
-                      正在软件内下载更新包…{percent === null ? '' : ` ${percent}%`}
-                    </p>
+                    <div className="flex items-center justify-between gap-2 text-body-sm">
+                      <span>正在多镜像加速下载更新包…</span>
+                      <span className="font-mono font-semibold tabular-nums text-slate-800 dark:text-slate-100">
+                        {percent === null ? '' : `${percent}%`}
+                      </span>
+                    </div>
                     <div className="h-2 overflow-hidden rounded-full bg-black/10 dark:bg-white/10">
                       <div
                         className="h-full rounded-full bg-black transition-all dark:bg-white"
                         style={{ width: `${percent ?? 15}%` }}
                       />
                     </div>
+                    {state.progress && state.progress.downloaded > 0 && (
+                      <div className="flex items-center justify-between text-micro font-mono text-slate-500 dark:text-slate-400">
+                        <span>
+                          {formatBytesMb(state.progress.downloaded)}
+                          {state.progress.total ? ` / ${formatBytesMb(state.progress.total)}` : ''}
+                        </span>
+                        {speedBps > 0 && <span>{formatSpeed(speedBps)}</span>}
+                      </div>
+                    )}
                     <p className="text-caption text-slate-400 dark:text-slate-500">
                       您可以点击「后台继续下载」关闭此窗口，下载完成后会自动提醒您一键安装。
                     </p>

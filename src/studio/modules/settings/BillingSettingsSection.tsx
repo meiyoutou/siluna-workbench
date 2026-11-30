@@ -17,8 +17,8 @@ import {
   convertFromUsd,
   convertToUsd,
   formatCurrencyAmount,
+  getConfiguredModelUnitPriceUsd,
   probeRemoteBalance,
-  resolveModelUnitPriceUsd,
   useBillingConfig,
 } from '../../../lib/billing'
 import type { ApiProfile } from './SettingsModal'
@@ -88,7 +88,11 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
   }, [targetProfile, storeSettings])
 
   const activeModelId =
-    targetProfile?.models?.[0] || resolvedStoreProfile?.model?.split(',')[0]?.trim() || storeModel || 'gpt-image-2.5'
+    resolvedStoreProfile?.selectedModel?.trim() ||
+    targetProfile?.models?.[0] ||
+    resolvedStoreProfile?.model?.split(',')[0]?.trim() ||
+    storeModel ||
+    'gpt-image-2.5'
 
   const summary = useMemo(
     () =>
@@ -166,9 +170,10 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
   } | null>(null)
 
   const symbol = config.currency === 'CNY' ? '¥' : '$'
-  const currentUnitUsd = resolveModelUnitPriceUsd(activeModelId, 'auto', 'auto', config)
-  const currentUnitFormatted = formatCurrencyAmount(currentUnitUsd, config, { precision: 3 })
-  const hasSyncedModelPrice = typeof config.modelPriceOverridesUsd[normalizedActiveModel] === 'number'
+  const configuredUnitUsd = getConfiguredModelUnitPriceUsd(activeModelId, config)
+  const currentUnitFormatted =
+    configuredUnitUsd !== null ? formatCurrencyAmount(configuredUnitUsd, config, { precision: 3 }) : null
+  const hasSyncedModelPrice = configuredUnitUsd !== null
   const remoteSnap = targetProfile ? config.remoteBalances[targetProfile.id] : undefined
 
   const handleProbeRemote = async () => {
@@ -197,12 +202,6 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
         ...config.modelPriceOverridesUsd,
         ...(snap.syncedModelPricesUsd || {}),
       }
-      const nextActiveUnitUsd =
-        nextModelOverrides[normalizedActiveModel] ??
-        resolveModelUnitPriceUsd(activeModelId, 'auto', 'auto', {
-          ...config,
-          modelPriceOverridesUsd: nextModelOverrides,
-        })
 
       updateConfig({
         remoteBalances: {
@@ -213,36 +212,50 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
         ...(typeof snap.remainingUsd === 'number' ? { capsuleMode: 'remaining' as const } : {}),
       })
 
-      if (typeof nextModelOverrides[normalizedActiveModel] === 'number') {
-        setCustomUnitDraft(convertFromUsd(nextModelOverrides[normalizedActiveModel], config).toFixed(3))
+      if (typeof remotelySyncedUnitUsd === 'number') {
+        setCustomUnitDraft(convertFromUsd(remotelySyncedUnitUsd, config).toFixed(3))
       }
 
-      const formattedModelPrice = formatCurrencyAmount(nextActiveUnitUsd, config, { precision: 3 })
       const syncedCount = Object.keys(snap.syncedModelPricesUsd || {}).length
-      const priceSourceNote =
-        typeof remotelySyncedUnitUsd === 'number'
-          ? `已同步模型 ${activeModelId} 远端单价 ${formattedModelPrice}/张`
-          : `当前模型 ${activeModelId} 按基准单价 ${formattedModelPrice}/张核算`
+      const hasRemotePrice = typeof remotelySyncedUnitUsd === 'number'
+      const formattedModelPrice = hasRemotePrice
+        ? formatCurrencyAmount(remotelySyncedUnitUsd, config, { precision: 3 })
+        : null
 
-      if (typeof snap.remainingUsd === 'number') {
+      if (typeof snap.remainingUsd === 'number' && hasRemotePrice) {
         setProbeStatus({
           tone: 'ok',
-          text: `已同步「${targetProfile.name}」远端余额 ${formatCurrencyAmount(snap.remainingUsd, config)}（${priceSourceNote}）`,
+          text: `已同步「${targetProfile.name}」远端余额 ${formatCurrencyAmount(snap.remainingUsd, config)}，已获取模型 ${activeModelId} 远端单价 ${formattedModelPrice}/张`,
         })
-      } else if (snap.unlimited) {
+      } else if (typeof snap.remainingUsd === 'number' && !hasRemotePrice) {
+        setProbeStatus({
+          tone: 'warn',
+          text: `已同步「${targetProfile.name}」远端余额 ${formatCurrencyAmount(snap.remainingUsd, config)}；未获取到模型 ${activeModelId} 的远端单价，请在下方手动输入单张价格`,
+        })
+      } else if (snap.unlimited && hasRemotePrice) {
         setProbeStatus({
           tone: 'ok',
-          text: `远端令牌为无限额度（已用 ${formatCurrencyAmount(snap.usedUsd ?? 0, config)}），${priceSourceNote}`,
+          text: `远端令牌为无限额度（已用 ${formatCurrencyAmount(snap.usedUsd ?? 0, config)}），已获取模型 ${activeModelId} 远端单价 ${formattedModelPrice}/张`,
+        })
+      } else if (snap.unlimited && !hasRemotePrice) {
+        setProbeStatus({
+          tone: 'warn',
+          text: `远端令牌为无限额度（已用 ${formatCurrencyAmount(snap.usedUsd ?? 0, config)}）；未获取到模型 ${activeModelId} 的远端单价，请在下方手动输入单张价格`,
+        })
+      } else if (hasRemotePrice) {
+        setProbeStatus({
+          tone: 'warn',
+          text: `未获取到「${targetProfile.name}」远端余额；已获取模型 ${activeModelId} 远端单价 ${formattedModelPrice}/张（可在下方手动填写总额度）`,
         })
       } else if (syncedCount > 0) {
         setProbeStatus({
-          tone: 'info',
-          text: `${priceSourceNote}（共拉取 ${syncedCount} 个模型单价）。当前网关未开放余额接口，可在下方填入总额度自动扣减。`,
+          tone: 'warn',
+          text: `未获取到「${targetProfile.name}」远端余额，且未获取到当前模型 ${activeModelId} 的单价（远端仅返回其他 ${syncedCount} 个模型价格），请在下方手动填写`,
         })
       } else {
         setProbeStatus({
-          tone: 'info',
-          text: `已连通远端网关，${priceSourceNote}（可直接在下方手动修改单价或总额度）。`,
+          tone: 'warn',
+          text: `未获取到「${targetProfile.name}」远端余额与模型 ${activeModelId} 单价，请在下方手动填写单价与总额度`,
         })
       }
     } catch (err) {
@@ -295,7 +308,7 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
         customPricePerImageUsd: null,
         modelPriceOverridesUsd: nextOverrides,
       })
-      onNotify('已恢复按预设模型价格表自动核算')
+      onNotify(`已清除模型 ${activeModelId} 的单价设置`)
       return
     }
     const parsed = Number(trimmed)
@@ -670,12 +683,20 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
           </div>
           <div className="flex items-center gap-1.5 text-micro font-mono text-slate-500 dark:text-slate-400">
             <span className="truncate max-w-[200px]">{activeModelId}</span>
-            <span className="rounded-md bg-black/[0.04] dark:bg-white/[0.08] px-1.5 py-0.5 font-semibold text-slate-700 dark:text-slate-200">
-              {currentUnitFormatted}/张
-            </span>
-            {hasSyncedModelPrice && (
-              <span className="rounded-md bg-emerald-500/10 px-1.5 py-0.5 text-emerald-600 dark:text-emerald-400 font-sans">
-                已同步单价
+            {currentUnitFormatted !== null ? (
+              <>
+                <span className="rounded-md bg-black/[0.04] dark:bg-white/[0.08] px-1.5 py-0.5 font-semibold text-slate-700 dark:text-slate-200">
+                  {currentUnitFormatted}/张
+                </span>
+                {hasSyncedModelPrice && (
+                  <span className="rounded-md bg-emerald-500/10 px-1.5 py-0.5 text-emerald-600 dark:text-emerald-400 font-sans">
+                    已生效单价
+                  </span>
+                )}
+              </>
+            ) : (
+              <span className="rounded-md bg-amber-500/10 px-1.5 py-0.5 text-amber-700 dark:text-amber-300 font-sans">
+                未获取单价
               </span>
             )}
           </div>
@@ -720,7 +741,7 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
                 data-model-unit-price-input
                 value={customUnitDraft}
                 onChange={(e) => setCustomUnitDraft(e.target.value)}
-                placeholder={`默认 ${currentUnitFormatted}`}
+                placeholder={currentUnitFormatted ? `当前 ${currentUnitFormatted}` : '未获取单价，请查远端或手动输入'}
                 className="h-8 flex-1 min-w-0 rounded-xl border border-black/[0.08] bg-[#f8f9fb] px-3 text-caption font-mono text-slate-800 outline-none focus:border-black dark:border-white/[0.1] dark:bg-[#11131b] dark:text-slate-100 dark:focus:border-white"
               />
               <button
