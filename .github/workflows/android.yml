@@ -99,7 +99,7 @@ jobs:
               fs.writeFileSync(stringsPath, xml);
             }
           '
-          # Patch AndroidManifest.xml with legacy gallery permissions and POST_NOTIFICATIONS
+          # Patch AndroidManifest.xml with legacy gallery permissions, POST_NOTIFICATIONS, custom scheme deep-links, and verified HTTPS App Links
           node -e '
             const fs = require("fs");
             const manifestPath = "src-tauri/gen/android/app/src/main/AndroidManifest.xml";
@@ -110,6 +110,27 @@ jobs:
                   "<application",
                   "    <uses-permission android:name=\"android.permission.POST_NOTIFICATIONS\" />\n    <uses-permission android:name=\"android.permission.WRITE_EXTERNAL_STORAGE\" android:maxSdkVersion=\"29\" />\n    <uses-permission android:name=\"android.permission.READ_EXTERNAL_STORAGE\" android:maxSdkVersion=\"32\" />\n    <application"
                 );
+              }
+              if (!xml.includes("android:launchMode=")) {
+                xml = xml.replace("<activity", "<activity android:launchMode=\"singleTask\"");
+              }
+              if (!xml.includes("android:scheme=\"siluna\"")) {
+                const deepLinkFilters = `
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="siluna" />
+                <data android:scheme="siluna-workbench" />
+            </intent-filter>
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="siluna.meiyoutou.top" android:pathPrefix="/open" />
+                <data android:scheme="https" android:host="meiyoutou.github.io" android:pathPrefix="/siluna-workbench/open" />
+            </intent-filter>`;
+                xml = xml.replace("</activity>", `${deepLinkFilters}\n        </activity>`);
               }
               fs.writeFileSync(manifestPath, xml);
             }

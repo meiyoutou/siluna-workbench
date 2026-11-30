@@ -144,12 +144,28 @@
       font-size: 12px;
       color: var(--muted);
       min-height: 18px;
+      line-height: 1.5;
     }
     .status.ok { color: var(--ok); font-weight: 500; }
+    .webview-tip {
+      display: none;
+      margin-bottom: 14px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: rgba(59, 130, 246, 0.08);
+      border: 1px solid rgba(59, 130, 246, 0.2);
+      color: var(--text);
+      font-size: 12px;
+      line-height: 1.5;
+    }
+    .webview-tip.show { display: block; }
   </style>
 </head>
 <body>
   <div class="card">
+    <div class="webview-tip" id="webview-tip">
+      💡 当前在 AI/社交应用内置浏览器中：若未自动拉起 App，请点击下方<strong>「直接在当前网页版生图」</strong>，或点<strong>「一键复制指令」</strong>后切回月帛 App（会自动读取剪贴板填入），也可点右上角 <strong>↗</strong> 用系统浏览器打开。
+    </div>
     <div class="header">
       <div class="logo">月</div>
       <div>
@@ -160,13 +176,16 @@
     <div class="prompt-box" id="prompt-box">正在读取提示词参数…</div>
     <div class="meta" id="meta-row"></div>
     <a id="open-btn" class="btn btn-primary" href="javascript:void(0)">
-      打开月帛（仅填入提示词）
+      打开月帛 App（自动复制指令兜底）
+    </a>
+    <a id="open-web-btn" class="btn btn-secondary" style="margin-bottom: 10px;" href="javascript:void(0)">
+      直接在当前网页版生图（免跳转 App）
     </a>
     <a id="open-auto-btn" class="btn btn-secondary" style="margin-bottom: 10px;" href="javascript:void(0)">
-      打开工作台并立即自动生图
+      打开月帛并立即自动生图
     </a>
     <button id="copy-btn" type="button" class="btn btn-secondary">
-      复制生图指令（切回工作台自动填入）
+      仅复制生图指令（切回月帛自动填入）
     </button>
     <div class="status" id="status-text"></div>
   </div>
@@ -193,24 +212,32 @@
         query.set('auto', forceAuto ? '1' : '0');
         var qs = query.toString();
         var deepLink = 'siluna://generate' + (qs ? '?' + qs : '');
-        var fallbackUrl = window.location.href;
-        var androidIntentUrl =
-          'intent://generate' + (qs ? '?' + qs : '') +
-          '#Intent;scheme=siluna;package=com.siluna.workbench;S.browser_fallback_url=' +
-          encodeURIComponent(fallbackUrl) + ';end';
-        return { deepLink: deepLink, androidIntentUrl: androidIntentUrl };
+        var webWorkbenchUrl = '../' + (qs ? '?' + qs : '');
+        return { deepLink: deepLink, webWorkbenchUrl: webWorkbenchUrl };
       };
 
       var ua = navigator.userAgent || '';
       var isAndroid = /Android/i.test(ua);
+      var isIOS = /iPhone|iPad|iPod/i.test(ua);
+      var isInAppWebView =
+        /; wv\)/i.test(ua) ||
+        /\bVersion\/\d+\.\d+\s+Chrome\//i.test(ua) ||
+        /MicroMessenger|QQ\/|BytedanceWebview|Doubao|DeepSeek|Kimi|Feishu|Lark|DingTalk|Weibo/i.test(ua) ||
+        (isIOS && !/Safari\//i.test(ua));
 
       var promptBox = document.getElementById('prompt-box');
       var metaRow = document.getElementById('meta-row');
       var openBtn = document.getElementById('open-btn');
+      var openWebBtn = document.getElementById('open-web-btn');
       var openAutoBtn = document.getElementById('open-auto-btn');
       var copyBtn = document.getElementById('copy-btn');
       var statusText = document.getElementById('status-text');
       var subtitle = document.getElementById('subtitle');
+      var webviewTip = document.getElementById('webview-tip');
+
+      if (isInAppWebView || isAndroid) {
+        webviewTip.className = 'webview-tip show';
+      }
 
       promptBox.textContent = prompt || '（未检测到 prompt 参数，请检查链接）';
 
@@ -230,7 +257,7 @@
         var done = function () {
           if (!silent) {
             statusText.className = 'status ok';
-            statusText.textContent = '已复制生图指令！直接切换到「月帛」App 即可自动填入';
+            statusText.textContent = '✅ 已复制生图指令！直接切换到「月帛」App 即可自动读取剪贴板填入';
           }
         };
         if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -257,15 +284,31 @@
         } catch (e) {}
       };
 
+      var tryHiddenIframeLaunch = function (deepLinkUrl) {
+        try {
+          var iframe = document.createElement('iframe');
+          iframe.style.display = 'none';
+          iframe.style.width = '0';
+          iframe.style.height = '0';
+          iframe.style.border = '0';
+          iframe.src = deepLinkUrl;
+          document.body.appendChild(iframe);
+          setTimeout(function () {
+            try {
+              if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+            } catch (e) {}
+          }, 2500);
+        } catch (e) {}
+      };
+
       var launchApp = function (forceAuto) {
         var urls = buildUrls(forceAuto);
         copyDeepLink(true, forceAuto);
         subtitle.textContent = '已同步指令，正在唤起月帛…';
         statusText.className = 'status ok';
-        statusText.textContent = '已同时复制生图指令，若未自动跳转，直接打开月帛即可自动填入';
-        if (isAndroid) {
-          window.location.href = urls.androidIntentUrl;
-        } else {
+        statusText.textContent = '✅ 已同时复制生图指令！若内置浏览器拦截跳转，直接切换到「月帛」App 即可自动填入';
+        tryHiddenIframeLaunch(urls.deepLink);
+        if (!isAndroid && !isInAppWebView) {
           window.location.href = urls.deepLink;
         }
       };
@@ -273,6 +316,11 @@
       openBtn.addEventListener('click', function (e) {
         e.preventDefault();
         launchApp(false);
+      });
+
+      openWebBtn.addEventListener('click', function (e) {
+        e.preventDefault();
+        window.location.href = buildUrls(isDefaultAuto).webWorkbenchUrl;
       });
 
       openAutoBtn.addEventListener('click', function (e) {
@@ -285,11 +333,11 @@
       });
 
       if (prompt) {
+        subtitle.textContent = '提示词已就绪，正在尝试唤起月帛 App…';
         setTimeout(function () {
           var urls = buildUrls(isDefaultAuto);
-          if (isAndroid) {
-            window.location.href = urls.androidIntentUrl;
-          } else {
+          tryHiddenIframeLaunch(urls.deepLink);
+          if (!isAndroid && !isInAppWebView) {
             window.location.href = urls.deepLink;
           }
         }, 180);

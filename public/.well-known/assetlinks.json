@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.siluna.workbench",
+      "sha256_cert_fingerprints": [
+        "30:6C:90:EB:CD:48:65:B5:36:10:26:32:E7:0F:97:EE:82:16:53:EF:A5:77:9B:3C:09:7A:EC:2A:35:06:BD:A4"
+      ]
+    }
+  }
+]
