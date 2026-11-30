@@ -346,6 +346,32 @@ export function SkillHubHost({ onApplied }: { onApplied: () => void }) {
               )
             return
           }
+
+          const singleEntry = parsed as Record<string, unknown>
+          const singleTitle = String(singleEntry.title ?? singleEntry.name ?? '').trim()
+          const singlePrompt = String(
+            singleEntry.promptTemplate ?? singleEntry.basePrompt ?? singleEntry.prompt ?? '',
+          ).trim()
+          if (singleTitle && singlePrompt) {
+            const singleDesc =
+              typeof singleEntry.description === 'string' && singleEntry.description.trim()
+                ? [DESC_TAG + singleEntry.description.trim()]
+                : []
+            savePromptSkill({
+              title: singleTitle,
+              prompt: singlePrompt,
+              negativePrompt:
+                typeof singleEntry.negativePrompt === 'string'
+                  ? singleEntry.negativePrompt
+                  : undefined,
+              category: String(singleEntry.categoryLabel ?? singleEntry.category ?? '空间与场地'),
+              tags: Array.isArray(singleEntry.tags)
+                ? singleEntry.tags.map(String)
+                : singleDesc,
+            })
+            useStore.getState().showToast(`已导入自定义技能「${singleTitle}」`, 'success')
+            return
+          }
         }
       }
       await importData(file, { importConfig: true, importTasks: false })

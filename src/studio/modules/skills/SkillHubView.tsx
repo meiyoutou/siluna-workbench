@@ -14,8 +14,92 @@ import {
   Upload,
   Download,
   RotateCcw,
+  Wand2,
 } from 'lucide-react';
+import { useStore } from '../../../store';
 import type { SkillItem, SkillVariable } from './types';
+
+/**
+ * 基于 skill-creator 规范提炼的「给外部 AI 生成月帛生图技能」通用提示词：
+ * - 模式 A（有上下文）：直接总结提炼当前对话中的绘画提示词/视觉需求，转为带 {变量名} 的月帛技能模板；
+ * - 模式 B（无上下文）：主动按规则向用户询问 3 个关键问题，再生成标准技能模板与 JSON。
+ */
+export const AI_SKILL_GENERATOR_PROMPT = `你是「月帛 (Siluna) 生图技能构建专家 (Skill Creator)」。请帮我创建一条可在月帛工作台中复用的纯文生图提示词技能模板。
+
+### 第一步：识别当前上下文或引导提问（二选一）
+1. **【模式 A：直接总结当前上下文】**
+   如果我们上文的对话中已经包含具体的画面描述、生图提示词、设计方向或参考风格，请**不要重复提问**，直接将上文提炼总结为一条结构化生图技能模板（保留固定的构图、光影、材质、镜头与画质骨架，将每次可变的部分提炼为 \`{变量名}\` 参数槽）。
+2. **【模式 B：按规则询问需求】**
+   如果当前对话还没有明确的生图内容，请先简短向我询问以下 3 个问题，等我回答后再生成技能：
+   - ① **画面主题与用途**：你想生成什么类型的图？（如：商业空间效果图、电商产品海报、建筑鸟瞰、UI 界面概念、IP 角色设定等）
+   - ② **可变填空槽位**：每次生图时，你希望哪些词可以做成快速替换的 \`{变量名}\`？（如 \`{主体}\`、\`{主材质}\`、\`{光影时间}\`、\`{色彩氛围}\`）
+   - ③ **固定画风与避坑词**：有没有偏好的画风质感，或绝对不想出现的画面瑕疵？
+
+### 第二步：严格按月帛 (Siluna) 技能规范输出
+生成技能时，请同时给出以下两部分内容：
+
+#### 1. 技能字段明细（可直接对应填入月帛「新建技能」弹窗）
+- **技能名称**：简短清晰（4～12 字，如「商业中庭黄昏泛光」）
+- **所属分类**：从 \`空间与场地\`、\`改造与材质\`、\`产品与电商\`、\`平面与传播\`、\`动态\`、\`UI 与网页\`、\`角色与配景\`、\`风格包\` 中选最匹配的一项
+- **一句话说明**：20～40 字说明适用场景与出图效果
+- **提示词公式模板**：结构化高质量生图指令，可变参数必须使用单花括号 \`{变量名}\` 包裹（建议设计 2～5 个高频变量，如 \`{空间主体}\`、\`{核心材质}\`、\`{光影色温}\`、\`{镜头视角}\`）
+- **配套负向过滤词**：逗号分隔的规避词（如 \`模糊, 变形, 透视错误, 塑料廉价感, 水印, 杂乱文字\`）
+
+#### 2. 一键粘贴 JSON（复制此代码块粘贴到月帛「新建技能」任意输入框即可自动填表）
+\`\`\`json
+{
+  "title": "技能名称",
+  "category": "空间与场地",
+  "description": "一句话说明适用场景",
+  "promptTemplate": "结构化生图公式，包含{主体}与{主材质}等可调变量...",
+  "negativePrompt": "模糊, 变形, 低分辨率, 塑料质感, 水印"
+}
+\`\`\``;
+
+export function tryParseAiGeneratedSkill(rawText: string): {
+  title: string;
+  category?: string;
+  description?: string;
+  promptTemplate: string;
+  negativePrompt?: string;
+} | null {
+  const trimmed = rawText.trim();
+  if (!trimmed) return null;
+  const fencedMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const candidate = (fencedMatch ? fencedMatch[1] : trimmed).trim();
+  if (!candidate.startsWith('{') || !candidate.endsWith('}')) return null;
+  try {
+    const parsed = JSON.parse(candidate) as Record<string, unknown>;
+    const title = String(parsed.title ?? parsed.name ?? '').trim();
+    const promptTemplate = String(
+      parsed.promptTemplate ?? parsed.basePrompt ?? parsed.prompt ?? '',
+    ).trim();
+    if (!title || !promptTemplate) return null;
+    const category =
+      typeof parsed.category === 'string' && parsed.category.trim()
+        ? parsed.category.trim()
+        : typeof parsed.categoryLabel === 'string' && parsed.categoryLabel.trim()
+          ? parsed.categoryLabel.trim()
+          : undefined;
+    const description =
+      typeof parsed.description === 'string' && parsed.description.trim()
+        ? parsed.description.trim()
+        : undefined;
+    const negativePrompt =
+      typeof parsed.negativePrompt === 'string' && parsed.negativePrompt.trim()
+        ? parsed.negativePrompt.trim()
+        : undefined;
+    return {
+      title,
+      category,
+      description,
+      promptTemplate,
+      negativePrompt,
+    };
+  } catch {
+    return null;
+  }
+}
 
 interface SkillHubViewProps {
   skills: SkillItem[];
@@ -257,6 +341,43 @@ export const SkillHubView: React.FC<SkillHubViewProps> = ({
     setTimeout(() => setCopiedId(null), 1800);
   };
 
+  const handleCopyAiSkillPrompt = (e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    void navigator.clipboard?.writeText(AI_SKILL_GENERATOR_PROMPT).catch(() => {});
+    setCopiedId('ai-skill-generator-prompt');
+    setTimeout(() => setCopiedId((prev) => (prev === 'ai-skill-generator-prompt' ? null : prev)), 2000);
+    try {
+      useStore
+        .getState()
+        .showToast('已复制「让 AI 生成技能」通用提示词，可直接发给任意 AI', 'success');
+    } catch {
+      // ignore in isolated test renders
+    }
+  };
+
+  const handleSmartPasteSkillJson = (e: React.ClipboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    const text = e.clipboardData?.getData('text/plain') || '';
+    const parsed = tryParseAiGeneratedSkill(text);
+    if (!parsed) return;
+    e.preventDefault();
+    setNewTitle(parsed.title);
+    if (parsed.category) {
+      if (!categoryOptions.some((c) => c.id === parsed.category)) {
+        setCustomCategories((prev) => (prev.includes(parsed.category!) ? prev : [...prev, parsed.category!]));
+      }
+      setNewCategory(parsed.category);
+    }
+    if (parsed.description) setNewDesc(parsed.description);
+    setNewPrompt(parsed.promptTemplate);
+    if (parsed.negativePrompt) setNewNegative(parsed.negativePrompt);
+    setFormError('');
+    try {
+      useStore.getState().showToast('已自动识别并填入 AI 生成的技能配置', 'success');
+    } catch {
+      // ignore
+    }
+  };
+
   const handleOpenDetail = (skill: SkillItem) => {
     setInspectingSkill(skill);
     const defaults: Record<string, string> = {};
@@ -437,14 +558,31 @@ export const SkillHubView: React.FC<SkillHubViewProps> = ({
               </button>
             )}
 
-            <button
-              type="button"
-              onClick={() => openCreateModal()}
-              className="h-9 px-3.5 rounded-full bg-black text-white dark:bg-white dark:text-black hover:opacity-90 active:scale-95 transition text-caption font-semibold flex items-center gap-1.5 cursor-pointer shadow-sm shrink-0 whitespace-nowrap"
-            >
-              <Plus className="w-3.5 h-3.5 stroke-[2.2] shrink-0" />
-              <span>新建技能</span>
-            </button>
+            <div className="inline-flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                data-copy-ai-skill-prompt
+                onClick={(e) => handleCopyAiSkillPrompt(e)}
+                title="一键复制给 AI 的「生成技能」通用提示词（支持总结对话上下文或按规则引导提问）"
+                aria-label="一键复制给 AI 的生成技能提示词"
+                className="w-9 h-9 rounded-full bg-white dark:bg-[#141620] border border-black/[0.06] dark:border-white/[0.1] soft-card-shadow flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black active:scale-95 transition cursor-pointer shrink-0"
+              >
+                {copiedId === 'ai-skill-generator-prompt' ? (
+                  <Check className="w-4 h-4 text-emerald-500 stroke-[2.2]" />
+                ) : (
+                  <Wand2 className="w-4 h-4 stroke-[2]" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => openCreateModal()}
+                className="h-9 px-3.5 rounded-full bg-black text-white dark:bg-white dark:text-black hover:opacity-90 active:scale-95 transition text-caption font-semibold flex items-center gap-1.5 cursor-pointer shadow-sm shrink-0 whitespace-nowrap"
+              >
+                <Plus className="w-3.5 h-3.5 stroke-[2.2] shrink-0" />
+                <span>新建技能</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -1056,9 +1194,25 @@ export const SkillHubView: React.FC<SkillHubViewProps> = ({
             className="w-full max-w-xl max-h-full rounded-3xl bg-white dark:bg-[#141620] border border-black/10 dark:border-white/10 shadow-2xl flex flex-col overflow-hidden"
           >
             <div className="h-14 px-5 border-b border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between shrink-0">
-              <h2 className="font-bold text-body text-slate-900 dark:text-white">
-                {editingId ? '编辑纯文提示词技能' : '新建纯文提示词技能'}
-              </h2>
+              <div className="flex items-center gap-2 min-w-0">
+                <h2 className="font-bold text-body text-slate-900 dark:text-white truncate">
+                  {editingId ? '编辑纯文提示词技能' : '新建纯文提示词技能'}
+                </h2>
+                <button
+                  type="button"
+                  data-modal-copy-ai-skill-prompt
+                  onClick={(e) => handleCopyAiSkillPrompt(e)}
+                  title="一键复制给 AI 的「生成技能」通用提示词（AI 生成的 JSON 可直接粘贴到下方任意输入框自动填表）"
+                  aria-label="复制 AI 生成技能提示词"
+                  className="w-8 h-8 rounded-full bg-[#f3f4f8] dark:bg-white/[0.08] hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black text-slate-600 dark:text-slate-300 flex items-center justify-center transition cursor-pointer shrink-0"
+                >
+                  {copiedId === 'ai-skill-generator-prompt' ? (
+                    <Check className="w-3.5 h-3.5 text-emerald-500 stroke-[2.2]" />
+                  ) : (
+                    <Wand2 className="w-3.5 h-3.5 stroke-[2]" />
+                  )}
+                </button>
+              </div>
               <button
                 type="button"
                 onClick={() => setIsCreateModalOpen(false)}
@@ -1080,7 +1234,8 @@ export const SkillHubView: React.FC<SkillHubViewProps> = ({
                     required
                     value={newTitle}
                     onChange={(e) => setNewTitle(e.target.value)}
-                    placeholder="例如：商业中庭黄昏泛光"
+                    onPaste={handleSmartPasteSkillJson}
+                    placeholder="例如：商业中庭黄昏泛光（支持直接粘贴 AI 生成的 JSON）"
                     className="w-full h-10 px-3.5 rounded-xl bg-[#f3f4f8] dark:bg-white/[0.06] border border-black/[0.08] dark:border-white/[0.1] focus:border-black/30 dark:focus:border-white/30 outline-none text-body-sm text-slate-900 dark:text-white"
                   />
                 </div>
@@ -1175,6 +1330,7 @@ export const SkillHubView: React.FC<SkillHubViewProps> = ({
                   rows={4}
                   value={newPrompt}
                   onChange={(e) => setNewPrompt(e.target.value)}
+                  onPaste={handleSmartPasteSkillJson}
                   placeholder="例如：现代商业空间{主体}，采用{主材质}与3000K暖光洗墙灯，两点透视建筑摄影，8k高细节。"
                   className="w-full p-3.5 rounded-xl bg-[#f3f4f8] dark:bg-white/[0.06] border border-black/[0.08] dark:border-white/[0.1] focus:border-black/30 dark:focus:border-white/30 outline-none text-body-sm text-slate-900 dark:text-white leading-relaxed resize-none"
                 />

@@ -1,5 +1,4 @@
 import { useMemo } from 'react'
-import { Wallet } from 'lucide-react'
 import { useStore } from '../../store'
 import { computeBillingSummary, formatCurrencyAmount, useBillingConfig } from '../../lib/billing'
 
@@ -56,20 +55,9 @@ export function BillingEntry({ variant = 'rail' }: BillingEntryProps) {
         onClick={openBilling}
         title={tooltip}
         aria-label="查看账单与额度"
-        className="flex h-8 shrink-0 items-center gap-1 rounded-full border border-black/[0.07] bg-black/[0.03] px-2.5 text-micro font-mono font-semibold text-slate-700 transition hover:bg-black/[0.07] active:scale-95 dark:border-white/[0.1] dark:bg-white/[0.06] dark:text-slate-200"
+        className="flex h-8 shrink-0 items-center justify-center rounded-full border border-black/[0.07] bg-black/[0.03] px-2.5 text-micro font-mono font-bold tabular-nums text-slate-700 transition hover:bg-black/[0.07] active:scale-95 dark:border-white/[0.1] dark:bg-white/[0.06] dark:text-slate-200"
       >
-        <span
-          className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-            showRemaining
-              ? summary.remainingUsd! <= 0.5
-                ? 'bg-amber-500'
-                : 'bg-emerald-500'
-              : summary.totalSpentUsd > 0
-                ? 'bg-emerald-500'
-                : 'bg-slate-400'
-          }`}
-        />
-        <span>{showRemaining ? `余${compactAmount}` : compactAmount}</span>
+        <span>{compactAmount}</span>
       </button>
     )
   }
@@ -81,13 +69,9 @@ export function BillingEntry({ variant = 'rail' }: BillingEntryProps) {
       onClick={openBilling}
       title={tooltip}
       aria-label="查看账单与额度"
-      className="group flex w-[56px] flex-col items-center justify-center gap-0.5 rounded-xl border border-black/[0.06] bg-black/[0.025] px-1 py-1.5 text-slate-600 transition hover:border-black/15 hover:bg-black/[0.06] hover:text-slate-900 dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-slate-300 dark:hover:bg-white/[0.09] dark:hover:text-white cursor-pointer"
+      className="group flex h-8 w-[56px] items-center justify-center rounded-xl border border-black/[0.06] bg-black/[0.025] px-1.5 text-slate-700 transition hover:border-black/15 hover:bg-black/[0.06] hover:text-slate-900 dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-slate-200 dark:hover:bg-white/[0.09] dark:hover:text-white cursor-pointer"
     >
-      <div className="flex items-center gap-1 text-micro font-medium leading-none text-slate-400 dark:text-slate-400">
-        <Wallet className="h-2.5 w-2.5 stroke-[2]" />
-        <span>{showRemaining ? '余额' : '已扣'}</span>
-      </div>
-      <span className="max-w-full truncate font-mono text-micro font-bold leading-tight tabular-nums text-slate-800 dark:text-slate-100">
+      <span className="max-w-full truncate font-mono text-micro font-bold leading-none tabular-nums">
         {compactAmount}
       </span>
     </button>

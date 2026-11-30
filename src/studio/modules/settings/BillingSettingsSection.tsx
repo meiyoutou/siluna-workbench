@@ -65,33 +65,86 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
   }, [config, targetProfile, activeProfileId])
 
   const [budgetDraft, setBudgetDraft] = useState<string>(currentBudgetDisplay)
+  const normalizedActiveModel = activeModelId.trim().toLowerCase()
+  const syncedOrOverrideUsd =
+    config.customPricePerImageUsd ?? config.modelPriceOverridesUsd[normalizedActiveModel]
   const [customUnitDraft, setCustomUnitDraft] = useState<string>(() =>
-    typeof config.customPricePerImageUsd === 'number'
-      ? convertFromUsd(config.customPricePerImageUsd, config).toFixed(3)
+    typeof syncedOrOverrideUsd === 'number'
+      ? convertFromUsd(syncedOrOverrideUsd, config).toFixed(3)
       : '',
   )
+  const [probeStatus, setProbeStatus] = useState<{
+    tone: 'ok' | 'info' | 'warn'
+    text: string
+  } | null>(null)
 
   const symbol = config.currency === 'CNY' ? '¥' : '$'
   const currentUnitUsd = resolveModelUnitPriceUsd(activeModelId, 'auto', 'auto', config)
   const currentUnitFormatted = formatCurrencyAmount(currentUnitUsd, config, { precision: 3 })
+  const hasSyncedModelPrice = typeof config.modelPriceOverridesUsd[normalizedActiveModel] === 'number'
+  const remoteSnap = targetProfile ? config.remoteBalances[targetProfile.id] : undefined
 
   const handleProbeRemote = async () => {
     if (!targetProfile) return
     setIsProbingBalance(true)
+    setProbeStatus(null)
     try {
-      const snap = await probeRemoteBalance(targetProfile.apiUrl, targetProfile.apiKey)
+      const hintModels = Array.from(
+        new Set([activeModelId, ...(targetProfile.models || [])].filter(Boolean)),
+      )
+      const snap = await probeRemoteBalance(targetProfile.apiUrl, targetProfile.apiKey, {
+        hintModelIds: hintModels,
+        allowPriceOnly: true,
+      })
+
+      const nextModelOverrides: Record<string, number> = {
+        ...config.modelPriceOverridesUsd,
+        ...(snap.syncedModelPricesUsd || {}),
+      }
+      const nextActiveUnitUsd =
+        nextModelOverrides[normalizedActiveModel] ??
+        resolveModelUnitPriceUsd(activeModelId, 'auto', 'auto', {
+          ...config,
+          modelPriceOverridesUsd: nextModelOverrides,
+        })
+
       updateConfig({
         remoteBalances: {
           ...config.remoteBalances,
           [targetProfile.id]: snap,
         },
-        capsuleMode: 'remaining',
+        modelPriceOverridesUsd: nextModelOverrides,
+        ...(typeof snap.remainingUsd === 'number' ? { capsuleMode: 'remaining' as const } : {}),
       })
-      onNotify(
-        `已同步「${targetProfile.name}」远端剩余额度：${formatCurrencyAmount(snap.remainingUsd, config)}`,
-      )
+
+      if (typeof nextModelOverrides[normalizedActiveModel] === 'number') {
+        setCustomUnitDraft(convertFromUsd(nextModelOverrides[normalizedActiveModel], config).toFixed(3))
+      }
+
+      const formattedModelPrice = formatCurrencyAmount(nextActiveUnitUsd, config, { precision: 3 })
+      const syncedCount = Object.keys(snap.syncedModelPricesUsd || {}).length
+
+      if (typeof snap.remainingUsd === 'number') {
+        setProbeStatus({
+          tone: 'ok',
+          text: `已同步「${targetProfile.name}」远端余额 ${formatCurrencyAmount(snap.remainingUsd, config)}，并拉取模型 ${activeModelId} 实际单价 ${formattedModelPrice}/张`,
+        })
+      } else if (snap.unlimited) {
+        setProbeStatus({
+          tone: 'ok',
+          text: `远端令牌为无限额度（已用 ${formatCurrencyAmount(snap.usedUsd ?? 0, config)}），已同步模型 ${activeModelId} 单价 ${formattedModelPrice}/张`,
+        })
+      } else {
+        setProbeStatus({
+          tone: 'info',
+          text: `已自动同步模型 ${activeModelId} 单价 ${formattedModelPrice}/张（共匹配 ${syncedCount} 个模型）。当前网关未开放余额接口，可在下方填入总额度自动扣减。`,
+        })
+      }
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : String(err))
+      setProbeStatus({
+        tone: 'warn',
+        text: err instanceof Error ? err.message : String(err),
+      })
     } finally {
       setIsProbingBalance(false)
     }
@@ -131,8 +184,13 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
   const handleSaveCustomUnitPrice = () => {
     const trimmed = customUnitDraft.trim()
     if (!trimmed) {
-      updateConfig({ customPricePerImageUsd: null })
-      onNotify('已恢复按 CC Switch 预设模型价格表自动核算')
+      const nextOverrides = { ...config.modelPriceOverridesUsd }
+      delete nextOverrides[normalizedActiveModel]
+      updateConfig({
+        customPricePerImageUsd: null,
+        modelPriceOverridesUsd: nextOverrides,
+      })
+      onNotify('已恢复按预设模型价格表自动核算')
       return
     }
     const parsed = Number(trimmed)
@@ -141,8 +199,14 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
       return
     }
     const usd = Number(convertToUsd(parsed, config).toFixed(6))
-    updateConfig({ customPricePerImageUsd: usd })
-    onNotify(`已设置全局单张扣费单价为 ${symbol}${parsed.toFixed(3)} / 张`)
+    updateConfig({
+      customPricePerImageUsd: null,
+      modelPriceOverridesUsd: {
+        ...config.modelPriceOverridesUsd,
+        [normalizedActiveModel]: usd,
+      },
+    })
+    onNotify(`已设置模型 ${activeModelId} 扣费单价为 ${symbol}${parsed.toFixed(3)} / 张`)
   }
 
   const handleExportCsv = () => {
@@ -186,9 +250,9 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
   }
 
   return (
-    <div data-billing-panel className="p-4 sm:p-6 space-y-5">
+    <div data-billing-panel className="space-y-4">
       {/* 1. 顶部筛选与胶囊展示模式切换栏 */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <span className="text-caption font-semibold text-slate-500 dark:text-slate-400 shrink-0">
             统计范围
@@ -214,29 +278,29 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* 胶囊显示切换：累计已扣 vs 剩余可用 */}
+          {/* 胶囊显示切换：已扣 vs 剩余 */}
           <div className="inline-flex items-center rounded-xl border border-black/[0.06] bg-black/[0.03] p-0.5 dark:border-white/[0.08] dark:bg-white/[0.05]">
             <button
               type="button"
               onClick={() => updateConfig({ capsuleMode: 'spent' })}
-              className={`h-7 rounded-lg px-2.5 text-micro font-semibold transition cursor-pointer ${
+              className={`h-7 rounded-lg px-2.5 text-micro font-semibold whitespace-nowrap transition cursor-pointer ${
                 config.capsuleMode === 'spent'
                   ? 'bg-black text-white shadow-xs dark:bg-white dark:text-black'
                   : 'text-slate-600 dark:text-slate-300'
               }`}
             >
-              胶囊显示：已扣总计
+              胶囊：已扣
             </button>
             <button
               type="button"
               onClick={() => updateConfig({ capsuleMode: 'remaining' })}
-              className={`h-7 rounded-lg px-2.5 text-micro font-semibold transition cursor-pointer ${
+              className={`h-7 rounded-lg px-2.5 text-micro font-semibold whitespace-nowrap transition cursor-pointer ${
                 config.capsuleMode === 'remaining'
                   ? 'bg-black text-white shadow-xs dark:bg-white dark:text-black'
                   : 'text-slate-600 dark:text-slate-300'
               }`}
             >
-              胶囊显示：剩余可用
+              胶囊：剩余
             </button>
           </div>
 
@@ -247,11 +311,13 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
               onClick={() => {
                 const nextConfig = { ...config, currency: 'CNY' as const }
                 updateConfig({ currency: 'CNY' })
-                if (typeof config.customPricePerImageUsd === 'number') {
-                  setCustomUnitDraft(convertFromUsd(config.customPricePerImageUsd, nextConfig).toFixed(3))
+                const activeOverride =
+                  config.customPricePerImageUsd ?? config.modelPriceOverridesUsd[normalizedActiveModel]
+                if (typeof activeOverride === 'number') {
+                  setCustomUnitDraft(convertFromUsd(activeOverride, nextConfig).toFixed(3))
                 }
               }}
-              className={`h-7 rounded-lg px-2 text-micro font-mono font-semibold transition cursor-pointer ${
+              className={`h-7 rounded-lg px-2 text-micro font-mono font-semibold whitespace-nowrap transition cursor-pointer ${
                 config.currency === 'CNY'
                   ? 'bg-black text-white dark:bg-white dark:text-black'
                   : 'text-slate-600 dark:text-slate-300'
@@ -264,11 +330,13 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
               onClick={() => {
                 const nextConfig = { ...config, currency: 'USD' as const }
                 updateConfig({ currency: 'USD' })
-                if (typeof config.customPricePerImageUsd === 'number') {
-                  setCustomUnitDraft(convertFromUsd(config.customPricePerImageUsd, nextConfig).toFixed(3))
+                const activeOverride =
+                  config.customPricePerImageUsd ?? config.modelPriceOverridesUsd[normalizedActiveModel]
+                if (typeof activeOverride === 'number') {
+                  setCustomUnitDraft(convertFromUsd(activeOverride, nextConfig).toFixed(3))
                 }
               }}
-              className={`h-7 rounded-lg px-2 text-micro font-mono font-semibold transition cursor-pointer ${
+              className={`h-7 rounded-lg px-2 text-micro font-mono font-semibold whitespace-nowrap transition cursor-pointer ${
                 config.currency === 'USD'
                   ? 'bg-black text-white dark:bg-white dark:text-black'
                   : 'text-slate-600 dark:text-slate-300'
@@ -280,89 +348,129 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
         </div>
       </div>
 
-      {/* 2. 四宫格核心账单指标卡（CC Switch 风格） */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      {/* 2. 2×2 宽幅账单核心指标卡（杜绝标题与按钮竖排挤字） */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         {/* 卡片 A：剩余可调用费用 */}
         <div className="rounded-2xl border border-black/[0.06] bg-white p-3.5 shadow-2xs dark:border-white/[0.07] dark:bg-[#181b26] flex flex-col justify-between gap-1.5">
-          <div className="flex items-center justify-between gap-1">
-            <span className="text-micro font-semibold text-slate-400">剩余可调用费用</span>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-micro font-semibold text-slate-400 whitespace-nowrap">
+              剩余可调用额度
+            </span>
             <button
               type="button"
+              data-probe-remote-balance
               onClick={() => void handleProbeRemote()}
               disabled={isProbingBalance}
-              title="从中转站/网关查询实时剩余额度"
-              className="inline-flex items-center gap-1 rounded-full bg-black/[0.04] px-2 py-0.5 text-micro font-medium text-slate-600 hover:bg-black hover:text-white dark:bg-white/[0.08] dark:text-slate-300 dark:hover:bg-white dark:hover:text-black transition cursor-pointer disabled:opacity-50"
+              title="从远端网关同步实时余额并自动拉取模型实际单价"
+              className="inline-flex items-center gap-1 rounded-full bg-black/[0.05] px-2.5 py-0.5 text-micro font-semibold text-slate-700 hover:bg-black hover:text-white dark:bg-white/[0.08] dark:text-slate-200 dark:hover:bg-white dark:hover:text-black transition cursor-pointer disabled:opacity-50 shrink-0 whitespace-nowrap"
             >
-              <RefreshCw className={`w-2.5 h-2.5 ${isProbingBalance ? 'animate-spin' : ''}`} />
-              <span>{isProbingBalance ? '查询中' : '查远端'}</span>
+              <RefreshCw className={`w-2.5 h-2.5 shrink-0 ${isProbingBalance ? 'animate-spin' : ''}`} />
+              <span>{isProbingBalance ? '同步中…' : '查远端'}</span>
             </button>
           </div>
           <div className="font-mono text-title font-bold text-slate-900 dark:text-white tabular-nums">
-            {summary.remainingUsd !== null ? formatCurrencyAmount(summary.remainingUsd, config) : '未设预算'}
+            {summary.remainingUsd !== null
+              ? formatCurrencyAmount(summary.remainingUsd, config)
+              : remoteSnap?.unlimited
+                ? '无限额度'
+                : '未设预算'}
           </div>
-          <div className="text-micro text-slate-400 truncate">
+          <div className="text-micro text-slate-400">
             {summary.estimatedRemainingImages !== null
-              ? `约可继续生成 ${summary.estimatedRemainingImages} 张图`
-              : '可在下方设置总额度或点「查远端」'}
+              ? `按当前单价约可继续生成 ${summary.estimatedRemainingImages} 张图`
+              : '点右上角「查远端」同步余额与单价，或下方设总额度'}
           </div>
         </div>
 
-        {/* 卡片 B：今日已成功扣费 */}
+        {/* 卡片 B：累计已成功扣费 & 成功率 */}
         <div className="rounded-2xl border border-black/[0.06] bg-white p-3.5 shadow-2xs dark:border-white/[0.07] dark:bg-[#181b26] flex flex-col justify-between gap-1.5">
-          <span className="text-micro font-semibold text-slate-400">今日已成功扣费</span>
-          <div className="font-mono text-title font-bold text-slate-900 dark:text-white tabular-nums">
-            {formatCurrencyAmount(summary.todaySpentUsd, config)}
-          </div>
-          <div className="text-micro text-slate-400 truncate">
-            今日成功 {summary.todayTaskCount} 次 · 出图 {summary.todayImageCount} 张
-          </div>
-        </div>
-
-        {/* 卡片 C：本月已成功扣费 */}
-        <div className="rounded-2xl border border-black/[0.06] bg-white p-3.5 shadow-2xs dark:border-white/[0.07] dark:bg-[#181b26] flex flex-col justify-between gap-1.5">
-          <span className="text-micro font-semibold text-slate-400">本月已成功扣费</span>
-          <div className="font-mono text-title font-bold text-slate-900 dark:text-white tabular-nums">
-            {formatCurrencyAmount(summary.monthSpentUsd, config)}
-          </div>
-          <div className="text-micro text-slate-400 truncate">
-            本月成功 {summary.monthTaskCount} 次 · 出图 {summary.monthImageCount} 张
-          </div>
-        </div>
-
-        {/* 卡片 D：累计已成功扣费 & 成功率 */}
-        <div className="rounded-2xl border border-black/[0.06] bg-white p-3.5 shadow-2xs dark:border-white/[0.07] dark:bg-[#181b26] flex flex-col justify-between gap-1.5">
-          <div className="flex items-center justify-between gap-1">
-            <span className="text-micro font-semibold text-slate-400">累计已成功扣费</span>
-            <span className="rounded-full bg-emerald-500/10 px-1.5 py-0.5 font-mono text-micro font-semibold text-emerald-700 dark:text-emerald-300">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-micro font-semibold text-slate-400 whitespace-nowrap">
+              累计已成功扣费
+            </span>
+            <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 font-mono text-micro font-semibold text-emerald-700 dark:text-emerald-300 shrink-0 whitespace-nowrap">
               成功率 {summary.successRate}%
             </span>
           </div>
           <div className="font-mono text-title font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
             {formatCurrencyAmount(summary.totalSpentUsd, config)}
           </div>
-          <div className="text-micro text-slate-400 truncate">
+          <div className="text-micro text-slate-400">
             累计成图 {summary.totalImageCount} 张 · 失败 {summary.totalFailedTasks} 次不计费
+          </div>
+        </div>
+
+        {/* 卡片 C：今日已成功扣费 */}
+        <div className="rounded-2xl border border-black/[0.06] bg-white p-3.5 shadow-2xs dark:border-white/[0.07] dark:bg-[#181b26] flex flex-col justify-between gap-1.5">
+          <span className="text-micro font-semibold text-slate-400">今日已成功扣费</span>
+          <div className="font-mono text-title font-bold text-slate-900 dark:text-white tabular-nums">
+            {formatCurrencyAmount(summary.todaySpentUsd, config)}
+          </div>
+          <div className="text-micro text-slate-400">
+            今日成功 {summary.todayTaskCount} 次 · 出图 {summary.todayImageCount} 张
+          </div>
+        </div>
+
+        {/* 卡片 D：本月已成功扣费 */}
+        <div className="rounded-2xl border border-black/[0.06] bg-white p-3.5 shadow-2xs dark:border-white/[0.07] dark:bg-[#181b26] flex flex-col justify-between gap-1.5">
+          <span className="text-micro font-semibold text-slate-400">本月已成功扣费</span>
+          <div className="font-mono text-title font-bold text-slate-900 dark:text-white tabular-nums">
+            {formatCurrencyAmount(summary.monthSpentUsd, config)}
+          </div>
+          <div className="text-micro text-slate-400">
+            本月成功 {summary.monthTaskCount} 次 · 出图 {summary.monthImageCount} 张
           </div>
         </div>
       </div>
 
+      {/* 远端同步内联状态条（替代底部巨型悬浮报错 Toast） */}
+      {probeStatus && (
+        <div
+          data-remote-probe-status={probeStatus.tone}
+          className={`rounded-xl border px-3.5 py-2 text-micro flex items-center justify-between gap-2 ${
+            probeStatus.tone === 'ok'
+              ? 'border-emerald-500/25 bg-emerald-500/[0.06] text-emerald-700 dark:text-emerald-300'
+              : probeStatus.tone === 'info'
+                ? 'border-sky-500/25 bg-sky-500/[0.06] text-sky-700 dark:text-sky-300'
+                : 'border-amber-500/25 bg-amber-500/[0.08] text-amber-800 dark:text-amber-300'
+          }`}
+        >
+          <span className="leading-relaxed">{probeStatus.text}</span>
+          <button
+            type="button"
+            onClick={() => setProbeStatus(null)}
+            className="text-current opacity-60 hover:opacity-100 px-1 cursor-pointer shrink-0"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
       {/* 3. 可用总额度与单价校准（参考 CC Switch 定价面板） */}
       <div className="rounded-2xl border border-black/[0.06] bg-white p-4 shadow-2xs dark:border-white/[0.07] dark:bg-[#181b26] space-y-3">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 text-caption font-semibold text-slate-800 dark:text-slate-100">
-            <Sliders className="w-3.5 h-3.5 text-slate-400" />
-            <span>额度预算与单张费率设置（支持计算剩余可调用费用）</span>
+            <Sliders className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+            <span>额度预算与模型单价校准</span>
           </div>
-          <span className="text-micro font-mono text-slate-400">
-            当前模型 ({activeModelId}) 核算单价：{currentUnitFormatted}/张
-          </span>
+          <div className="flex items-center gap-1.5 text-micro font-mono text-slate-500 dark:text-slate-400">
+            <span className="truncate max-w-[200px]">{activeModelId}</span>
+            <span className="rounded-md bg-black/[0.04] dark:bg-white/[0.08] px-1.5 py-0.5 font-semibold text-slate-700 dark:text-slate-200">
+              {currentUnitFormatted}/张
+            </span>
+            {hasSyncedModelPrice && (
+              <span className="rounded-md bg-emerald-500/10 px-1.5 py-0.5 text-emerald-600 dark:text-emerald-400 font-sans">
+                已同步单价
+              </span>
+            )}
+          </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {/* 设置配置可用总额度 */}
           <div className="flex flex-col gap-1">
-            <label className="text-micro text-slate-500 dark:text-slate-400">
-              「{targetProfile?.name || '当前配置'}」初始/充值总额度（{symbol}）
+            <label className="text-micro text-slate-500 dark:text-slate-400 truncate">
+              「{targetProfile?.name || '当前配置'}」可用总额度（{symbol}）
             </label>
             <div className="flex items-center gap-2">
               <input
@@ -371,38 +479,39 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
                 min="0"
                 value={budgetDraft}
                 onChange={(e) => setBudgetDraft(e.target.value)}
-                placeholder={`例如 50.00（自动算剩余额度）`}
+                placeholder="例如 50.00"
                 className="h-8 flex-1 min-w-0 rounded-xl border border-black/[0.08] bg-[#f8f9fb] px-3 text-caption font-mono text-slate-800 outline-none focus:border-black dark:border-white/[0.1] dark:bg-[#11131b] dark:text-slate-100 dark:focus:border-white"
               />
               <button
                 type="button"
                 onClick={handleSaveBudget}
-                className="h-8 shrink-0 rounded-xl bg-black px-3 text-micro font-semibold text-white hover:opacity-90 dark:bg-white dark:text-black cursor-pointer"
+                className="h-8 shrink-0 rounded-xl bg-black px-3 text-micro font-semibold text-white hover:opacity-90 dark:bg-white dark:text-black cursor-pointer whitespace-nowrap"
               >
                 保存额度
               </button>
             </div>
           </div>
 
-          {/* 自定义单张生图扣费单价 */}
+          {/* 当前模型单张生图扣费单价 */}
           <div className="flex flex-col gap-1">
-            <label className="text-micro text-slate-500 dark:text-slate-400">
-              自定义每张生图单价（{symbol}/张，留空则按模型标准价）
+            <label className="text-micro text-slate-500 dark:text-slate-400 truncate">
+              当前模型单价（{symbol}/张，点「查远端」可自动拉取）
             </label>
             <div className="flex items-center gap-2">
               <input
                 type="number"
-                step="0.01"
+                step="0.001"
                 min="0"
+                data-model-unit-price-input
                 value={customUnitDraft}
                 onChange={(e) => setCustomUnitDraft(e.target.value)}
-                placeholder={`默认自动匹配（当前 ${currentUnitFormatted}）`}
+                placeholder={`默认 ${currentUnitFormatted}`}
                 className="h-8 flex-1 min-w-0 rounded-xl border border-black/[0.08] bg-[#f8f9fb] px-3 text-caption font-mono text-slate-800 outline-none focus:border-black dark:border-white/[0.1] dark:bg-[#11131b] dark:text-slate-100 dark:focus:border-white"
               />
               <button
                 type="button"
                 onClick={handleSaveCustomUnitPrice}
-                className="h-8 shrink-0 rounded-xl border border-black/[0.1] bg-white px-3 text-micro font-semibold text-slate-700 hover:bg-black hover:text-white dark:border-white/[0.12] dark:bg-[#1a1d2a] dark:text-slate-200 dark:hover:bg-white dark:hover:text-black transition cursor-pointer"
+                className="h-8 shrink-0 rounded-xl border border-black/[0.1] bg-white px-3 text-micro font-semibold text-slate-700 hover:bg-black hover:text-white dark:border-white/[0.12] dark:bg-[#1a1d2a] dark:text-slate-200 dark:hover:bg-white dark:hover:text-black transition cursor-pointer whitespace-nowrap"
               >
                 应用单价
               </button>

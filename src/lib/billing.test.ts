@@ -1,12 +1,14 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi, afterEach } from 'vitest'
 import {
   calculateTaskBilling,
   computeBillingSummary,
   DEFAULT_BILLING_CONFIG,
   formatCurrencyAmount,
+  probeRemoteBalance,
   resolveModelUnitPriceUsd,
   type BillingConfig,
 } from './billing'
+import { AI_SKILL_GENERATOR_PROMPT, tryParseAiGeneratedSkill } from '../studio/modules/skills/SkillHubView'
 import type { TaskRecord } from '../types'
 
 function makeTask(overrides: Partial<TaskRecord>): TaskRecord {
@@ -101,5 +103,94 @@ describe('billing engine (CC Switch style)', () => {
       customPricePerImageUsd: 0.05,
     }
     expect(resolveModelUnitPriceUsd('any-custom-model', '1024x1024', 'high', config)).toBe(0.05)
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('probes remote balance and auto-syncs actual per-model unit prices (CC Switch style)', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.endsWith('/api/pricing')) {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            data: [
+              { model_name: 'gpt-image-2.6-sunburst', quota_type: 1, model_price: 0.035 },
+              { model_name: 'flux-1.1-pro', quota_type: 1, model_price: 0.048 },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      if (url.endsWith('/v1/token/quota')) {
+        return new Response(
+          JSON.stringify({
+            quota: 2_500_000, // $5.00
+            used_quota: 500_000, // $1.00
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      return new Response('{}', { status: 404 })
+    })
+
+    const snap = await probeRemoteBalance('https://api.example.com/v1', 'sk-test-key', {
+      hintModelIds: ['gpt-image-2.6-sunburst'],
+      allowPriceOnly: true,
+    })
+
+    expect(snap.remainingUsd).toBe(5)
+    expect(snap.usedUsd).toBe(1)
+    expect(snap.totalUsd).toBe(6)
+    expect(snap.syncedModelPricesUsd?.['gpt-image-2.6-sunburst']).toBe(0.035)
+    expect(snap.syncedModelPricesUsd?.['flux-1.1-pro']).toBe(0.048)
+  })
+
+  it('still syncs model unit prices when gateway disables public balance endpoints', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.endsWith('/v1/models')) {
+        return new Response(
+          JSON.stringify({
+            data: [{ id: 'gpt-image-2.6-sunburst', pricing: { image: '0.038' } }],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      return new Response('Not Found', { status: 404 })
+    })
+
+    const snap = await probeRemoteBalance('https://api.example.com/v1', 'sk-test-key', {
+      hintModelIds: ['gpt-image-2.6-sunburst'],
+      allowPriceOnly: true,
+    })
+
+    expect(snap.remainingUsd).toBeNull()
+    expect(snap.source).toBe('model-pricing')
+    expect(snap.syncedModelPricesUsd?.['gpt-image-2.6-sunburst']).toBe(0.038)
+  })
+
+  it('provides a universal AI skill generator prompt and parses AI JSON output', () => {
+    expect(AI_SKILL_GENERATOR_PROMPT).toContain('模式 A：直接总结当前上下文')
+    expect(AI_SKILL_GENERATOR_PROMPT).toContain('模式 B：按规则询问需求')
+
+    const parsed = tryParseAiGeneratedSkill(`\`\`\`json
+{
+  "title": "商业中庭黄昏泛光",
+  "category": "空间与场地",
+  "description": "高端商业综合体中庭透视效果图",
+  "promptTemplate": "现代商业综合体{主体}，采用{主材质}与3000K暖光，8k建筑摄影",
+  "negativePrompt": "模糊, 变形, 水印"
+}
+\`\`\``)
+    expect(parsed).toEqual({
+      title: '商业中庭黄昏泛光',
+      category: '空间与场地',
+      description: '高端商业综合体中庭透视效果图',
+      promptTemplate: '现代商业综合体{主体}，采用{主材质}与3000K暖光，8k建筑摄影',
+      negativePrompt: '模糊, 变形, 水印',
+    })
   })
 })
