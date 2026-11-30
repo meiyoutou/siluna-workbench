@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { RotateCcw, Search, Settings, Sparkles, Star, X } from 'lucide-react'
+import { RotateCcw, Search, Sparkles, Star, X } from 'lucide-react'
 import { useCloseOnEscape } from '../../hooks/useCloseOnEscape'
 import type { Skill, SkillSlot, SkillSlotValue } from '../../types'
 import { createInputImageFromFile, useStore } from '../../store'
@@ -384,8 +384,8 @@ export function SkillPickerModal({ onClose, onApply, onApplyAndGenerate, onSave,
                 )}
               </div>
 
-              <div className="shrink-0 space-y-1 border-t border-black/[0.05] p-2 dark:border-white/[0.06]">
-                {(category !== '全部' || query.trim() !== '') && (
+              {(category !== '全部' || query.trim() !== '') && (
+                <div className="shrink-0 space-y-1 border-t border-black/[0.05] p-2 dark:border-white/[0.06]">
                   <button
                     type="button"
                     onClick={() => { setCategory('全部'); setQuery('') }}
@@ -394,22 +394,8 @@ export function SkillPickerModal({ onClose, onApply, onApplyAndGenerate, onSave,
                     <RotateCcw size={12} />
                     <span>重置筛选</span>
                   </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose()
-                    useStore.getState().setShowSettings(true, 'about')
-                  }}
-                  className="flex h-8 w-full items-center justify-between rounded-xl px-2.5 text-caption font-medium text-slate-600 transition hover:bg-black/[0.04] hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/[0.06] dark:hover:text-white"
-                >
-                  <span className="inline-flex items-center gap-1.5">
-                    <Settings size={13} className="text-slate-400" />
-                    <span>设置与帮助</span>
-                  </span>
-                  <span className="font-mono text-micro text-slate-400">v{__APP_VERSION__}</span>
-                </button>
-              </div>
+                </div>
+              )}
             </aside>
           )}
 

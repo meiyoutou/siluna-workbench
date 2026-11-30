@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Download, PanelLeftClose, PanelLeftOpen, RotateCcw, Settings, Upload } from 'lucide-react'
+import { Download, PanelLeftClose, PanelLeftOpen, RotateCcw, Upload } from 'lucide-react'
 import { importData, useStore } from '../../store'
 import { defaultSkillValues, formatSkillCategory, loadBuiltinSkills, resolveSkillParamPatch } from '../../lib/capabilitySkills'
 import { isFavoritesCanvas } from '../../lib/favorites'
@@ -553,22 +553,12 @@ export function SkillHubHost({ onApplied }: { onApplied: () => void }) {
                   <span>恢复默认</span>
                 </button>
               )}
-              <button
-                type="button"
-                onClick={() => useStore.getState().setShowSettings(true, 'about')}
-                className="flex h-8 w-full items-center justify-between rounded-xl px-2.5 text-caption font-medium text-slate-600 transition hover:bg-black/[0.04] hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/[0.06] dark:hover:text-white"
-              >
-                <span className="inline-flex items-center gap-1.5">
-                  <Settings className="h-3.5 w-3.5 text-slate-400" />
-                  <span>设置与帮助</span>
-                </span>
-                <span className="font-mono text-micro text-slate-400">v{__APP_VERSION__}</span>
-              </button>
             </div>
           </>
         )}
       </aside>
-      <div className="flex-1 min-w-0 h-full">
+
+      <div className="flex-1 min-w-0 min-h-0 flex flex-col">
         <SkillHubView
           skills={items}
           onApplySkill={handleApplySkill}

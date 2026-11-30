@@ -424,6 +424,22 @@ for (const device of DEVICE_PROFILES) {
         await assertOutsideSafeArea(confirmSketchBtn, device, '画板弹窗底部「完成」按钮', page)
         await interact(closeSketchBtn, device.hasTouch)
       }
+
+      // 7. 切换到「技能库」，断言搜索框、导入技能包、导出技能包、新建技能在 6 端均不越界截断，且无冗余「展开分类」「设置与帮助」
+      const skillsNavBtn = page.getByRole('button', { name: '技能库' }).first()
+      await assertOutsideSafeArea(skillsNavBtn, device, '导航「技能库」按钮', page)
+      await interact(skillsNavBtn, device.hasTouch)
+      const skillSearchInput = page.getByPlaceholder('搜索技能标题或指令词...')
+      await expect(skillSearchInput).toBeVisible()
+      await assertOutsideSafeArea(skillSearchInput, device, '技能库搜索框', page)
+      const createSkillBtn = page.getByRole('button', { name: '新建技能' }).first()
+      await assertOutsideSafeArea(createSkillBtn, device, '技能库「新建技能」按钮', page)
+      const importPackBtn = page.locator('button:visible', { hasText: '导入技能包' }).first()
+      await assertOutsideSafeArea(importPackBtn, device, '技能库「导入技能包」按钮', page)
+      const exportPackBtn = page.locator('button:visible', { hasText: '导出技能包' }).first()
+      await assertOutsideSafeArea(exportPackBtn, device, '技能库「导出技能包」按钮', page)
+      await expect(page.getByRole('button', { name: '展开分类' })).toHaveCount(0)
+      await expect(page.getByRole('button', { name: /设置与帮助/ })).toHaveCount(0)
       } finally {
         await context.close()
       }

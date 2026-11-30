@@ -2807,7 +2807,7 @@ export const ComfyWorkflowView: React.FC<ComfyWorkflowViewProps> = ({
             className="w-full max-w-[1040px] h-[84vh] rounded-3xl bg-white dark:bg-[#141620] border border-black/10 dark:border-white/10 shadow-2xl overflow-hidden flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="min-h-13 py-2 px-4 sm:px-5 border-b border-black/[0.06] dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-2 shrink-0">
+            <div className="w-full min-h-13 py-2 px-4 sm:px-5 border-b border-black/[0.06] dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-2 shrink-0">
               <span className="font-bold text-[13.5px]">
                 {activeRecord?.title || `${activePreset.name} · 高清成果对比`}
               </span>

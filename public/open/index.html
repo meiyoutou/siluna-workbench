@@ -235,9 +235,15 @@
       var subtitle = document.getElementById('subtitle');
       var webviewTip = document.getElementById('webview-tip');
 
-      if (isInAppWebView || isAndroid) {
+      if (isInAppWebView) {
         webviewTip.className = 'webview-tip show';
       }
+
+      var defaultUrls = buildUrls(false);
+      var autoUrls = buildUrls(true);
+      openBtn.setAttribute('href', defaultUrls.deepLink);
+      openAutoBtn.setAttribute('href', autoUrls.deepLink);
+      openWebBtn.setAttribute('href', buildUrls(isDefaultAuto).webWorkbenchUrl);
 
       promptBox.textContent = prompt || '（未检测到 prompt 参数，请检查链接）';
 
@@ -308,9 +314,9 @@
         statusText.className = 'status ok';
         statusText.textContent = '✅ 已同时复制生图指令！若内置浏览器拦截跳转，直接切换到「月帛」App 即可自动填入';
         tryHiddenIframeLaunch(urls.deepLink);
-        if (!isAndroid && !isInAppWebView) {
+        try {
           window.location.href = urls.deepLink;
-        }
+        } catch (e) {}
       };
 
       openBtn.addEventListener('click', function (e) {
@@ -334,11 +340,14 @@
 
       if (prompt) {
         subtitle.textContent = '提示词已就绪，正在尝试唤起月帛 App…';
+        copyDeepLink(true, isDefaultAuto);
         setTimeout(function () {
           var urls = buildUrls(isDefaultAuto);
           tryHiddenIframeLaunch(urls.deepLink);
-          if (!isAndroid && !isInAppWebView) {
-            window.location.href = urls.deepLink;
+          if (!isInAppWebView) {
+            try {
+              window.location.href = urls.deepLink;
+            } catch (e) {}
           }
         }, 180);
       }

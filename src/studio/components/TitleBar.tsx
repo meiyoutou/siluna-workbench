@@ -30,7 +30,6 @@ interface TitleBarProps {
 
 /** 沉浸式顶栏：移动端不渲染释放空间；macOS 使用 38px 透明叠层并给左上角原生红黄绿灯留白；Windows 保留自绘三键 */
 export const TitleBar: React.FC<TitleBarProps> = ({
-  currentProjectTitle,
   isMaximized,
   onToggleMaximize,
   onMinimize,
@@ -47,19 +46,14 @@ export const TitleBar: React.FC<TitleBarProps> = ({
     <header
       onMouseDown={onTitleBarMouseDown}
       data-tauri-drag-region
-      className={`ui-scale-chrome relative z-[90] hidden min-[680px]:flex w-full shrink-0 select-none items-center justify-between border-b border-black/[0.04] bg-white/70 px-3 text-slate-700 backdrop-blur-md transition-colors dark:border-white/[0.05] dark:bg-[#10121a]/70 dark:text-slate-300 ${
-        useMacOverlay ? 'h-[38px] pl-[76px]' : 'h-[36px]'
+      className={`ui-scale-chrome relative z-[90] hidden min-[680px]:flex w-full shrink-0 select-none items-center justify-between bg-transparent px-3 text-slate-700 transition-colors dark:text-slate-300 ${
+        useMacOverlay ? 'h-[38px] pl-[76px]' : 'h-[30px]'
       }`}
     >
-      <div className="flex items-center gap-2 min-w-0" data-tauri-drag-region>
-        <span className="truncate text-caption font-semibold text-slate-600 dark:text-slate-300" data-tauri-drag-region>
-          {currentProjectTitle}
-        </span>
-      </div>
       <div className="pointer-events-none mx-4 h-full flex-1 cursor-default" data-tauri-drag-region />
       {renderWinControls && (
         <div className="z-10 flex h-full items-center">
-          <div className="-mr-2 flex h-full items-center border-l border-black/[0.06] dark:border-white/[0.08]">
+          <div className="-mr-2 flex h-full items-center">
             <button
               onClick={onMinimize}
               className="flex h-[36px] w-[44px] items-center justify-center text-slate-600 transition hover:bg-black/[0.06] dark:text-slate-300 dark:hover:bg-white/[0.1]"

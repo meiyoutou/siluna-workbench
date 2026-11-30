@@ -1003,47 +1003,6 @@ export default function StudioShell() {
 
   return (
     <div className={`studio-root ${isMobile || viewportLayout.isPhone || viewportLayout.isTablet ? 'studio-safe-top' : ''}`}>
-      <TitleBar
-        currentProjectTitle={settings.customAppName?.trim() ? `${appDisplayName} · ${activeProject?.name ?? ''}`.replace(/ · $/, '') : (activeProject?.name ?? appDisplayName)}
-        folders={folders}
-        activeFolderId={activeProject?.id ?? ''}
-        activeSchemeId={activeCanvas?.id ?? ''}
-        onSelectScheme={selectScheme}
-        onNewScheme={() => {
-          if (activeProject) createStudioCanvas(activeProject.id)
-        }}
-        onNewFolder={createStudioProject}
-        canUndo={false}
-        canRedo={false}
-        onUndo={() => {}}
-        onRedo={() => {}}
-        onClearPrompt={() => {
-          setPrompt('')
-          clearSkillChip()
-        }}
-        onCopyConfig={() => {
-          void navigator.clipboard.writeText(JSON.stringify({ prompt, params }, null, 2))
-          showToast('已复制当前方案配置', 'success')
-        }}
-        isMaximized={isMaximized}
-        onToggleMaximize={() => {
-          if (!isTauri) return
-          const win = getCurrentWindow()
-          void win.toggleMaximize().then(() => win.isMaximized()).then(setIsMaximized).catch(() => {})
-        }}
-        onMinimize={() => {
-          if (isTauri) void getCurrentWindow().minimize()
-        }}
-        onClose={() => {
-          if (isTauri) void getCurrentWindow().close()
-        }}
-        onOpenSettings={() => setShowSettings(true)}
-        isSidebarCollapsed={sidebarCollapsed}
-        onToggleSidebar={() => setSidebarCollapsed((value) => !value)}
-        canManageProjects={true}
-        showWindowControls={isTauri && !isMobile}
-      />
-
       <div className="relative flex-1 w-full flex overflow-hidden">
         {canvasPickMode && (
           <div className={`absolute left-1/2 ${viewportLayout.isPhone ? 'top-14' : 'top-2'} z-40 flex max-w-[92vw] -translate-x-1/2 items-center gap-2 rounded-full border border-black/10 bg-white/95 px-3 py-1.5 text-caption text-slate-600 shadow-lg backdrop-blur dark:border-white/10 dark:bg-[#161822]/95 dark:text-slate-300`}>
@@ -1089,6 +1048,46 @@ export default function StudioShell() {
 
         <div className="relative flex flex-1 overflow-hidden">
           <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
+          <TitleBar
+            currentProjectTitle={settings.customAppName?.trim() ? `${appDisplayName} · ${activeProject?.name ?? ''}`.replace(/ · $/, '') : (activeProject?.name ?? appDisplayName)}
+            folders={folders}
+            activeFolderId={activeProject?.id ?? ''}
+            activeSchemeId={activeCanvas?.id ?? ''}
+            onSelectScheme={selectScheme}
+            onNewScheme={() => {
+              if (activeProject) createStudioCanvas(activeProject.id)
+            }}
+            onNewFolder={createStudioProject}
+            canUndo={false}
+            canRedo={false}
+            onUndo={() => {}}
+            onRedo={() => {}}
+            onClearPrompt={() => {
+              setPrompt('')
+              clearSkillChip()
+            }}
+            onCopyConfig={() => {
+              void navigator.clipboard.writeText(JSON.stringify({ prompt, params }, null, 2))
+              showToast('已复制当前方案配置', 'success')
+            }}
+            isMaximized={isMaximized}
+            onToggleMaximize={() => {
+              if (!isTauri) return
+              const win = getCurrentWindow()
+              void win.toggleMaximize().then(() => win.isMaximized()).then(setIsMaximized).catch(() => {})
+            }}
+            onMinimize={() => {
+              if (isTauri) void getCurrentWindow().minimize()
+            }}
+            onClose={() => {
+              if (isTauri) void getCurrentWindow().close()
+            }}
+            onOpenSettings={() => setShowSettings(true)}
+            isSidebarCollapsed={sidebarCollapsed}
+            onToggleSidebar={() => setSidebarCollapsed((value) => !value)}
+            canManageProjects={true}
+            showWindowControls={isTauri && !isMobile}
+          />
           {viewportLayout.isPhone && (
             <header
               data-mobile-topbar

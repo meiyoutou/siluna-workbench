@@ -1,4 +1,5 @@
 import { createElement, useEffect } from 'react'
+import { readText as readTauriClipboardText } from '@tauri-apps/plugin-clipboard-manager'
 import { getCurrent, onOpenUrl } from '@tauri-apps/plugin-deep-link'
 import type { AppSettings } from '../types'
 import { restoreExplicitPresetConfig, useStore } from '../store'
@@ -159,9 +160,10 @@ export function useImportLinks(ready: boolean) {
     // 当用户从 ChatGPT 或跳转页复制了包含唤醒链接的文本切回工作台时，仅识别含生图唤醒协议的剪贴板内容（不读取普通配置链接）
     const checkClipboardGenerateLink = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
-      if (!navigator.clipboard?.readText) return
-      navigator.clipboard
-        .readText()
+      const readClip = isTauri
+        ? () => readTauriClipboardText().catch(() => (navigator.clipboard?.readText ? navigator.clipboard.readText() : ''))
+        : () => (navigator.clipboard?.readText ? navigator.clipboard.readText() : Promise.resolve(''))
+      void readClip()
         .then((text) => {
           const trimmed = text?.trim() ?? ''
           if (!trimmed || handledImportLinks.has(trimmed)) return

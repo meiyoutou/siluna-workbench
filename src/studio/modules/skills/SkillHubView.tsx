@@ -9,7 +9,6 @@ import {
   Check,
   Zap,
   X,
-  PanelLeftOpen,
   Plus,
   Trash2,
   Upload,
@@ -356,21 +355,10 @@ export const SkillHubView: React.FC<SkillHubViewProps> = ({
   return (
     <div className="relative w-full h-full bg-[#f3f4f8] dark:bg-[#0c0e14] text-slate-800 dark:text-slate-100 flex flex-col overflow-hidden font-sans select-none">
       {/* =========================================================================
-          MINIMAL TOP HEADER (Search + New Skill; No Category Bar, No Model Pills)
+          MINIMAL TOP HEADER (Search + Pack Actions + New Skill; Responsive & Scrollable)
           ========================================================================= */}
-      <div className="px-4 sm:px-6 pt-4 pb-3 shrink-0 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          {isSidebarCollapsed && onToggleSidebar && (
-            <button
-              type="button"
-              onClick={onToggleSidebar}
-              className="h-9 px-3 rounded-full bg-white dark:bg-[#141620] border border-black/[0.06] dark:border-white/[0.1] soft-card-shadow flex items-center gap-1.5 text-caption font-medium text-slate-700 dark:text-slate-200 hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black transition cursor-pointer shrink-0"
-            >
-              <PanelLeftOpen className="w-3.5 h-3.5" />
-              <span>展开分类</span>
-            </button>
-          )}
-
+      <div className="px-3 sm:px-6 pt-3 sm:pt-4 pb-2.5 sm:pb-3 shrink-0 flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2.5">
+        <div className="flex items-center justify-between gap-2 min-w-0">
           <div className="flex items-baseline gap-2.5 min-w-0">
             <h1 className="text-title font-bold tracking-tight text-slate-900 dark:text-white truncate">
               {CATEGORY_TITLES[activeCategory] || activeCategory || '全部技能'}
@@ -382,77 +370,82 @@ export const SkillHubView: React.FC<SkillHubViewProps> = ({
         </div>
 
         {/* Right: Clean Search + Mobile/Collapsed Pack Actions + Create Skill CTA */}
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <div className="h-9 px-3 rounded-full bg-white dark:bg-[#141620] border border-black/[0.05] dark:border-white/[0.08] soft-card-shadow flex items-center gap-2 w-44 sm:w-56">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 w-full sm:w-auto min-w-0 max-w-full">
+          <div className="h-9 px-3 rounded-full bg-white dark:bg-[#141620] border border-black/[0.05] dark:border-white/[0.08] soft-card-shadow flex items-center gap-2 w-full sm:w-56 min-w-0">
             <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="搜索技能标题或指令词..."
-              className="bg-transparent border-none outline-none w-full text-caption text-slate-800 dark:text-slate-100 placeholder-slate-400"
+              className="bg-transparent border-none outline-none w-full min-w-0 text-caption text-slate-800 dark:text-slate-100 placeholder-slate-400"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                className="text-slate-400 hover:text-slate-700 text-xs cursor-pointer"
+                className="text-slate-400 hover:text-slate-700 text-xs cursor-pointer shrink-0"
               >
                 ✕
               </button>
             )}
           </div>
 
-          {onImportSkillPack && (
-            <button
-              type="button"
-              onClick={onImportSkillPack}
-              title="导入技能包（支持 .json / siluna-pro-skills.zip）"
-              className={`${
-                isSidebarCollapsed ? 'flex' : 'flex min-[680px]:hidden'
-              } h-9 px-3 rounded-full bg-white dark:bg-[#141620] border border-black/[0.06] dark:border-white/[0.1] soft-card-shadow items-center gap-1.5 text-caption font-medium text-slate-700 dark:text-slate-200 hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black transition cursor-pointer shrink-0`}
-            >
-              <Upload className="w-3.5 h-3.5" />
-              <span>导入技能包</span>
-            </button>
-          )}
-
-          {onExportSkillPack && (
-            <button
-              type="button"
-              onClick={onExportSkillPack}
-              title="导出自定义技能与精调配置 (.json)"
-              className={`${
-                isSidebarCollapsed ? 'flex' : 'flex min-[680px]:hidden'
-              } h-9 px-3 rounded-full bg-white dark:bg-[#141620] border border-black/[0.06] dark:border-white/[0.1] soft-card-shadow items-center gap-1.5 text-caption font-medium text-slate-700 dark:text-slate-200 hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black transition cursor-pointer shrink-0`}
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>导出技能包</span>
-            </button>
-          )}
-
-          {onResetBuiltinOverrides && (
-            <button
-              type="button"
-              onClick={onResetBuiltinOverrides}
-              title="还原为官方默认内置技能提示词"
-              className={`${
-                isSidebarCollapsed ? 'flex' : 'flex min-[680px]:hidden'
-              } h-9 px-3 rounded-full bg-white dark:bg-[#141620] border border-black/[0.06] dark:border-white/[0.1] soft-card-shadow items-center gap-1.5 text-caption font-medium text-slate-600 dark:text-slate-300 hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black transition cursor-pointer shrink-0`}
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>恢复默认</span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => openCreateModal()}
-            className="h-9 px-3.5 rounded-full bg-black text-white dark:bg-white dark:text-black hover:opacity-90 active:scale-95 transition text-caption font-semibold flex items-center gap-1.5 cursor-pointer shadow-sm"
+          <div
+            data-skill-hub-actions
+            className="flex items-center gap-2 overflow-x-auto no-scrollbar max-w-full min-w-0 touch-pan-x pb-0.5 sm:pb-0"
           >
-            <Plus className="w-3.5 h-3.5 stroke-[2.2]" />
-            <span>新建技能</span>
-          </button>
+            {onImportSkillPack && (
+              <button
+                type="button"
+                onClick={onImportSkillPack}
+                title="导入技能包（支持 .json / siluna-pro-skills.zip）"
+                className={`${
+                  isSidebarCollapsed ? 'flex' : 'flex min-[680px]:hidden'
+                } h-9 px-3 rounded-full bg-white dark:bg-[#141620] border border-black/[0.06] dark:border-white/[0.1] soft-card-shadow items-center gap-1.5 text-caption font-medium text-slate-700 dark:text-slate-200 hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black transition cursor-pointer shrink-0 whitespace-nowrap`}
+              >
+                <Upload className="w-3.5 h-3.5 shrink-0" />
+                <span>导入技能包</span>
+              </button>
+            )}
+
+            {onExportSkillPack && (
+              <button
+                type="button"
+                onClick={onExportSkillPack}
+                title="导出自定义技能与精调配置 (.json)"
+                className={`${
+                  isSidebarCollapsed ? 'flex' : 'flex min-[680px]:hidden'
+                } h-9 px-3 rounded-full bg-white dark:bg-[#141620] border border-black/[0.06] dark:border-white/[0.1] soft-card-shadow items-center gap-1.5 text-caption font-medium text-slate-700 dark:text-slate-200 hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black transition cursor-pointer shrink-0 whitespace-nowrap`}
+              >
+                <Download className="w-3.5 h-3.5 shrink-0" />
+                <span>导出技能包</span>
+              </button>
+            )}
+
+            {onResetBuiltinOverrides && (
+              <button
+                type="button"
+                onClick={onResetBuiltinOverrides}
+                title="还原为官方默认内置技能提示词"
+                className={`${
+                  isSidebarCollapsed ? 'flex' : 'flex min-[680px]:hidden'
+                } h-9 px-3 rounded-full bg-white dark:bg-[#141620] border border-black/[0.06] dark:border-white/[0.1] soft-card-shadow items-center gap-1.5 text-caption font-medium text-slate-600 dark:text-slate-300 hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black transition cursor-pointer shrink-0 whitespace-nowrap`}
+              >
+                <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                <span>恢复默认</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => openCreateModal()}
+              className="h-9 px-3.5 rounded-full bg-black text-white dark:bg-white dark:text-black hover:opacity-90 active:scale-95 transition text-caption font-semibold flex items-center gap-1.5 cursor-pointer shadow-sm shrink-0 whitespace-nowrap"
+            >
+              <Plus className="w-3.5 h-3.5 stroke-[2.2] shrink-0" />
+              <span>新建技能</span>
+            </button>
+          </div>
         </div>
       </div>
 
