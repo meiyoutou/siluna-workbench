@@ -3,15 +3,19 @@ import {
   AlertCircle,
   ArrowRight,
   BookOpen,
+  Check,
   CheckCircle2,
+  Copy,
   ExternalLink,
   HelpCircle,
   KeyRound,
+  Link2,
   MessageSquare,
   Sparkles,
   Wallet,
   X,
 } from 'lucide-react'
+import { buildAiLinkPrompt } from '../../components/settings/McpSettingsSection'
 import { useCloseOnEscape } from '../../hooks/useCloseOnEscape'
 import { isImageModelConfigured } from '../../lib/apiProfiles'
 import { openExternal } from '../../lib/platform'
@@ -52,6 +56,7 @@ export const BeginnerGuideModal: React.FC<BeginnerGuideModalProps> = ({
   initialSection = 'quickstart',
 }) => {
   const [section, setSection] = useState<'quickstart' | 'manual'>(initialSection)
+  const [wakeupCopied, setWakeupCopied] = useState(false)
   const cardRef = useRef<HTMLDivElement>(null)
   const settings = useStore((s) => s.settings)
   const prompt = useStore((s) => s.prompt)
@@ -60,6 +65,8 @@ export const BeginnerGuideModal: React.FC<BeginnerGuideModalProps> = ({
   const openModelConfigWithHighlight = useStore((s) => s.openModelConfigWithHighlight)
   const openBillingWithHighlight = useStore((s) => s.openBillingWithHighlight)
   const setSkillEntryGuideHighlight = useStore((s) => s.setSkillEntryGuideHighlight)
+  const setShowSettings = useStore((s) => s.setShowSettings)
+  const showToast = useStore((s) => s.showToast)
 
   const isModelConfigured = isImageModelConfigured(settings)
   const completedCount =
@@ -116,6 +123,23 @@ export const BeginnerGuideModal: React.FC<BeginnerGuideModalProps> = ({
     openBillingWithHighlight()
   }
 
+  const handleCopyAiWakeupPrompt = async () => {
+    try {
+      await navigator.clipboard.writeText(buildAiLinkPrompt(Boolean(settings.aiLinkAutoSubmit)))
+      setWakeupCopied(true)
+      showToast('已复制外部 AI 唤醒联动提示词，可直接发给 ChatGPT / DeepSeek / 豆包 / Claude', 'success')
+      window.setTimeout(() => setWakeupCopied(false), 1800)
+    } catch {
+      showToast('复制失败，请前往「设置 → 通用 → AI 工具集成」手动复制', 'error')
+    }
+  }
+
+  const handleGotoMcpSettings = () => {
+    markBeginnerGuideDismissed()
+    onClose()
+    setShowSettings(true, 'general')
+  }
+
   return (
     <div
       data-beginner-guide
@@ -148,7 +172,7 @@ export const BeginnerGuideModal: React.FC<BeginnerGuideModalProps> = ({
                 </span>
               </div>
               <p className="text-micro text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                仅在未配置生图模型时自动弹出，关闭后不再自动显示（可随时从首页或设置重开）
+                仅在未配置生图模型时自动弹出，关闭后不再显示（后续可在「设置 → 关于月帛 → 使用说明」查看）
               </p>
             </div>
           </div>
@@ -353,6 +377,57 @@ export const BeginnerGuideModal: React.FC<BeginnerGuideModalProps> = ({
                   <ArrowRight className="h-3.5 w-3.5" />
                 </button>
               </div>
+
+              {/* Step 4: 外部 AI 唤醒 URL 与本机 MCP 接入 */}
+              <div
+                data-guide-card="4"
+                className="sm:col-span-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border-2 border-black/[0.08] bg-[#f8f9fc] p-3.5 dark:border-white/[0.1] dark:bg-white/[0.03]"
+              >
+                <div className="space-y-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-caption font-bold text-slate-900 dark:text-white">
+                      <Link2 className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
+                      <span>4. 外部 AI 唤醒 URL 与本机 MCP 协议接入</span>
+                    </span>
+                    <code className="rounded bg-black/[0.06] px-1.5 py-0.5 font-mono text-micro text-slate-600 dark:bg-white/[0.09] dark:text-slate-300">
+                      siluna://generate · http://127.0.0.1:7331/mcp
+                    </code>
+                  </div>
+                  <p className="text-micro leading-relaxed text-slate-600 dark:text-slate-300">
+                    <strong>URL 唤醒：</strong>复制联动提示词发给 ChatGPT / DeepSeek / Claude / 豆包，点击 AI 生成的链接（或粘贴至月帛输入框）即可自动带入提示词生图；<strong>MCP 接入：</strong>桌面端在「设置 → 通用 → AI 工具集成」开启本机 MCP 服务后，Claude Desktop / Cursor / Copilot 可直接控制画布生图。
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 min-w-0 max-w-full sm:shrink-0">
+                  <button
+                    type="button"
+                    data-guide-copy-ai-wakeup
+                    onClick={() => void handleCopyAiWakeupPrompt()}
+                    className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-xl border border-black/[0.1] bg-white px-3 text-micro font-semibold text-slate-800 transition hover:bg-black/[0.04] dark:border-white/[0.12] dark:bg-[#1a1d2a] dark:text-slate-100 dark:hover:bg-white/[0.08]"
+                  >
+                    {wakeupCopied ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 text-emerald-500" />
+                        <span>已复制唤醒词</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5" />
+                        <span>复制 AI 唤醒词</span>
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    data-guide-goto-mcp
+                    onClick={handleGotoMcpSettings}
+                    className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-xl bg-black/[0.08] px-3 text-micro font-semibold text-slate-900 transition hover:bg-black/[0.14] dark:bg-white/[0.12] dark:text-white dark:hover:bg-white/[0.18]"
+                  >
+                    <span>去配置 URL / MCP</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
             </div>
           ) : (
             <div data-usage-manual-content className="space-y-3">
@@ -376,19 +451,29 @@ export const BeginnerGuideModal: React.FC<BeginnerGuideModalProps> = ({
 
               <div className="rounded-2xl border border-black/[0.06] dark:border-white/[0.08] bg-[#f8f9fc] dark:bg-white/[0.03] p-3.5 space-y-1.5">
                 <h3 className="text-caption font-bold text-slate-900 dark:text-white">
-                  3. 为什么连接超时？后台自动接图与退费如何工作？
+                  3. 外部 AI 唤醒链接（URL）与本机 MCP 协议怎么用？
                 </h3>
                 <p className="text-micro leading-relaxed text-slate-600 dark:text-slate-300">
-                  高分辨率生图耗时较长（默认超时上限 10 分钟）。若超时但请求已送达上游，月帛会保留后台接图通道，一旦上游返回图片将自动替换报错卡片；若不想继续等待，可在任务详情点击「退费并关闭订单」，未成功任务严格按 <code className="font-mono">¥0.00</code> 计费。
+                  <strong>① URL 跨端唤醒：</strong>在「设置 → 通用 → AI 工具集成」复制联动提示词发给外部 AI，AI 会在回复末尾附上 <code className="font-mono">https://siluna.meiyoutou.top/open/?prompt=...&amp;size=1024x1024</code> 或 <code className="font-mono">siluna://generate?prompt=...</code> 链接；点击链接或将链接直接粘贴到月帛输入框即可自动填入提示词（附加 <code className="font-mono">&amp;auto=1</code> 可直接触发生成）。<br />
+                  <strong>② 本机 MCP 服务：</strong>桌面端在「设置 → 通用 → AI 工具集成」开启「启用 MCP 服务」（默认地址 <code className="font-mono">http://127.0.0.1:7331/mcp</code>），复制生成的 <code className="font-mono">mcpServers</code> JSON 配置到 Claude Desktop / Cursor / Windsurf，即可让外部 Agent 直接读写画布与发起生图任务。
                 </p>
               </div>
 
               <div className="rounded-2xl border border-black/[0.06] dark:border-white/[0.08] bg-[#f8f9fc] dark:bg-white/[0.03] p-3.5 space-y-1.5">
                 <h3 className="text-caption font-bold text-slate-900 dark:text-white">
-                  4. 账单「查远端」与流水筛选怎么用？
+                  4. 为什么连接超时？后台自动接图与退费如何工作？
                 </h3>
                 <p className="text-micro leading-relaxed text-slate-600 dark:text-slate-300">
-                  在「设置 → 账单」中，第 1 步先点击「查远端」即可自动探测 OpenAI / NewAPI / OneAPI 站点的剩余额度与模型单价；第 2 步可切换顶部状态栏数字胶囊展示「剩余额度」或「已成功扣费」，并按时间（今日/近7天/近30天）、模型与关键词筛选流水。
+                  高分辨率生图耗时较长（默认超时上限 10 分钟）。若超时但请求已送达上游，月帛会保留后台接图通道，一旦上游返回图片将自动替换报错卡片；若不想继续等待，可在任务详情点击「退费并关闭订单」，未成功任务严格按 <code className="font-mono">$0.00</code> 计费。
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-black/[0.06] dark:border-white/[0.08] bg-[#f8f9fc] dark:bg-white/[0.03] p-3.5 space-y-1.5">
+                <h3 className="text-caption font-bold text-slate-900 dark:text-white">
+                  5. 账单「查远端」与流水筛选怎么用？
+                </h3>
+                <p className="text-micro leading-relaxed text-slate-600 dark:text-slate-300">
+                  在「设置 → 账单」中，默认以美元/额度（<code className="font-mono">$ USD</code>，与中转站额度 1:1）展示；第 1 步点击「查远端」即可自动探测 OpenAI / NewAPI / OneAPI 站点的剩余额度与模型单价；第 2 步可切换外层数字胶囊展示「剩余额度」或「已扣」，并按时间（今日/近7天/近30天）、模型与关键词筛选流水。
                 </p>
               </div>
             </div>

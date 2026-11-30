@@ -38,7 +38,8 @@ function makeTask(overrides: Partial<TaskRecord>): TaskRecord {
 }
 
 describe('billing engine (CC Switch style)', () => {
-  it('only bills tasks that succeeded with output images', () => {
+  it('defaults to USD currency (1:1 with relay quota) and 0.04 per image', () => {
+    expect(DEFAULT_BILLING_CONFIG.currency).toBe('USD')
     const doneTask = makeTask({ id: 'done-1', status: 'done', outputImages: ['img-1', 'img-2'] })
     const failedTask = makeTask({ id: 'err-1', status: 'error', outputImages: [] })
     const runningTask = makeTask({ id: 'run-1', status: 'running', outputImages: [] })
@@ -46,8 +47,9 @@ describe('billing engine (CC Switch style)', () => {
     const doneBilling = calculateTaskBilling(doneTask, DEFAULT_BILLING_CONFIG)
     expect(doneBilling.billed).toBe(true)
     expect(doneBilling.imageCount).toBe(2)
-    expect(doneBilling.unitPriceUsd).toBe(0.042)
-    expect(doneBilling.costUsd).toBeCloseTo(0.084, 5)
+    expect(doneBilling.unitPriceUsd).toBe(0.04)
+    expect(doneBilling.costUsd).toBeCloseTo(0.08, 5)
+    expect(formatCurrencyAmount(doneBilling.unitPriceUsd, DEFAULT_BILLING_CONFIG, { precision: 3 })).toBe('$0.040')
 
     expect(calculateTaskBilling(failedTask, DEFAULT_BILLING_CONFIG).billed).toBe(false)
     expect(calculateTaskBilling(failedTask, DEFAULT_BILLING_CONFIG).costUsd).toBe(0)
@@ -90,10 +92,10 @@ describe('billing engine (CC Switch style)', () => {
     expect(summary.totalSuccessTasks).toBe(1)
     expect(summary.totalFailedTasks).toBe(1)
     expect(summary.successRate).toBe(50)
-    expect(summary.todaySpentUsd).toBeCloseTo(0.084, 4)
-    expect(summary.totalSpentUsd).toBeCloseTo(0.084, 4)
-    expect(summary.remainingUsd).toBeCloseTo(0.916, 4)
-    expect(summary.estimatedRemainingImages).toBe(Math.floor(0.916 / 0.042))
+    expect(summary.todaySpentUsd).toBeCloseTo(0.08, 4)
+    expect(summary.totalSpentUsd).toBeCloseTo(0.08, 4)
+    expect(summary.remainingUsd).toBeCloseTo(0.92, 4)
+    expect(summary.estimatedRemainingImages).toBe(Math.floor(0.92 / 0.04))
     expect(formatCurrencyAmount(summary.remainingUsd!, config)).toBe('$0.92')
   })
 

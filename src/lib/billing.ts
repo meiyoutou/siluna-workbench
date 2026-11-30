@@ -21,8 +21,10 @@ export interface RemoteBalanceSnapshot {
 export interface BillingConfig {
   /** 侧栏/顶栏胶囊展示模式：spent=累计已扣，remaining=剩余可调用额度 */
   capsuleMode: BillingCapsuleMode
-  /** 展示币种：默认人民币 ¥ (CNY) 或美元 $ (USD) */
+  /** 展示币种：默认美元 $ (USD，与中转站额度 1:1) 或人民币 ¥ (CNY) */
   currency: BillingCurrency
+  /** 标记用户是否手动切换过币种（未手动切换的历史缓存自动对齐为默认 USD） */
+  currencyUserSelected?: boolean
   /** 美元兑人民币汇率（默认 7.2） */
   usdToCnyRate: number
   /** 全局自定义单张生图价格（按 USD 存储，null 表示使用预设模型单价表） */
@@ -49,15 +51,15 @@ export interface ModelPricingPreset {
 }
 
 /**
- * 参考 CC Switch 的标准化模型价格表（针对主流生图模型按张计费）
+ * 参考 CC Switch 与主流 OneAPI/NewAPI 中转站的标准化生图价格表（按张计费，默认 0.04 额度/张）
  */
 export const IMAGE_MODEL_PRICING_PRESETS: ModelPricingPreset[] = [
   {
     pattern: /gpt-image-2\.\d+|gpt-image-1|gpt-image/i,
     label: 'GPT Image 1 / 2.5 / 2.6',
-    defaultUsd: 0.042,
+    defaultUsd: 0.04,
     lowUsd: 0.011,
-    mediumUsd: 0.042,
+    mediumUsd: 0.04,
     highUsd: 0.167,
     hdMultiplier: 1.5,
   },
@@ -101,7 +103,7 @@ export const IMAGE_MODEL_PRICING_PRESETS: ModelPricingPreset[] = [
   {
     pattern: /gemini.*image|imagen|nano-banana|banana/i,
     label: 'Gemini Image / Imagen',
-    defaultUsd: 0.039,
+    defaultUsd: 0.04,
   },
   {
     pattern: /midjourney|mj/i,
@@ -126,7 +128,8 @@ const BILLING_CHANGE_EVENT = 'siluna-billing-config-change'
 
 export const DEFAULT_BILLING_CONFIG: BillingConfig = {
   capsuleMode: 'spent',
-  currency: 'CNY',
+  currency: 'USD',
+  currencyUserSelected: false,
   usdToCnyRate: 7.2,
   customPricePerImageUsd: null,
   modelPriceOverridesUsd: {},
@@ -141,19 +144,37 @@ export function loadBillingConfig(): BillingConfig {
     const raw = localStorage.getItem(BILLING_STORAGE_KEY)
     if (!raw) return DEFAULT_BILLING_CONFIG
     const parsed = JSON.parse(raw) as Partial<BillingConfig>
+    const currencyUserSelected = parsed.currencyUserSelected === true
+    const resolvedCurrency: BillingCurrency = currencyUserSelected
+      ? parsed.currency === 'CNY'
+        ? 'CNY'
+        : 'USD'
+      : 'USD'
+
+    // 清理旧版曾把本地 0.042 预设假同步写入 modelPriceOverridesUsd 的残留数据
+    const rawOverrides =
+      parsed.modelPriceOverridesUsd && typeof parsed.modelPriceOverridesUsd === 'object'
+        ? { ...parsed.modelPriceOverridesUsd }
+        : {}
+    if (!currencyUserSelected) {
+      for (const [k, v] of Object.entries(rawOverrides)) {
+        if (v === 0.042) {
+          delete rawOverrides[k]
+        }
+      }
+    }
+
     return {
       capsuleMode: parsed.capsuleMode === 'remaining' ? 'remaining' : 'spent',
-      currency: parsed.currency === 'USD' ? 'USD' : 'CNY',
+      currency: resolvedCurrency,
+      currencyUserSelected,
       usdToCnyRate:
         typeof parsed.usdToCnyRate === 'number' && parsed.usdToCnyRate > 0 ? parsed.usdToCnyRate : 7.2,
       customPricePerImageUsd:
         typeof parsed.customPricePerImageUsd === 'number' && parsed.customPricePerImageUsd >= 0
           ? parsed.customPricePerImageUsd
           : null,
-      modelPriceOverridesUsd:
-        parsed.modelPriceOverridesUsd && typeof parsed.modelPriceOverridesUsd === 'object'
-          ? parsed.modelPriceOverridesUsd
-          : {},
+      modelPriceOverridesUsd: rawOverrides,
       profileBudgetsUsd:
         parsed.profileBudgetsUsd && typeof parsed.profileBudgetsUsd === 'object'
           ? parsed.profileBudgetsUsd
@@ -540,66 +561,43 @@ function extractModelPriceFromEntry(entry: Record<string, unknown>): number | nu
 }
 
 /**
- * 从远端网关（/api/pricing、/api/available_model、/v1/models）自动拉取模型实际单价，
- * 并对当前 Profile 已选/配置的生图模型补齐标准单价。
+ * 从远端网关（/api/pricing、/api/available_model、/api/log/token、/v1/models）自动拉取模型实际单价
  */
 export async function probeRemoteModelPrices(
   baseRoot: string,
   v1Root: string,
   headers: Record<string, string>,
   hintModelIds: string[] = [],
+  cleanKey = '',
 ): Promise<{ syncedModelPricesUsd: Record<string, number>; discoveredModelsCount: number; reachable: boolean }> {
   const syncedModelPricesUsd: Record<string, number> = {}
   const discoveredIds = new Set<string>()
   let reachable = false
+  const publicHeaders: Record<string, string> = { Accept: 'application/json' }
 
-  // 1. 探测 OneAPI / NewAPI / VoAPI / Veloera 的 /api/pricing 接口
-  try {
-    const pricingResp = await apiFetch(`${baseRoot}/api/pricing`, { method: 'GET', headers })
-    if (pricingResp.ok) {
-      reachable = true
-      const body = (await pricingResp.json()) as {
-        data?: unknown[] | Record<string, unknown>
-      }
-      if (Array.isArray(body.data)) {
-        for (const raw of body.data) {
-          if (!raw || typeof raw !== 'object') continue
-          const item = raw as Record<string, unknown>
-          const id = String(item.model_name ?? item.id ?? item.model ?? '').trim().toLowerCase()
-          if (!id) continue
-          discoveredIds.add(id)
-          const price = extractModelPriceFromEntry(item)
-          if (price !== null) {
-            syncedModelPricesUsd[id] = price
-          }
-        }
-      }
-    }
-  } catch {
-    // ignore
-  }
-
-  // 2. 探测 NewAPI / VoAPI 的 /api/available_model 接口
-  if (Object.keys(syncedModelPricesUsd).length === 0) {
+  // 1. 探测 OneAPI / NewAPI / VoAPI / Veloera 的 /api/pricing 接口（兼容带 Token 与免鉴权公开访问）
+  for (const reqHeaders of [headers, publicHeaders]) {
+    if (Object.keys(syncedModelPricesUsd).length > 0) break
     try {
-      const availResp = await apiFetch(`${baseRoot}/api/available_model`, { method: 'GET', headers })
-      if (availResp.ok) {
+      const pricingResp = await apiFetch(`${baseRoot}/api/pricing`, { method: 'GET', headers: reqHeaders })
+      if (pricingResp.ok) {
         reachable = true
-        const body = (await availResp.json()) as { data?: Record<string, unknown> }
-        if (body.data && typeof body.data === 'object' && !Array.isArray(body.data)) {
-          for (const [rawKey, rawVal] of Object.entries(body.data)) {
-            const id = rawKey.trim().toLowerCase()
+        const body = (await pricingResp.json()) as {
+          data?: unknown[] | Record<string, unknown>
+        }
+        if (Array.isArray(body.data)) {
+          for (const raw of body.data) {
+            if (!raw || typeof raw !== 'object') continue
+            const item = raw as Record<string, unknown>
+            const id = String(item.model_name ?? item.id ?? item.model ?? '').trim().toLowerCase()
             if (!id) continue
             discoveredIds.add(id)
-            if (rawVal && typeof rawVal === 'object') {
-              const valObj = rawVal as Record<string, unknown>
-              const priceObj =
-                valObj.price && typeof valObj.price === 'object'
-                  ? (valObj.price as Record<string, unknown>)
-                  : valObj
-              const price = extractModelPriceFromEntry({ ...priceObj, model_name: id })
-              if (price !== null) {
-                syncedModelPricesUsd[id] = price
+            const price = extractModelPriceFromEntry(item)
+            if (price !== null) {
+              syncedModelPricesUsd[id] = price
+              const shortId = id.includes('/') ? id.split('/').pop()! : ''
+              if (shortId && typeof syncedModelPricesUsd[shortId] !== 'number') {
+                syncedModelPricesUsd[shortId] = price
               }
             }
           }
@@ -610,7 +608,82 @@ export async function probeRemoteModelPrices(
     }
   }
 
-  // 3. 探测标准 /v1/models（OpenAI / OpenRouter / LiteLLM / OneAPI）
+  // 2. 探测 NewAPI / VoAPI 的 /api/available_model 接口
+  if (Object.keys(syncedModelPricesUsd).length === 0) {
+    for (const reqHeaders of [headers, publicHeaders]) {
+      if (Object.keys(syncedModelPricesUsd).length > 0) break
+      try {
+        const availResp = await apiFetch(`${baseRoot}/api/available_model`, {
+          method: 'GET',
+          headers: reqHeaders,
+        })
+        if (availResp.ok) {
+          reachable = true
+          const body = (await availResp.json()) as { data?: Record<string, unknown> }
+          if (body.data && typeof body.data === 'object' && !Array.isArray(body.data)) {
+            for (const [rawKey, rawVal] of Object.entries(body.data)) {
+              const id = rawKey.trim().toLowerCase()
+              if (!id) continue
+              discoveredIds.add(id)
+              if (rawVal && typeof rawVal === 'object') {
+                const valObj = rawVal as Record<string, unknown>
+                const priceObj =
+                  valObj.price && typeof valObj.price === 'object'
+                    ? (valObj.price as Record<string, unknown>)
+                    : valObj
+                const price = extractModelPriceFromEntry({ ...priceObj, model_name: id })
+                if (price !== null) {
+                  syncedModelPricesUsd[id] = price
+                }
+              }
+            }
+          }
+        }
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  // 3. 探测 OneAPI / NewAPI 令牌日志接口 /api/log/token（直接从使用记录的 quota / 500000 还原真实单次扣费，如 0.04 额度）
+  if (cleanKey) {
+    try {
+      const logResp = await apiFetch(
+        `${baseRoot}/api/log/token?key=${encodeURIComponent(cleanKey)}`,
+        { method: 'GET', headers },
+      )
+      if (logResp.ok) {
+        reachable = true
+        const logBody = (await logResp.json()) as {
+          data?: unknown[] | { items?: unknown[]; data?: unknown[] }
+        }
+        const rawList = Array.isArray(logBody.data)
+          ? logBody.data
+          : Array.isArray(logBody.data?.items)
+            ? logBody.data.items
+            : Array.isArray(logBody.data?.data)
+              ? logBody.data.data
+              : []
+        for (const rawItem of rawList) {
+          if (!rawItem || typeof rawItem !== 'object') continue
+          const entry = rawItem as Record<string, unknown>
+          const modelId = String(entry.model_name ?? entry.model ?? '').trim().toLowerCase()
+          const rawQuota = Number(entry.quota ?? 0)
+          if (modelId && rawQuota > 0 && typeof syncedModelPricesUsd[modelId] !== 'number') {
+            const unitUsd = rawQuota >= 100 ? Number((rawQuota / 500000).toFixed(4)) : Number(rawQuota.toFixed(4))
+            if (unitUsd > 0 && unitUsd < 10) {
+              syncedModelPricesUsd[modelId] = unitUsd
+              discoveredIds.add(modelId)
+            }
+          }
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  // 4. 探测标准 /v1/models（OpenAI / OpenRouter / LiteLLM / OneAPI）
   try {
     const modelsResp = await apiFetch(`${v1Root}/models`, { method: 'GET', headers })
     if (modelsResp.ok) {
@@ -636,21 +709,17 @@ export async function probeRemoteModelPrices(
     // ignore
   }
 
-  // 4. 对当前已选模型或发现的生图模型，若网关未返回显式单价字段，则用 CC Switch 标准价格表自动匹配同步
-  const candidateModels = new Set<string>([
-    ...hintModelIds.map((m) => m.trim().toLowerCase()).filter(Boolean),
-    ...Array.from(discoveredIds).filter((id) =>
-      IMAGE_MODEL_PRICING_PRESETS.some((preset) => preset.pattern.test(id)),
-    ),
-  ])
-
-  for (const modelId of candidateModels) {
-    if (typeof syncedModelPricesUsd[modelId] === 'number') continue
-    const preset = IMAGE_MODEL_PRICING_PRESETS.find((item) => item.pattern.test(modelId))
-    if (preset) {
-      syncedModelPricesUsd[modelId] = preset.defaultUsd
-    } else if (hintModelIds.some((m) => m.trim().toLowerCase() === modelId)) {
-      syncedModelPricesUsd[modelId] = DEFAULT_FALLBACK_IMAGE_PRICE_USD
+  // 5. 若网关返回了带厂商前缀的模型价（如 openai/gpt-image-1），对齐映射到当前 hintModelIds
+  for (const rawHint of hintModelIds) {
+    const hint = rawHint.trim().toLowerCase()
+    if (!hint || typeof syncedModelPricesUsd[hint] === 'number') continue
+    const shortHint = hint.includes('/') ? hint.split('/').pop()! : hint
+    for (const [k, price] of Object.entries(syncedModelPricesUsd)) {
+      const shortK = k.includes('/') ? k.split('/').pop()! : k
+      if (shortK === shortHint) {
+        syncedModelPricesUsd[hint] = price
+        break
+      }
     }
   }
 
@@ -702,6 +771,7 @@ export async function probeRemoteBalance(
     v1Root,
     headers,
     options?.hintModelIds ?? [],
+    cleanKey,
   )
 
   const attachPricing = async (snap: RemoteBalanceSnapshot): Promise<RemoteBalanceSnapshot> => {

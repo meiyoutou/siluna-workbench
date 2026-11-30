@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { AlertCircle, ArrowRight, ArrowUp, BookOpen, BookmarkPlus, Check, CheckCircle2, ChevronDown, ChevronUp, KeyRound, Plus, Sparkles, Trash2, Wallet, X } from 'lucide-react'
+import { AlertCircle, ArrowRight, ArrowUp, BookmarkPlus, Check, ChevronDown, Plus, Sparkles, Trash2, X } from 'lucide-react'
 import { useCloseOnEscape } from '../../hooks/useCloseOnEscape'
 import type { GenerationParams } from '../types'
 import type { Skill, SkillSlotValue } from '../../types'
@@ -146,12 +146,10 @@ export function HomeHubView({
   const customAppName = useStore((s) => s.settings.customAppName?.trim())
   const settings = useStore((s) => s.settings)
   const openModelConfigWithHighlight = useStore((s) => s.openModelConfigWithHighlight)
-  const openBillingWithHighlight = useStore((s) => s.openBillingWithHighlight)
   const skillEntryGuideHighlight = useStore((s) => s.skillEntryGuideHighlight)
   const setSkillEntryGuideHighlight = useStore((s) => s.setSkillEntryGuideHighlight)
   const beginnerGuideModalOpen = useStore((s) => s.beginnerGuideModalOpen)
   const setBeginnerGuideModalOpen = useStore((s) => s.setBeginnerGuideModalOpen)
-  const tasksCount = useStore((s) => s.tasks.length)
   const isModelConfigured = isImageModelConfigured(settings)
   const skillEntryBtnRef = useRef<HTMLButtonElement>(null)
   const [autoGuideOpen, setAutoGuideOpen] = useState<boolean>(
@@ -1101,61 +1099,6 @@ export function HomeHubView({
             </div>
           )}
         </div>
-
-        {/* 底部精简新手指南与使用说明快捷条（点击打开弹窗或直达各分步高亮引导） */}
-        <section
-          {...(!isGuideModalVisible ? { 'data-beginner-guide': '' } : {})}
-          data-beginner-guide-bar
-          aria-label="新手指南快捷栏"
-          className="flex w-full flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-black/[0.06] bg-white/85 px-4 py-3 shadow-xs backdrop-blur-md transition-all dark:border-white/[0.07] dark:bg-[#141620]/85"
-        >
-          <div className="flex min-w-0 items-center gap-2">
-            <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-black text-white dark:bg-white dark:text-black">
-              <BookOpen className="h-3.5 w-3.5" />
-            </span>
-            <span className="text-caption font-bold text-slate-900 dark:text-white">
-              新手指南与使用说明
-            </span>
-            <span className="rounded-full bg-black/[0.05] px-2 py-0.5 text-micro font-medium text-slate-600 dark:bg-white/[0.08] dark:text-slate-300">
-              已完成 {(isModelConfigured ? 1 : 0) + (prompt.trim() || activeSkill ? 1 : 0) + (tasksCount > 0 ? 1 : 0)}/3
-            </span>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={openModelConfigWithHighlight}
-              className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg bg-black/[0.05] px-2.5 text-micro font-semibold text-slate-700 transition hover:bg-black/[0.1] dark:bg-white/[0.08] dark:text-slate-200 dark:hover:bg-white/[0.14]"
-            >
-              <KeyRound className="h-3 w-3" />
-              <span>1. 配置生图模型</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setSkillEntryGuideHighlight(true)}
-              className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg bg-black/[0.05] px-2.5 text-micro font-semibold text-slate-700 transition hover:bg-black/[0.1] dark:bg-white/[0.08] dark:text-slate-200 dark:hover:bg-white/[0.14]"
-            >
-              <Sparkles className="h-3 w-3" />
-              <span>2. 选用技能</span>
-            </button>
-            <button
-              type="button"
-              onClick={openBillingWithHighlight}
-              className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg bg-black/[0.05] px-2.5 text-micro font-semibold text-slate-700 transition hover:bg-black/[0.1] dark:bg-white/[0.08] dark:text-slate-200 dark:hover:bg-white/[0.14]"
-            >
-              <Wallet className="h-3 w-3" />
-              <span>3. 画布接图与账单</span>
-            </button>
-            <button
-              type="button"
-              data-open-beginner-guide-btn
-              onClick={() => setBeginnerGuideModalOpen(true)}
-              className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg bg-black px-2.5 text-micro font-semibold text-white transition hover:opacity-90 dark:bg-white dark:text-black"
-            >
-              <span>弹出指南 / 使用说明</span>
-            </button>
-          </div>
-        </section>
       </div>
 
       <BeginnerGuideModal

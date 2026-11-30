@@ -192,6 +192,7 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
         fallbackApiKey: realApiKey,
       })
 
+      const remotelySyncedUnitUsd = snap.syncedModelPricesUsd?.[normalizedActiveModel]
       const nextModelOverrides: Record<string, number> = {
         ...config.modelPriceOverridesUsd,
         ...(snap.syncedModelPricesUsd || {}),
@@ -218,21 +219,30 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
 
       const formattedModelPrice = formatCurrencyAmount(nextActiveUnitUsd, config, { precision: 3 })
       const syncedCount = Object.keys(snap.syncedModelPricesUsd || {}).length
+      const priceSourceNote =
+        typeof remotelySyncedUnitUsd === 'number'
+          ? `已同步模型 ${activeModelId} 远端单价 ${formattedModelPrice}/张`
+          : `当前模型 ${activeModelId} 按基准单价 ${formattedModelPrice}/张核算`
 
       if (typeof snap.remainingUsd === 'number') {
         setProbeStatus({
           tone: 'ok',
-          text: `已同步「${targetProfile.name}」远端余额 ${formatCurrencyAmount(snap.remainingUsd, config)}，并拉取模型 ${activeModelId} 实际单价 ${formattedModelPrice}/张`,
+          text: `已同步「${targetProfile.name}」远端余额 ${formatCurrencyAmount(snap.remainingUsd, config)}（${priceSourceNote}）`,
         })
       } else if (snap.unlimited) {
         setProbeStatus({
           tone: 'ok',
-          text: `远端令牌为无限额度（已用 ${formatCurrencyAmount(snap.usedUsd ?? 0, config)}），已同步模型 ${activeModelId} 单价 ${formattedModelPrice}/张`,
+          text: `远端令牌为无限额度（已用 ${formatCurrencyAmount(snap.usedUsd ?? 0, config)}），${priceSourceNote}`,
+        })
+      } else if (syncedCount > 0) {
+        setProbeStatus({
+          tone: 'info',
+          text: `${priceSourceNote}（共拉取 ${syncedCount} 个模型单价）。当前网关未开放余额接口，可在下方填入总额度自动扣减。`,
         })
       } else {
         setProbeStatus({
           tone: 'info',
-          text: `已自动同步模型 ${activeModelId} 单价 ${formattedModelPrice}/张（共匹配 ${syncedCount} 个模型）。当前网关未开放余额接口，可在下方填入总额度自动扣减。`,
+          text: `已连通远端网关，${priceSourceNote}（可直接在下方手动修改单价或总额度）。`,
         })
       }
     } catch (err) {
@@ -407,32 +417,13 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
             </button>
           </div>
 
-          {/* 币种切换 */}
+          {/* 币种切换（默认 $ USD 与中转站额度 1:1 对齐） */}
           <div className="inline-flex items-center rounded-xl border border-black/[0.06] bg-black/[0.03] p-0.5 dark:border-white/[0.08] dark:bg-white/[0.05]">
             <button
               type="button"
               onClick={() => {
-                const nextConfig = { ...config, currency: 'CNY' as const }
-                updateConfig({ currency: 'CNY' })
-                const activeOverride =
-                  config.customPricePerImageUsd ?? config.modelPriceOverridesUsd[normalizedActiveModel]
-                if (typeof activeOverride === 'number') {
-                  setCustomUnitDraft(convertFromUsd(activeOverride, nextConfig).toFixed(3))
-                }
-              }}
-              className={`h-7 rounded-lg px-2 text-micro font-mono font-semibold whitespace-nowrap transition cursor-pointer ${
-                config.currency === 'CNY'
-                  ? 'bg-black text-white dark:bg-white dark:text-black'
-                  : 'text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              ¥ CNY
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                const nextConfig = { ...config, currency: 'USD' as const }
-                updateConfig({ currency: 'USD' })
+                const nextConfig = { ...config, currency: 'USD' as const, currencyUserSelected: true }
+                updateConfig({ currency: 'USD', currencyUserSelected: true })
                 const activeOverride =
                   config.customPricePerImageUsd ?? config.modelPriceOverridesUsd[normalizedActiveModel]
                 if (typeof activeOverride === 'number') {
@@ -446,6 +437,25 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
               }`}
             >
               $ USD
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const nextConfig = { ...config, currency: 'CNY' as const, currencyUserSelected: true }
+                updateConfig({ currency: 'CNY', currencyUserSelected: true })
+                const activeOverride =
+                  config.customPricePerImageUsd ?? config.modelPriceOverridesUsd[normalizedActiveModel]
+                if (typeof activeOverride === 'number') {
+                  setCustomUnitDraft(convertFromUsd(activeOverride, nextConfig).toFixed(3))
+                }
+              }}
+              className={`h-7 rounded-lg px-2 text-micro font-mono font-semibold whitespace-nowrap transition cursor-pointer ${
+                config.currency === 'CNY'
+                  ? 'bg-black text-white dark:bg-white dark:text-black'
+                  : 'text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              ¥ CNY
             </button>
           </div>
         </div>

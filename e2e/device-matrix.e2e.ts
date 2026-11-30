@@ -279,8 +279,10 @@ for (const device of DEVICE_PROFILES) {
       await page.goto('/')
       await expect(page.getByRole('heading', { name: /让每一个画面构想/ })).toBeVisible({ timeout: 30_000 })
 
-      // 0. 断言未配置新用户首次进入自动弹出新手指南弹窗，一键跳转配置触发逐窗口高亮引导，关闭后不再自动弹出
+      // 0. 断言未配置新用户首次进入自动弹出新手指南弹窗（含 URL 与 MCP 指南），关闭后首页不显示任何常驻新手指南条
       await expect(page.locator('[data-beginner-guide-modal]')).toBeVisible()
+      await expect(page.locator('[data-beginner-guide-modal] [data-guide-card="4"]')).toBeVisible()
+      await expect(page.locator('[data-beginner-guide-bar]')).toHaveCount(0)
       const unconfiguredReminder = page.locator('[data-beginner-guide-modal] [data-unconfigured-model-reminder]').first()
       await expect(unconfiguredReminder).toBeVisible()
       const gotoModelConfigBtn = unconfiguredReminder.locator('[data-goto-model-config]')
@@ -298,7 +300,7 @@ for (const device of DEVICE_PROFILES) {
       await assertOutsideSafeArea(closeHighlightedSettingsBtn, device, '高亮设置弹窗关闭按钮', page)
       await interact(closeHighlightedSettingsBtn, device.hasTouch)
       await expect(highlightedSettingsDialog).toBeHidden()
-      await expect(page.locator('[data-beginner-guide-modal]')).toBeHidden()
+      await expect(page.locator('[data-beginner-guide]')).toHaveCount(0)
 
       // 断言首页零横向溢出，校验根级安全区变量未被 0px 覆盖，且 macOS 专属沉浸顶栏为红黄绿灯留足 76px
       const homeOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
