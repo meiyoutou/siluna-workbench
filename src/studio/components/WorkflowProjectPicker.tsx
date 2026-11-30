@@ -89,11 +89,11 @@ export function WorkflowProjectPicker({
   }
 
   return (
-    <div className="fixed inset-0 z-[80] flex items-center justify-center p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-[80] flex items-center justify-center studio-modal-safe-inset" onClick={onClose}>
       <div className="absolute inset-0 bg-black/30 backdrop-blur-sm" />
       <div
         onClick={(event) => event.stopPropagation()}
-        className="relative w-full max-w-[560px] h-[480px] rounded-2xl bg-white dark:bg-[#161822] border border-black/[0.08] dark:border-white/[0.08] shadow-2xl flex flex-col overflow-hidden text-slate-800 dark:text-slate-100"
+        className="relative w-full max-w-[560px] h-[480px] max-h-full rounded-2xl bg-white dark:bg-[#161822] border border-black/[0.08] dark:border-white/[0.08] shadow-2xl flex flex-col overflow-hidden text-slate-800 dark:text-slate-100"
       >
         <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-black/[0.06] dark:border-white/[0.06]">
           <div>

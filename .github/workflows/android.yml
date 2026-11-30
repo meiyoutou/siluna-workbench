@@ -136,15 +136,93 @@ jobs:
           import android.os.FileObserver
           import android.webkit.JavascriptInterface
           import android.webkit.WebView
+          import androidx.core.view.ViewCompat
+          import androidx.core.view.WindowInsetsCompat
           import org.json.JSONObject
           import java.io.File
+          import kotlin.math.max
+          import kotlin.math.roundToInt
 
           class MainActivity : TauriActivity() {
             private val observers = mutableListOf<FileObserver>()
             private var appWebView: WebView? = null
             private var pendingDeepLinkUrl: String? = null
 
+            private fun computeSafeAreaInsetsDp(): JSONObject {
+              val density = resources.displayMetrics.density.takeIf { it > 0f } ?: 1f
+              val minDimDp = (minOf(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels) / density).roundToInt()
+              val defaultTopDp = if (minDimDp >= 600) 24 else 28
+              val defaultBottomDp = if (minDimDp >= 600) 20 else 24
+
+              var topPx = 0
+              var bottomPx = 0
+              var leftPx = 0
+              var rightPx = 0
+
+              runCatching {
+                val rootInsets = ViewCompat.getRootWindowInsets(window.decorView)
+                if (rootInsets != null) {
+                  val mask = WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+                  val vis = rootInsets.getInsets(mask)
+                  val ign = rootInsets.getInsetsIgnoringVisibility(mask)
+                  topPx = max(vis.top, ign.top)
+                  bottomPx = max(vis.bottom, ign.bottom)
+                  leftPx = max(vis.left, ign.left)
+                  rightPx = max(vis.right, ign.right)
+                }
+              }
+
+              runCatching {
+                val statusResId = resources.getIdentifier("status_bar_height", "dimen", "android")
+                if (statusResId > 0) {
+                  topPx = max(topPx, resources.getDimensionPixelSize(statusResId))
+                }
+              }
+
+              val topDp = max(defaultTopDp, (topPx / density).roundToInt())
+              val bottomDp = max(defaultBottomDp, (bottomPx / density).roundToInt())
+              val leftDp = max(0, (leftPx / density).roundToInt())
+              val rightDp = max(0, (rightPx / density).roundToInt())
+
+              return JSONObject().apply {
+                put("top", topDp)
+                put("bottom", bottomDp)
+                put("left", leftDp)
+                put("right", rightDp)
+              }
+            }
+
+            private fun deliverSafeAreaInsets() {
+              val wv = appWebView ?: return
+              val json = computeSafeAreaInsetsDp()
+              val top = json.optInt("top", 28)
+              val bottom = json.optInt("bottom", 24)
+              val left = json.optInt("left", 0)
+              val right = json.optInt("right", 0)
+              val js = """
+                (function() {
+                  var r = document.documentElement.style;
+                  r.setProperty('--safe-area-inset-top', '${top}px');
+                  r.setProperty('--safe-area-inset-bottom', '${bottom}px');
+                  r.setProperty('--safe-area-inset-left', '${left}px');
+                  r.setProperty('--safe-area-inset-right', '${right}px');
+                  if (r.getPropertyValue('--safe-area-top') === '0px') {
+                    r.removeProperty('--safe-area-top');
+                  }
+                  window.dispatchEvent(new CustomEvent('siluna:safe-area-insets', { detail: ${json} }));
+                })();
+              """.trimIndent()
+              wv.post {
+                runCatching { wv.evaluateJavascript(js, null) }
+              }
+            }
+
             inner class SilunaAndroidBridge {
+              @JavascriptInterface
+              fun getSafeAreaInsetsJson(): String {
+                return computeSafeAreaInsetsDp().toString()
+              }
+
               @JavascriptInterface
               fun requestNotificationPermission() {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -255,12 +333,26 @@ jobs:
               super.onWebViewCreate(webView)
               appWebView = webView
               runCatching { webView.addJavascriptInterface(SilunaAndroidBridge(), "__SILUNA_ANDROID__") }
+              runCatching {
+                ViewCompat.setOnApplyWindowInsetsListener(webView) { _, insets ->
+                  deliverSafeAreaInsets()
+                  insets
+                }
+              }
+              deliverSafeAreaInsets()
+              webView.postDelayed({ deliverSafeAreaInsets() }, 350)
               deliverPendingDeepLink()
             }
 
             override fun onCreate(savedInstanceState: Bundle?) {
               super.onCreate(savedInstanceState)
               forwardDeepLink(intent)
+              runCatching {
+                ViewCompat.setOnApplyWindowInsetsListener(window.decorView) { v, insets ->
+                  deliverSafeAreaInsets()
+                  ViewCompat.onApplyWindowInsets(v, insets)
+                }
+              }
               val watchDirs = listOf(
                 File("/storage/emulated/0/Pictures/Siluna"),
                 File("/storage/emulated/0/DCIM/Siluna")
@@ -294,6 +386,7 @@ jobs:
 
             override fun onResume() {
               super.onResume()
+              deliverSafeAreaInsets()
               scanGalleryDirs()
             }
 

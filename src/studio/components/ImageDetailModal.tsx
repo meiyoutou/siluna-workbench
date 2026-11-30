@@ -112,11 +112,11 @@ export const ImageDetailModal: React.FC<ImageDetailModalProps> = ({
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 animate-in fade-in duration-150 select-none"
+      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-md flex items-center justify-center studio-modal-safe-inset sm:p-6 animate-in fade-in duration-150 select-none"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative w-[960px] max-w-[96vw] max-h-[92vh] rounded-2xl overflow-hidden shadow-2xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#161822] text-slate-800 dark:text-slate-100 flex flex-col md:flex-row"
+        className="relative w-[960px] max-w-[96vw] max-h-full rounded-2xl overflow-hidden shadow-2xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#161822] text-slate-800 dark:text-slate-100 flex flex-col md:flex-row"
       >
         {/* =========================================================================
             LEFT COLUMN: High-Res Image Canvas Preview (Matches image_7e5123d4.png)

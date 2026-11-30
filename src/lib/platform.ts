@@ -8,20 +8,6 @@ const previewDeviceParam =
     ? new URLSearchParams(window.location.search).get('device')
     : null
 
-if (typeof document !== 'undefined' && previewDeviceParam) {
-  const SAFE_AREA_BY_PREVIEW_DEVICE: Record<string, { top: number; bottom: number }> = {
-    iphone: { top: 59, bottom: 34 },
-    'android-phone': { top: 28, bottom: 24 },
-    'android-tablet': { top: 24, bottom: 20 },
-    ipad: { top: 24, bottom: 20 },
-  }
-  const safe = SAFE_AREA_BY_PREVIEW_DEVICE[previewDeviceParam]
-  if (safe) {
-    document.documentElement.style.setProperty('--safe-area-inset-top', `${safe.top}px`)
-    document.documentElement.style.setProperty('--safe-area-inset-bottom', `${safe.bottom}px`)
-  }
-}
-
 /** 是否运行在 iPadOS */
 export const isIPadOS =
   previewDeviceParam === 'ipad'
@@ -46,6 +32,114 @@ export const isAndroid =
 
 /** 是否运行在移动端（Android / iOS / iPadOS） */
 export const isMobile = isIOS || isAndroid
+
+interface SafeAreaInsets {
+  top: number
+  bottom: number
+  left?: number
+  right?: number
+}
+
+interface SilunaAndroidSafeAreaBridge {
+  getSafeAreaInsetsJson?: () => string
+}
+
+const SAFE_AREA_BY_PREVIEW_DEVICE: Record<string, SafeAreaInsets> = {
+  iphone: { top: 59, bottom: 34 },
+  'android-phone': { top: 28, bottom: 24 },
+  'android-tablet': { top: 24, bottom: 20 },
+  ipad: { top: 24, bottom: 20 },
+}
+
+/**
+ * 同步将设备安全区（状态栏 / 灵动岛 / 挖孔屏 / 底部手势条）注入根元素 CSS 变量：
+ * 1. 预览台 / E2E 门禁（`?device=`）：按标准设备矩阵注入；
+ * 2. Android 原生端（WebView 原生 `env(safe-area-inset-*)` 恒为 0）：优先读取 `MainActivity.kt` 注入的真实硬件 `WindowInsets`（dp），并在桥接就绪前提供状态栏与手势条安全兜底（手机 28/24dp、平板 24/20dp）；
+ * 3. 绝不覆盖 `--safe-area-top` 为 `0px`，确保 iOS / iPadOS 的 `env(safe-area-inset-*)` 与 CSS 变量始终生效。
+ */
+export function applySafeAreaInsets(customInsets?: Partial<SafeAreaInsets>): void {
+  if (typeof document === 'undefined') return
+  const rootStyle = document.documentElement.style
+  // 清理旧版本可能遗留在行内样式上的 `--safe-area-top: 0px`，恢复 index.css 的 `var(--safe-area-inset-top, env(...))` 链路
+  if (rootStyle.getPropertyValue('--safe-area-top') === '0px') {
+    rootStyle.removeProperty('--safe-area-top')
+  }
+
+  if (customInsets) {
+    if (typeof customInsets.top === 'number' && customInsets.top >= 0) {
+      rootStyle.setProperty('--safe-area-inset-top', `${Math.round(customInsets.top)}px`)
+    }
+    if (typeof customInsets.bottom === 'number' && customInsets.bottom >= 0) {
+      rootStyle.setProperty('--safe-area-inset-bottom', `${Math.round(customInsets.bottom)}px`)
+    }
+    if (typeof customInsets.left === 'number' && customInsets.left >= 0) {
+      rootStyle.setProperty('--safe-area-inset-left', `${Math.round(customInsets.left)}px`)
+    }
+    if (typeof customInsets.right === 'number' && customInsets.right >= 0) {
+      rootStyle.setProperty('--safe-area-inset-right', `${Math.round(customInsets.right)}px`)
+    }
+    return
+  }
+
+  if (previewDeviceParam) {
+    const safe = SAFE_AREA_BY_PREVIEW_DEVICE[previewDeviceParam]
+    if (safe) {
+      rootStyle.setProperty('--safe-area-inset-top', `${safe.top}px`)
+      rootStyle.setProperty('--safe-area-inset-bottom', `${safe.bottom}px`)
+    }
+    return
+  }
+
+  if (isAndroid && typeof window !== 'undefined') {
+    const minDimension = Math.min(window.innerWidth || 390, window.innerHeight || 844)
+    const isTabletViewport = minDimension >= 600
+    const fallbackTop = isTabletViewport ? 24 : 28
+    const fallbackBottom = isTabletViewport ? 20 : 24
+
+    let resolvedTop = 0
+    let resolvedBottom = 0
+    let resolvedLeft = 0
+    let resolvedRight = 0
+
+    try {
+      const bridge = (window as unknown as { __SILUNA_ANDROID__?: SilunaAndroidSafeAreaBridge }).__SILUNA_ANDROID__
+      const rawJson = bridge?.getSafeAreaInsetsJson?.()
+      if (rawJson) {
+        const parsed = JSON.parse(rawJson) as Partial<SafeAreaInsets>
+        if (typeof parsed.top === 'number' && Number.isFinite(parsed.top)) resolvedTop = parsed.top
+        if (typeof parsed.bottom === 'number' && Number.isFinite(parsed.bottom)) resolvedBottom = parsed.bottom
+        if (typeof parsed.left === 'number' && Number.isFinite(parsed.left)) resolvedLeft = parsed.left
+        if (typeof parsed.right === 'number' && Number.isFinite(parsed.right)) resolvedRight = parsed.right
+      }
+    } catch {
+      // ignore bridge parse errors and fall back to safe defaults
+    }
+
+    if (isTauri || resolvedTop > 0 || resolvedBottom > 0) {
+      const existingTop = parseFloat(rootStyle.getPropertyValue('--safe-area-inset-top')) || 0
+      const existingBottom = parseFloat(rootStyle.getPropertyValue('--safe-area-inset-bottom')) || 0
+      const finalTop = Math.max(resolvedTop, existingTop, fallbackTop)
+      const finalBottom = Math.max(resolvedBottom, existingBottom, fallbackBottom)
+      rootStyle.setProperty('--safe-area-inset-top', `${Math.round(finalTop)}px`)
+      rootStyle.setProperty('--safe-area-inset-bottom', `${Math.round(finalBottom)}px`)
+      if (resolvedLeft > 0) rootStyle.setProperty('--safe-area-inset-left', `${Math.round(resolvedLeft)}px`)
+      if (resolvedRight > 0) rootStyle.setProperty('--safe-area-inset-right', `${Math.round(resolvedRight)}px`)
+    }
+  }
+}
+
+applySafeAreaInsets()
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('siluna:safe-area-insets', ((event: Event) => {
+    const detail = (event as CustomEvent<Partial<SafeAreaInsets>>).detail
+    if (detail && typeof detail === 'object') {
+      applySafeAreaInsets(detail)
+    } else {
+      applySafeAreaInsets()
+    }
+  }) as EventListener)
+}
 
 /** 是否运行在 macOS 桌面端 */
 export const isMacOS =

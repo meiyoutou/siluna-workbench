@@ -855,7 +855,11 @@ function LightboxInner({ src, comments, imageId, maskPreviewSrc, onClose, showNa
 
       {/* 参考图操作 */}
       {showInputActions && !isZoomed && (
-        <div className="absolute bottom-8 left-1/2 z-10 flex w-max -translate-x-1/2 items-center gap-2 rounded-2xl bg-white/90 dark:bg-black/60 p-2 backdrop-blur-xl border border-gray-200/80 dark:border-white/15 shadow-2xl transition-colors" onClick={(e) => e.stopPropagation()}>
+        <div
+          className="absolute left-1/2 z-10 flex w-max -translate-x-1/2 items-center gap-2 rounded-2xl bg-white/90 dark:bg-black/60 p-2 backdrop-blur-xl border border-gray-200/80 dark:border-white/15 shadow-2xl transition-colors"
+          style={{ bottom: 'calc(2rem + var(--safe-area-bottom, env(safe-area-inset-bottom, 0px)))' }}
+          onClick={(e) => e.stopPropagation()}
+        >
           <button
             type="button"
             className="flex items-center justify-center gap-2 whitespace-nowrap rounded-xl px-5 py-2.5 text-body font-medium text-gray-700 hover:bg-gray-100 dark:text-white/90 dark:hover:bg-white/15 transition active:scale-95"

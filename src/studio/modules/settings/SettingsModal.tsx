@@ -960,7 +960,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   return (
     <div
       onClick={handleRequestClose}
-      className="fixed inset-0 z-50 bg-black/30 dark:bg-black/60 backdrop-blur-md flex items-center justify-center p-0 md:p-4 select-none animate-in fade-in duration-150"
+      className="fixed inset-0 z-50 bg-black/30 dark:bg-black/60 backdrop-blur-md flex items-center justify-center p-0 md:studio-modal-safe-inset select-none animate-in fade-in duration-150"
     >
       <div
         ref={modalRef}
@@ -968,12 +968,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         aria-modal="true"
         aria-label="设置"
         onClick={(e) => e.stopPropagation()}
-        className="w-full h-full max-w-full max-h-full rounded-none md:w-[820px] md:max-w-[96vw] md:h-[660px] md:max-h-[90vh] md:rounded-3xl flex flex-col border-0 md:border border-black/[0.08] dark:border-white/[0.08] shadow-2xl overflow-hidden text-slate-800 dark:text-slate-100 bg-[#fbfcfd] dark:bg-[#141620]"
+        className="w-full h-full max-w-full max-h-full rounded-none md:w-[820px] md:max-w-[96vw] md:h-[660px] md:max-h-full md:rounded-3xl flex flex-col border-0 md:border border-black/[0.08] dark:border-white/[0.08] shadow-2xl overflow-hidden text-slate-800 dark:text-slate-100 bg-[#fbfcfd] dark:bg-[#141620]"
       >
         {/* =========================================================================
             MODAL HEADER
             ========================================================================= */}
-        <div className="studio-safe-top min-h-[54px] pb-2.5 md:pb-0 px-4 md:px-6 flex items-center justify-between border-b border-black/[0.06] dark:border-white/[0.07] bg-white dark:bg-[#161822] shrink-0">
+        <div className="studio-safe-top-mobile min-h-[54px] pb-2.5 md:pb-0 px-4 md:px-6 flex items-center justify-between border-b border-black/[0.06] dark:border-white/[0.07] bg-white dark:bg-[#161822] shrink-0">
           <div className="flex items-center gap-2.5">
             <h3 className="text-title font-bold text-slate-900 dark:text-white tracking-tight">
               设置

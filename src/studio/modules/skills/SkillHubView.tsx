@@ -777,11 +777,11 @@ export const SkillHubView: React.FC<SkillHubViewProps> = ({
           ========================================================================= */}
       {inspectingSkill && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-black/55 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center studio-modal-safe-inset sm:p-6 bg-black/55 backdrop-blur-xs"
           onClick={() => setInspectingSkill(null)}
         >
           <div
-            className="w-full max-w-3xl max-h-[84vh] rounded-3xl bg-white dark:bg-[#141620] border border-black/10 dark:border-white/10 shadow-2xl flex flex-col overflow-hidden text-xs"
+            className="w-full max-w-3xl max-h-full rounded-3xl bg-white dark:bg-[#141620] border border-black/10 dark:border-white/10 shadow-2xl flex flex-col overflow-hidden text-xs"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}
@@ -1050,7 +1050,7 @@ export const SkillHubView: React.FC<SkillHubViewProps> = ({
           ========================================================================= */}
       {isCreateModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/55 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center studio-modal-safe-inset sm:p-6 bg-black/55 backdrop-blur-xs"
           onClick={() => {
             // 已经填了内容时点遮罩不关闭，避免内容丢失且看起来像“静默失败”
             if (newTitle.trim() || newPrompt.trim() || newDesc.trim()) return;
@@ -1060,7 +1060,7 @@ export const SkillHubView: React.FC<SkillHubViewProps> = ({
           <form
             onSubmit={handleCreateSubmit}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-xl max-h-[90vh] rounded-3xl bg-white dark:bg-[#141620] border border-black/10 dark:border-white/10 shadow-2xl flex flex-col overflow-hidden"
+            className="w-full max-w-xl max-h-full rounded-3xl bg-white dark:bg-[#141620] border border-black/10 dark:border-white/10 shadow-2xl flex flex-col overflow-hidden"
           >
             <div className="h-14 px-5 border-b border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between shrink-0">
               <h2 className="font-bold text-body text-slate-900 dark:text-white">

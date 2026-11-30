@@ -279,9 +279,31 @@ for (const device of DEVICE_PROFILES) {
       await page.goto('/')
       await expect(page.getByRole('heading', { name: /让每一个画面构想/ })).toBeVisible({ timeout: 30_000 })
 
-      // 0. 断言首页零横向溢出，且 macOS 专属沉浸顶栏为红黄绿灯留足 76px
+      // 0. 断言首页零横向溢出，校验根级安全区变量未被 0px 覆盖，且 macOS 专属沉浸顶栏为红黄绿灯留足 76px
       const homeOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
       expect(homeOverflow).toBeLessThanOrEqual(1)
+
+      if (device.isMobile && device.safeArea.top > 0) {
+        const safeAreaState = await page.evaluate(() => {
+          const inlineTop = document.documentElement.style.getPropertyValue('--safe-area-top')
+          const studioRoot = document.querySelector('.studio-root')
+          const rootPadTop = studioRoot ? parseFloat(getComputedStyle(studioRoot).paddingTop) : 0
+          return { inlineTop, rootPadTop }
+        })
+        expect(
+          safeAreaState.inlineTop,
+          `${device.name}: 禁止在 documentElement 行内样式将 --safe-area-top 硬编码为 0px`,
+        ).not.toBe('0px')
+        expect(
+          safeAreaState.rootPadTop,
+          `${device.name}: .studio-root 顶部安全区内边距必须 >= ${device.safeArea.top}px`,
+        ).toBeGreaterThanOrEqual(device.safeArea.top - 1)
+      }
+
+      if (device.formFactor === 'phone') {
+        const mobileTopbar = page.locator('[data-mobile-topbar]')
+        await assertOutsideSafeArea(mobileTopbar, device, '手机顶部导航栏 [data-mobile-topbar]', page)
+      }
 
       if (device.id === 'macos-laptop') {
         const macHeader = page.locator('header[data-tauri-drag-region]')
@@ -295,6 +317,19 @@ for (const device of DEVICE_PROFILES) {
       await assertOutsideSafeArea(workspaceNavBtn, device, '导航「工作区」按钮', page)
       await interact(workspaceNavBtn, device.hasTouch)
       await expect(page.locator('[data-canvas-root]')).toBeVisible({ timeout: 15_000 })
+
+      if (device.formFactor === 'phone') {
+        const drawerBtn = page.getByRole('button', { name: '打开项目抽屉' })
+        await assertOutsideSafeArea(drawerBtn, device, '工作区顶栏「打开项目抽屉」按钮', page)
+      } else {
+        const homeRailBtn = page.getByRole('button', { name: '首页' }).first()
+        await assertOutsideSafeArea(homeRailBtn, device, '平板/桌面左栏最顶部「首页」按钮', page)
+        const drawerToggleBtn =
+          device.formFactor === 'tablet'
+            ? page.getByRole('button', { name: '展开方案' }).first()
+            : page.getByRole('button', { name: '收起' }).first()
+        await assertOutsideSafeArea(drawerToggleBtn, device, '平板/桌面顶部方案抽屉切换按钮', page)
+      }
 
       // 2. 断言画布主视图零横向溢出，底部输入卡避开刘海/Home Indicator 安全区
       const inputCard = page.locator('[data-input-card]')
@@ -377,6 +412,18 @@ for (const device of DEVICE_PROFILES) {
       await assertOutsideSafeArea(closeSettingsBtn, device, '设置弹窗关闭按钮', page)
       await interact(closeSettingsBtn, device.hasTouch)
       await expect(settingsDialog).toBeHidden()
+
+      // 6. 打开涂鸦画板全屏弹窗 (EditorShell)，校验手机/平板/桌面顶部工具栏与底部完成栏绝不侵入安全区
+      const sketchTrigger = page.getByRole('button', { name: '打开画板' }).first()
+      if (await sketchTrigger.isVisible()) {
+        await assertOutsideSafeArea(sketchTrigger, device, '输入栏「打开画板」按钮', page)
+        await interact(sketchTrigger, device.hasTouch)
+        const closeSketchBtn = page.getByRole('button', { name: '关闭' }).first()
+        await assertOutsideSafeArea(closeSketchBtn, device, '画板弹窗顶部「关闭」按钮', page)
+        const confirmSketchBtn = page.getByRole('button', { name: '完成' }).first()
+        await assertOutsideSafeArea(confirmSketchBtn, device, '画板弹窗底部「完成」按钮', page)
+        await interact(closeSketchBtn, device.hasTouch)
+      }
       } finally {
         await context.close()
       }

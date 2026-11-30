@@ -1,6 +1,7 @@
+// @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { apiFetch, FetchConnectError } from './platform'
+import { apiFetch, applySafeAreaInsets, FetchConnectError } from './platform'
 
 const invoke = vi.hoisted(() => vi.fn())
 // 替换 FinalizationRegistry，用来检查登记、注销，并模拟回收
@@ -223,3 +224,28 @@ describe('apiFetch（客户端）', () => {
     await expect(hung).rejects.toMatchObject({ name: 'AbortError', message: '连接超时' })
   })
 })
+
+describe('applySafeAreaInsets（跨端状态栏与手势条安全区桥接）', () => {
+  it('自动清理遗留的 --safe-area-top: 0px 行内覆盖，并响应原生 siluna:safe-area-insets 事件', () => {
+    const rootStyle = document.documentElement.style
+    rootStyle.setProperty('--safe-area-top', '0px')
+
+    applySafeAreaInsets({ top: 32, bottom: 24, left: 0, right: 0 })
+
+    expect(rootStyle.getPropertyValue('--safe-area-top')).toBe('')
+    expect(rootStyle.getPropertyValue('--safe-area-inset-top')).toBe('32px')
+    expect(rootStyle.getPropertyValue('--safe-area-inset-bottom')).toBe('24px')
+
+    window.dispatchEvent(
+      new CustomEvent('siluna:safe-area-insets', {
+        detail: { top: 36, bottom: 28, left: 4, right: 4 },
+      }),
+    )
+
+    expect(rootStyle.getPropertyValue('--safe-area-inset-top')).toBe('36px')
+    expect(rootStyle.getPropertyValue('--safe-area-inset-bottom')).toBe('28px')
+    expect(rootStyle.getPropertyValue('--safe-area-inset-left')).toBe('4px')
+    expect(rootStyle.getPropertyValue('--safe-area-inset-right')).toBe('4px')
+  })
+})
+

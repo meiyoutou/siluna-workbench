@@ -11,7 +11,7 @@ import '@fontsource/space-grotesk/500.css'
 import '@fontsource/space-grotesk/600.css'
 import './index.css'
 import { getProxySetting } from './lib/networkProxy'
-import { installBrowserBehaviorGuards, installExternalLinkHandler, isTauri, TITLEBAR_HEIGHT } from './lib/platform'
+import { applySafeAreaInsets, installBrowserBehaviorGuards, installExternalLinkHandler, isTauri, TITLEBAR_HEIGHT } from './lib/platform'
 import { installTauriLog } from './lib/tauriLog'
 import { installTauriStorageFlush, loadTauriStorage } from './lib/tauriStorage'
 import { installMobileViewportGuards } from './lib/viewport'
@@ -35,7 +35,10 @@ if (isTauri) {
   installTauriLog()
   installExternalLinkHandler()
   installBrowserBehaviorGuards()
-  document.documentElement.style.setProperty('--safe-area-top', `${TITLEBAR_HEIGHT}px`)
+  if (TITLEBAR_HEIGHT > 0) {
+    document.documentElement.style.setProperty('--titlebar-height', `${TITLEBAR_HEIGHT}px`)
+  }
+  applySafeAreaInsets()
   // 预先读取代理设置，打开设置时不必等待；失败时由设置页重新读取并显示原因
   void getProxySetting().catch((err) => console.warn('预读代理设置失败：', err))
 }

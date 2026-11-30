@@ -47,7 +47,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
     <header
       onMouseDown={onTitleBarMouseDown}
       data-tauri-drag-region
-      className={`ui-scale-chrome relative z-40 hidden min-[680px]:flex w-full shrink-0 select-none items-center justify-between border-b border-black/[0.04] bg-white/70 px-3 text-slate-700 backdrop-blur-md transition-colors dark:border-white/[0.05] dark:bg-[#10121a]/70 dark:text-slate-300 ${
+      className={`ui-scale-chrome relative z-[90] hidden min-[680px]:flex w-full shrink-0 select-none items-center justify-between border-b border-black/[0.04] bg-white/70 px-3 text-slate-700 backdrop-blur-md transition-colors dark:border-white/[0.05] dark:bg-[#10121a]/70 dark:text-slate-300 ${
         useMacOverlay ? 'h-[38px] pl-[76px]' : 'h-[36px]'
       }`}
     >

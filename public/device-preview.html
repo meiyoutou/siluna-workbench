@@ -516,6 +516,9 @@
         }
 
         const root = doc.documentElement;
+        if (root.style.getPropertyValue('--safe-area-top') === '0px') {
+          root.style.removeProperty('--safe-area-top');
+        }
         if (dev.isMobile) {
           root.style.setProperty('--safe-area-inset-top', `${dev.safeTop}px`);
           root.style.setProperty('--safe-area-inset-bottom', `${dev.safeBottom}px`);

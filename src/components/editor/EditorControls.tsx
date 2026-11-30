@@ -16,9 +16,9 @@ export function getEditorToolButtonClass(active: boolean) {
 
 export function EditorShell({ onBackdropClick, children }: { onBackdropClick: () => void; children: ReactNode }) {
   return (
-    <div data-no-drag-select className="fixed inset-0 z-[80] flex items-center justify-center sm:p-4">
+    <div data-no-drag-select className="fixed inset-0 z-[80] flex items-center justify-center sm:studio-modal-safe-inset">
       <div className="absolute inset-0 bg-black/40 backdrop-blur-sm animate-overlay-in" onClick={onBackdropClick} />
-      <div className="relative z-10 flex h-full w-full flex-col overflow-hidden bg-white shadow-2xl animate-modal-in dark:bg-gray-900 sm:h-[min(92vh,920px)] sm:max-w-5xl sm:rounded-3xl sm:border sm:border-white/50 sm:ring-1 sm:ring-black/5 sm:dark:border-white/[0.08] sm:dark:ring-white/10">
+      <div className="relative z-10 flex h-full w-full flex-col overflow-hidden bg-white pt-[var(--safe-area-top,env(safe-area-inset-top,0px))] pb-[max(4px,var(--safe-area-bottom,env(safe-area-inset-bottom,0px)))] shadow-2xl animate-modal-in dark:bg-gray-900 sm:h-[min(92vh,920px)] sm:max-h-full sm:max-w-5xl sm:rounded-3xl sm:border sm:border-white/50 sm:pt-0 sm:pb-0 sm:ring-1 sm:ring-black/5 sm:dark:border-white/[0.08] sm:dark:ring-white/10">
         {children}
       </div>
     </div>

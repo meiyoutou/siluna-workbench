@@ -243,11 +243,11 @@ export function SkillPickerModal({ onClose, onApply, onApplyAndGenerate, onSave,
   }
 
   return (
-    <div className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm" onClick={onClose}>
+    <div className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-black/50 studio-modal-safe-inset backdrop-blur-sm" onClick={onClose}>
       <div
         data-skill-picker
-        style={{ height: 'min(640px, 86vh)' }}
-        className="flex w-[880px] max-w-[96vw] flex-col overflow-hidden rounded-2xl border border-black/10 bg-white text-slate-800 shadow-2xl dark:border-white/15 dark:bg-[#161822] dark:text-slate-100"
+        style={{ height: 'min(640px, 100%)' }}
+        className="flex max-h-full w-[880px] max-w-[96vw] flex-col overflow-hidden rounded-2xl border border-black/10 bg-white text-slate-800 shadow-2xl dark:border-white/15 dark:bg-[#161822] dark:text-slate-100"
         onClick={(event) => event.stopPropagation()}
       >
         <header className="flex h-12 shrink-0 items-center gap-3 border-b border-black/[0.06] px-4 dark:border-white/[0.08]">
