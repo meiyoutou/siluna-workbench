@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUp, BookmarkPlus, Check, ChevronDown, Plus, Sparkles, Trash2, X } from 'lucide-react'
+import { AlertCircle, ArrowRight, ArrowUp, BookOpen, BookmarkPlus, Check, CheckCircle2, ChevronDown, ChevronUp, KeyRound, Plus, Sparkles, Trash2, Wallet, X } from 'lucide-react'
 import { useCloseOnEscape } from '../../hooks/useCloseOnEscape'
 import type { GenerationParams } from '../types'
 import type { Skill, SkillSlotValue } from '../../types'
 import { useStore } from '../../store'
+import { isImageModelConfigured } from '../../lib/apiProfiles'
 import { Menu as PopMenu } from '../../ui'
 import SizePickerModal from '../../components/SizePickerModal'
 import { getAtImageQuery, imageMentionMatches } from '../../lib/promptImageMentions'
@@ -138,6 +139,29 @@ export function HomeHubView({
     overrides: skillOverrides,
   }), activeSkillId)
   const customAppName = useStore((s) => s.settings.customAppName?.trim())
+  const settings = useStore((s) => s.settings)
+  const openModelConfigWithHighlight = useStore((s) => s.openModelConfigWithHighlight)
+  const setShowSettings = useStore((s) => s.setShowSettings)
+  const tasksCount = useStore((s) => s.tasks.length)
+  const isModelConfigured = isImageModelConfigured(settings)
+  const [guideCollapsed, setGuideCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('siluna_beginner_guide_collapsed_v1') === '1'
+    } catch {
+      return false
+    }
+  })
+  const toggleGuideCollapsed = () => {
+    setGuideCollapsed((prev) => {
+      const next = !prev
+      try {
+        localStorage.setItem('siluna_beginner_guide_collapsed_v1', next ? '1' : '0')
+      } catch {
+        // ignore storage error
+      }
+      return next
+    })
+  }
   const canGenerate = Boolean(prompt.trim() || activeSkill) && !isGenerating
   const sizeLabel = sizeOptions.find((item) => item.res === params.dimension)?.label ?? params.dimension
 
@@ -265,11 +289,11 @@ export function HomeHubView({
   }
 
   return (
-    <div className="relative flex h-full w-full select-none flex-col items-center justify-center overflow-hidden bg-[#f3f4f8] px-6 transition-colors dark:bg-[#0c0e14]">
-      <div data-home-glow className="pointer-events-none absolute left-1/2 top-1/3 h-[340px] w-[720px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-gradient-to-tr from-slate-400/[0.07] via-slate-300/[0.04] to-transparent blur-3xl" />
+    <div className="relative flex h-full w-full select-none flex-col items-center overflow-y-auto overflow-x-hidden bg-[#f3f4f8] px-4 py-6 sm:px-6 transition-colors dark:bg-[#0c0e14]">
+      <div data-home-glow className="pointer-events-none absolute left-1/2 top-1/3 h-[340px] w-[720px] max-w-full -translate-x-1/2 -translate-y-1/2 rounded-full bg-gradient-to-tr from-slate-400/[0.07] via-slate-300/[0.04] to-transparent blur-3xl" />
 
-      <div data-home-stage className="relative z-10 flex w-full max-w-[780px] -translate-y-6 flex-col items-center gap-8">
-        <div className="flex flex-col items-center gap-3 text-center">
+      <div data-home-stage className="relative z-10 my-auto flex w-full max-w-[780px] flex-col items-center gap-5 sm:gap-6">
+        <div className="flex flex-col items-center gap-2.5 text-center">
           <h1 className="font-display text-balance bg-gradient-to-br from-slate-950 via-slate-800 to-slate-500 bg-clip-text text-[26px] font-black leading-[1.18] tracking-tight text-transparent drop-shadow-sm dark:from-white dark:via-slate-200 dark:to-slate-500 sm:text-[34px] lg:text-[42px]">
             让每一个画面构想，在此精准呈现
           </h1>
@@ -277,6 +301,29 @@ export function HomeHubView({
             输入一段画面描述，秒级生成高保真图像
           </p>
         </div>
+
+        {!isModelConfigured && (
+          <div
+            data-unconfigured-model-reminder
+            className="flex w-full flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-amber-500/35 bg-amber-500/[0.09] px-4 py-2.5 text-caption text-amber-900 shadow-xs dark:border-amber-400/30 dark:bg-amber-500/[0.12] dark:text-amber-200"
+          >
+            <div className="flex min-w-0 items-center gap-2">
+              <AlertCircle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-300" />
+              <span className="font-medium">
+                还未配置生图模型：请先填写 API Key 并勾选要使用的画图模型后再开始生图
+              </span>
+            </div>
+            <button
+              type="button"
+              data-goto-model-config
+              onClick={openModelConfigWithHighlight}
+              className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-full bg-amber-600 px-3.5 text-caption font-semibold text-white shadow-xs transition hover:bg-amber-700 active:scale-[0.98] dark:bg-amber-400 dark:text-slate-950 dark:hover:bg-amber-300"
+            >
+              <span>一键去配置</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
 
         <input
           id="home-prompt-ref-upload"
@@ -997,6 +1044,141 @@ export function HomeHubView({
             </div>
           </div>
         </div>
+
+        {/* 现有界面内嵌式新手指南：3 步快速上手 */}
+        <section
+          data-beginner-guide
+          aria-label="新手指南"
+          className="w-full rounded-2xl border border-black/[0.06] bg-white/85 p-3.5 sm:p-4 shadow-xs backdrop-blur-md transition-all dark:border-white/[0.07] dark:bg-[#141620]/85"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-black text-white dark:bg-white dark:text-black">
+                <BookOpen className="h-3.5 w-3.5" />
+              </span>
+              <div className="flex flex-wrap items-center gap-2 min-w-0">
+                <h2 className="text-caption font-bold text-slate-900 dark:text-white">
+                  新手指南 · 3 步快速上手
+                </h2>
+                <span className="rounded-full bg-black/[0.05] px-2 py-0.5 text-micro font-medium text-slate-600 dark:bg-white/[0.08] dark:text-slate-300">
+                  已完成 {(isModelConfigured ? 1 : 0) + (prompt.trim() || activeSkill ? 1 : 0) + (tasksCount > 0 ? 1 : 0)}/3
+                </span>
+              </div>
+            </div>
+            <button
+              type="button"
+              data-beginner-guide-toggle
+              onClick={toggleGuideCollapsed}
+              className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2 text-caption font-medium text-slate-500 transition hover:bg-black/[0.05] hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/[0.08] dark:hover:text-white"
+            >
+              <span>{guideCollapsed ? '展开指南' : '收起'}</span>
+              {guideCollapsed ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronUp className="h-3.5 w-3.5" />}
+            </button>
+          </div>
+
+          {!guideCollapsed && (
+            <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+              {/* Step 1 */}
+              <div className="flex flex-col justify-between gap-2.5 rounded-xl border border-black/[0.05] bg-[#f8f9fc] p-3 dark:border-white/[0.06] dark:bg-white/[0.03]">
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="inline-flex items-center gap-1.5 text-caption font-bold text-slate-900 dark:text-white">
+                      <KeyRound className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
+                      <span>1. 配置生图模型</span>
+                    </span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-micro font-semibold ${
+                        isModelConfigured
+                          ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                          : 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
+                      }`}
+                    >
+                      {isModelConfigured ? '已就绪' : '待配置'}
+                    </span>
+                  </div>
+                  <p className="text-micro leading-relaxed text-slate-500 dark:text-slate-400">
+                    填写接口地址与 <code className="font-mono">sk-</code> 密钥，点击「测试连接并获取模型」后勾选画图模型保存。
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={openModelConfigWithHighlight}
+                  className="inline-flex h-7 w-fit cursor-pointer items-center gap-1 rounded-lg bg-black/[0.06] px-2.5 text-micro font-semibold text-slate-800 transition hover:bg-black/[0.1] dark:bg-white/[0.09] dark:text-slate-100 dark:hover:bg-white/[0.15]"
+                >
+                  <span>{isModelConfigured ? '查看 / 切换模型配置' : '去高亮配置模型'}</span>
+                  <ArrowRight className="h-3 w-3" />
+                </button>
+              </div>
+
+              {/* Step 2 */}
+              <div className="flex flex-col justify-between gap-2.5 rounded-xl border border-black/[0.05] bg-[#f8f9fc] p-3 dark:border-white/[0.06] dark:bg-white/[0.03]">
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="inline-flex items-center gap-1.5 text-caption font-bold text-slate-900 dark:text-white">
+                      <Sparkles className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
+                      <span>2. 选技能或填提示词</span>
+                    </span>
+                    {(prompt.trim() || activeSkill) && (
+                      <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-500/15 px-2 py-0.5 text-micro font-semibold text-emerald-700 dark:text-emerald-300">
+                        <CheckCircle2 className="h-3 w-3" />
+                        <span>已填入</span>
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-micro leading-relaxed text-slate-500 dark:text-slate-400">
+                    内置 27 个专业生图技能模板，支持上传多张参考图并在输入框用 <code className="font-mono">@图1</code> 精准引用。
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setShowSkillPicker(true)}
+                    className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg bg-black/[0.06] px-2.5 text-micro font-semibold text-slate-800 transition hover:bg-black/[0.1] dark:bg-white/[0.09] dark:text-slate-100 dark:hover:bg-white/[0.15]"
+                  >
+                    <span>浏览技能模板</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-beginner-fill-demo
+                    onClick={() => {
+                      setPrompt('清晨阳光穿过玻璃花房，丁达尔光束，极简建筑摄影，8K 细腻光影')
+                      textareaRef.current?.focus()
+                    }}
+                    className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border border-black/[0.08] px-2.5 text-micro font-medium text-slate-600 transition hover:bg-black/[0.04] hover:text-slate-900 dark:border-white/[0.1] dark:text-slate-300 dark:hover:bg-white/[0.06] dark:hover:text-white"
+                  >
+                    <span>填入示例词</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Step 3 */}
+              <div className="flex flex-col justify-between gap-2.5 rounded-xl border border-black/[0.05] bg-[#f8f9fc] p-3 dark:border-white/[0.06] dark:bg-white/[0.03]">
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="inline-flex items-center gap-1.5 text-caption font-bold text-slate-900 dark:text-white">
+                      <Wallet className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
+                      <span>3. 画布接图与账单保障</span>
+                    </span>
+                    <span className="rounded-full bg-black/[0.06] px-2 py-0.5 text-micro font-medium text-slate-600 dark:bg-white/[0.08] dark:text-slate-300">
+                      防丢图
+                    </span>
+                  </div>
+                  <p className="text-micro leading-relaxed text-slate-500 dark:text-slate-400">
+                    请求超时支持后台自动接图并替换报错，或一键退费关闭订单（未成功不计费 ¥0.00）。
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowSettings(true, 'billing')}
+                  className="inline-flex h-7 w-fit cursor-pointer items-center gap-1 rounded-lg bg-black/[0.06] px-2.5 text-micro font-semibold text-slate-800 transition hover:bg-black/[0.1] dark:bg-white/[0.09] dark:text-slate-100 dark:hover:bg-white/[0.15]"
+                >
+                  <span>查看账单与额度</span>
+                  <ArrowRight className="h-3 w-3" />
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
       </div>
 
       {showSizePicker && (

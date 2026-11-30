@@ -187,7 +187,7 @@ import { getFalQueuedImageResult } from './lib/falAiImageApi'
 import { getCustomQueuedImageResult } from './lib/openaiCompatibleImageApi'
 import { ensureImageCached } from './lib/imageCache'
 import { removeKeyedBackgroundFromDataUrl } from './lib/transparentImage'
-import { addImageFromFile, clearData, clearFailedTasks, createInputImageFromFile, deleteFavoriteCollection, editOutputs, getErrorToastMessage, getPersistedState, getTaskApiProfile, importData, initStore, isRestoreWriteLocked, moveTasksToWorkspace, regenerateAgentAssistantMessage, removeMultipleTasks, removeTask, restoreExplicitPresetConfig, retryTask, reuseConfig, stopAgentResponse, stopBatchPrompts, stopTask, submitAgentMessage, submitTask, taskMatchesFilterStatus, taskMatchesSearchQuery, updateTaskCanvas, updateTaskInStore, updateTasksFavoriteCollections, useStore, withInputPending } from './store'
+import { addImageFromFile, clearData, clearFailedTasks, closeTimedOutTaskOrder, createInputImageFromFile, deleteFavoriteCollection, editOutputs, getErrorToastMessage, getPersistedState, getTaskApiProfile, importData, initStore, isRestoreWriteLocked, moveTasksToWorkspace, regenerateAgentAssistantMessage, removeMultipleTasks, removeTask, restoreExplicitPresetConfig, retryTask, reuseConfig, stopAgentResponse, stopBatchPrompts, stopTask, submitAgentMessage, submitTask, taskMatchesFilterStatus, taskMatchesSearchQuery, updateTaskCanvas, updateTaskInStore, updateTasksFavoriteCollections, useStore, withInputPending } from './store'
 
 const commitTaskDeletionImplementation = vi.mocked(commitTaskDeletion).getMockImplementation()!
 const deleteDbImageImplementation = vi.mocked(deleteDbImage).getMockImplementation()!
@@ -7155,6 +7155,99 @@ describe('task failure notification', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('replaces the timeout error with the returned image when an already-sent request resolves after watchdog timeout', async () => {
+    vi.useFakeTimers()
+    try {
+      const timeoutProfile = createDefaultOpenAIProfile({ id: 'timeout-recover-profile', apiKey: 'test-key', timeout: 1 })
+      useStore.setState({ settings: normalizeSettings({ ...useStore.getState().settings, profiles: [timeoutProfile], activeProfileId: timeoutProfile.id }) })
+      const request = deferred<Awaited<ReturnType<typeof callImageApi>>>()
+      vi.mocked(callImageApi).mockImplementationOnce(() => request.promise)
+
+      await submitTask()
+      await vi.waitFor(() => expect(callImageApi).toHaveBeenCalledOnce())
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(useStore.getState().tasks[0]).toMatchObject({
+        status: 'error',
+        timeoutPendingRecovery: true,
+        orderClosed: false,
+      })
+
+      request.resolve({
+        images: ['data:image/png;base64,recovered-img-1024x1024'],
+        actualParams: {},
+        actualParamsList: [],
+        revisedPrompts: [],
+      })
+      await vi.advanceTimersByTimeAsync(20)
+      await vi.waitFor(() =>
+        expect(useStore.getState().tasks[0]).toMatchObject({
+          status: 'done',
+          error: null,
+          timeoutPendingRecovery: false,
+          orderClosed: false,
+        }),
+      )
+      expect(useStore.getState().tasks[0].outputImages).toHaveLength(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('closes a timed-out task order with zero charge and ignores any late response', async () => {
+    vi.useFakeTimers()
+    try {
+      const timeoutProfile = createDefaultOpenAIProfile({ id: 'timeout-close-profile', apiKey: 'test-key', timeout: 1 })
+      useStore.setState({ settings: normalizeSettings({ ...useStore.getState().settings, profiles: [timeoutProfile], activeProfileId: timeoutProfile.id }) })
+      const request = deferred<Awaited<ReturnType<typeof callImageApi>>>()
+      vi.mocked(callImageApi).mockImplementationOnce(() => request.promise)
+
+      await submitTask()
+      await vi.waitFor(() => expect(callImageApi).toHaveBeenCalledOnce())
+      await vi.advanceTimersByTimeAsync(1000)
+      const timedOutTask = useStore.getState().tasks[0]
+      expect(timedOutTask).toMatchObject({ status: 'error', timeoutPendingRecovery: true })
+
+      const closed = await closeTimedOutTaskOrder(timedOutTask.id)
+      expect(closed).toBe(true)
+      expect(useStore.getState().tasks[0]).toMatchObject({
+        status: 'error',
+        timeoutPendingRecovery: false,
+        orderClosed: true,
+        error: '已退费关闭订单（未产生扣费 ¥0.00，底层连接已彻底关闭）。',
+      })
+
+      request.resolve({
+        images: ['data:image/png;base64,late-img-1024x1024'],
+        actualParams: {},
+        actualParamsList: [],
+        revisedPrompts: [],
+      })
+      await vi.advanceTimersByTimeAsync(20)
+      expect(useStore.getState().tasks[0]).toMatchObject({
+        status: 'error',
+        orderClosed: true,
+        outputImages: [],
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('only enables modelConfigGuideHighlight when opened from the unconfigured-model reminder', () => {
+    useStore.getState().setShowSettings(true, 'api')
+    expect(useStore.getState().showSettings).toBe(true)
+    expect(useStore.getState().modelConfigGuideHighlight).toBe(false)
+
+    useStore.getState().setShowSettings(false)
+    useStore.getState().openModelConfigWithHighlight()
+    expect(useStore.getState().showSettings).toBe(true)
+    expect(useStore.getState().settingsTabRequest).toBe('api')
+    expect(useStore.getState().modelConfigGuideHighlight).toBe(true)
+
+    useStore.getState().setShowSettings(false)
+    expect(useStore.getState().modelConfigGuideHighlight).toBe(false)
   })
 
   it('only reports the Agent round when its image task fails', async () => {

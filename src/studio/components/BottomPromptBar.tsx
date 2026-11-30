@@ -1,5 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
+  AlertCircle,
+  ArrowRight,
   ChevronDown,
   Plus,
   ArrowUp,
@@ -15,6 +17,7 @@ import {
 import { useCloseOnEscape } from '../../hooks/useCloseOnEscape';
 import type { GenerationParams, ReferenceImage } from '../types.ts';
 import type { Skill, SkillSlotValue } from '../../types';
+import { isImageModelConfigured } from '../../lib/apiProfiles';
 import { getAtImageQuery, imageMentionMatches } from '../../lib/promptImageMentions';
 import { normalizeDeepLinkDimension, normalizeDeepLinkQuality, parseGenerateDeepLink } from '../../lib/importLink';
 import { MAX_PROMPT_LENGTH, clampPrompt } from '../../lib/promptLimits';
@@ -173,6 +176,9 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
   const setActiveSkillId = useStore((s) => s.setActiveSkillId);
   const setSkillSlotValues = useStore((s) => s.setSkillSlotValues);
   const clearSkillChip = useStore((s) => s.clearSkillChip);
+  const settings = useStore((s) => s.settings);
+  const openModelConfigWithHighlight = useStore((s) => s.openModelConfigWithHighlight);
+  const isModelConfigured = isImageModelConfigured(settings);
   const mineSkills = useCapabilitySkillStore((s) => s.mine);
   const promptSkills = useSkillStore((s) => s.skills);
   const skillOverrides = useCapabilitySkillStore((s) => s.builtinOverrides);
@@ -448,6 +454,27 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
         onChange={(e) => { void handleFileUpload(e); }}
         className="sr-only"
       />
+
+      {!isModelConfigured && (
+        <div
+          data-unconfigured-model-reminder
+          className="pointer-events-auto mb-1.5 flex items-center justify-between gap-2 rounded-xl border border-amber-500/35 bg-amber-50/95 px-3 py-1.5 text-caption text-amber-900 shadow-xs backdrop-blur-md dark:border-amber-400/30 dark:bg-[#221c12]/95 dark:text-amber-200"
+        >
+          <div className="flex min-w-0 items-center gap-1.5">
+            <AlertCircle className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-300" />
+            <span className="truncate font-medium">还未配置生图模型 · 请先配置 API Key 与画图模型</span>
+          </div>
+          <button
+            type="button"
+            data-goto-model-config
+            onClick={openModelConfigWithHighlight}
+            className="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-full bg-amber-600 px-2.5 text-micro font-semibold text-white transition hover:bg-amber-700 dark:bg-amber-400 dark:text-slate-950 dark:hover:bg-amber-300"
+          >
+            <span>去配置</span>
+            <ArrowRight className="h-3 w-3" />
+          </button>
+        </div>
+      )}
 
       {/* Upward Drag Gripper Bar (Minimalist Monochrome, Touch + Mouse compatible) */}
       <div

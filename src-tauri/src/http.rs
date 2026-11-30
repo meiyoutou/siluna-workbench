@@ -249,7 +249,7 @@ fn build(
         headers.insert(CONTENT_LENGTH, HeaderValue::from_static("0"));
     }
     // 每次新建客户端：系统代理和应用内的代理设置变化后的请求立即生效，取消时连接不会留在连接池中
-    let client = build_client(route, std::time::Duration::from_secs(15))?;
+    let client = build_client(route, std::time::Duration::from_secs(30))?;
     let proxied = route.proxies(&url);
     let req = client.request(method, url).headers(headers);
     Ok((if body.is_empty() { req } else { req.body(body) }, proxied))

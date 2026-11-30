@@ -23,6 +23,8 @@ export interface CallApiOptions {
   inputImageUrls?: (string | null)[]
   /** 用户停止任务时触发，支持 abort 的 provider 会中断请求 */
   signal?: AbortSignal
+  /** 软超时宽限毫秒数：由外层 watchdog 先进入超时状态，底层连接继续保持挂起以接收可能延迟返回的图像 */
+  softTimeoutGraceMs?: number
   maskDataUrl?: string
   skipCodexCliSizePrompt?: boolean
   onFalRequestEnqueued?: (request: { requestId: string; endpoint: string }) => void

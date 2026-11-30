@@ -279,7 +279,26 @@ for (const device of DEVICE_PROFILES) {
       await page.goto('/')
       await expect(page.getByRole('heading', { name: /让每一个画面构想/ })).toBeVisible({ timeout: 30_000 })
 
-      // 0. 断言首页零横向溢出，校验根级安全区变量未被 0px 覆盖，且 macOS 专属沉浸顶栏为红黄绿灯留足 76px
+      // 0. 断言首页内嵌新手指南与未配置生图模型提醒可见，一键跳转配置仅在该入口触发高亮框与引导文字
+      await expect(page.locator('[data-beginner-guide]')).toBeVisible()
+      const unconfiguredReminder = page.locator('[data-unconfigured-model-reminder]').first()
+      await expect(unconfiguredReminder).toBeVisible()
+      const gotoModelConfigBtn = unconfiguredReminder.locator('[data-goto-model-config]')
+      await assertOutsideSafeArea(gotoModelConfigBtn, device, '首页「一键去配置」按钮', page)
+      await interact(gotoModelConfigBtn, device.hasTouch)
+
+      const highlightedSettingsDialog = page.getByRole('dialog', { name: '设置' })
+      await expect(highlightedSettingsDialog).toBeVisible()
+      await expect(highlightedSettingsDialog.locator('[data-model-config-highlight-banner]')).toBeVisible()
+      await expect(
+        highlightedSettingsDialog.locator('[data-model-config-box][data-highlighted="true"]'),
+      ).toBeVisible()
+      const closeHighlightedSettingsBtn = highlightedSettingsDialog.getByRole('button', { name: '关闭设置' })
+      await assertOutsideSafeArea(closeHighlightedSettingsBtn, device, '高亮设置弹窗关闭按钮', page)
+      await interact(closeHighlightedSettingsBtn, device.hasTouch)
+      await expect(highlightedSettingsDialog).toBeHidden()
+
+      // 断言首页零横向溢出，校验根级安全区变量未被 0px 覆盖，且 macOS 专属沉浸顶栏为红黄绿灯留足 76px
       const homeOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
       expect(homeOverflow).toBeLessThanOrEqual(1)
 
@@ -406,6 +425,10 @@ for (const device of DEVICE_PROFILES) {
       await expect(settingsDialog).toBeVisible()
       await expect(page.locator('[data-billing-panel]')).toBeVisible()
       await expect(page.getByText('已成功扣费流水明细')).toBeVisible()
+      // 切换到 API 配置页签，验证非提醒入口进入时不显示专属高亮条与高亮框
+      await interact(settingsDialog.getByRole('button', { name: 'API 配置' }), device.hasTouch)
+      await expect(settingsDialog.locator('[data-model-config-highlight-banner]')).toHaveCount(0)
+      await expect(settingsDialog.locator('[data-model-config-box][data-highlighted="false"]')).toBeVisible()
       const settingsOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
       expect(settingsOverflow).toBeLessThanOrEqual(1)
 

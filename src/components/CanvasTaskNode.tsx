@@ -4,7 +4,7 @@ import {
   BookmarkPlus, Copy, Download, ImagePlus, Info, MoreHorizontal, RefreshCw, RotateCcw, Trash2, Wand2,
 } from 'lucide-react'
 import type { TaskRecord } from '../types'
-import { useStore } from '../store'
+import { useStore, closeTimedOutTaskOrder } from '../store'
 import { addTaskAsReference, deleteTask as removeTaskAction, editTaskOutputs, retryTaskAction, reuseTaskConfig, saveTaskAsSkill } from '../lib/taskActions'
 import { ensureImageThumbnailCached, subscribeImageThumbnail } from '../lib/imageCache'
 import { resizeNodeFromCorner } from '../lib/canvasNodes'
@@ -422,21 +422,53 @@ function CanvasTaskNode({ task, x, y, width, height, scale, selected, compact, s
             >
               ×
             </button>
-            <div className="mt-2 max-w-[85%] text-center text-caption leading-snug opacity-0 max-md:opacity-100 transition-opacity group-hover:opacity-100">
+            <div className="mt-2 max-w-[88%] text-center text-caption leading-snug opacity-0 max-md:opacity-100 transition-opacity group-hover:opacity-100">
               <p className="rounded bg-black/45 px-2 py-1 font-medium">{errorInfo?.title ?? '生成失败'}</p>
+              {task.timeoutPendingRecovery && (
+                <p
+                  data-timeout-recovery-status
+                  className="mt-1 rounded bg-amber-500/80 px-2 py-0.5 text-micro font-medium text-white"
+                >
+                  后台仍可接图 · 收到图像将自动替换报错
+                </p>
+              )}
+              {task.orderClosed && (
+                <p
+                  data-order-closed-badge
+                  className="mt-1 rounded bg-emerald-600/80 px-2 py-0.5 text-micro font-medium text-white"
+                >
+                  已退费关单 · 未扣费 ¥0.00
+                </p>
+              )}
               {errorInfo?.hint && <p className="mt-0.5 line-clamp-2 rounded bg-black/35 px-2 py-0.5 opacity-90">{errorInfo.hint}</p>}
-              <button
-                type="button"
-                onPointerDown={stop}
-                onClick={(event) => {
-                  event.stopPropagation()
-                  void navigator.clipboard.writeText(task.error || '生成失败')
-                  useStore.getState().showToast('错误信息已复制', 'success')
-                }}
-                className="mt-1 rounded bg-white/15 px-1.5 py-0.5 text-caption hover:bg-white/25"
-              >
-                复制错误
-              </button>
+              <div className="mt-1 flex flex-wrap items-center justify-center gap-1">
+                {!task.orderClosed && (task.timeoutPendingRecovery || /超时|timeout|timed out/i.test(task.error ?? '')) && (
+                  <button
+                    type="button"
+                    data-close-timeout-order
+                    onPointerDown={stop}
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      void closeTimedOutTaskOrder(task.id)
+                    }}
+                    className="rounded bg-amber-500/90 px-2 py-0.5 text-caption font-semibold text-white hover:bg-amber-600 cursor-pointer"
+                  >
+                    退费关闭订单
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onPointerDown={stop}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    void navigator.clipboard.writeText(task.error || '生成失败')
+                    useStore.getState().showToast('错误信息已复制', 'success')
+                  }}
+                  className="rounded bg-white/15 px-1.5 py-0.5 text-caption hover:bg-white/25 cursor-pointer"
+                >
+                  复制错误
+                </button>
+              </div>
             </div>
           </div>
         )}

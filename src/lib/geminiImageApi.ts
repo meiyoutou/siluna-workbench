@@ -141,7 +141,8 @@ async function requestOnce(profile: ApiProfile, options: CallApiOptions, signal:
 export async function callGeminiImageApi(options: CallApiOptions, profile: ApiProfile): Promise<CallApiResult> {
   const timeoutSeconds = profile.timeout > 0 ? profile.timeout : 600
   const controller = new AbortController()
-  const timeoutId = setTimeout(() => controller.abort(createRequestTimeoutError(timeoutSeconds)), timeoutSeconds * 1000)
+  const effectiveGeminiTimeoutMs = timeoutSeconds * 1000 + (options.softTimeoutGraceMs ?? 0)
+  const timeoutId = setTimeout(() => controller.abort(createRequestTimeoutError(timeoutSeconds)), effectiveGeminiTimeoutMs)
   const unlink = linkAbortSignal(controller, options.signal)
 
   try {

@@ -1004,6 +1004,12 @@ export function validateApiProfile(profile: ApiProfile): string | null {
   return null
 }
 
+/** 判断当前生效的生图模型配置是否已完整配置（含 API URL、API Key 与模型 ID） */
+export function isImageModelConfigured(settings: Partial<AppSettings> | unknown): boolean {
+  const profile = getActiveApiProfile(settings)
+  return validateApiProfile(profile) === null
+}
+
 function isDefaultOpenAIProfile(profile: ApiProfile): boolean {
   return profile.id === DEFAULT_OPENAI_PROFILE_ID &&
     profile.name === '默认' &&

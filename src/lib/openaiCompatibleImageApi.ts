@@ -501,7 +501,8 @@ async function callImagesApiSingle(opts: CallApiOptions, profile: ApiProfile): P
 
   const controller = new AbortController()
   const unlinkAbort = linkAbortSignal(controller, opts.signal)
-  const timeoutId = setTimeout(() => controller.abort(createRequestTimeoutError(profile.timeout)), profile.timeout * 1000)
+  const effectiveImagesTimeoutMs = profile.timeout * 1000 + (opts.softTimeoutGraceMs ?? 0)
+  const timeoutId = setTimeout(() => controller.abort(createRequestTimeoutError(profile.timeout)), effectiveImagesTimeoutMs)
 
   try {
     let response: Response
@@ -983,7 +984,8 @@ async function callCustomHttpImageApi(opts: CallApiOptions, profile: ApiProfile,
   const mime = MIME_MAP[params.output_format] || 'image/png'
   const controller = new AbortController()
   const unlinkAbort = linkAbortSignal(controller, opts.signal)
-  let timeoutId: ReturnType<typeof setTimeout> | null = setTimeout(() => controller.abort(createRequestTimeoutError(profile.timeout)), profile.timeout * 1000)
+  const effectiveCustomTimeoutMs = profile.timeout * 1000 + (opts.softTimeoutGraceMs ?? 0)
+  let timeoutId: ReturnType<typeof setTimeout> | null = setTimeout(() => controller.abort(createRequestTimeoutError(profile.timeout)), effectiveCustomTimeoutMs)
 
   try {
     const proxyConfig = readClientDevProxyConfig()
@@ -1088,7 +1090,8 @@ async function callResponsesImageApiSingle(opts: CallApiOptions, profile: ApiPro
   const requestHeaders = createRequestHeaders(profile)
   const controller = new AbortController()
   const unlinkAbort = linkAbortSignal(controller, opts.signal)
-  const timeoutId = setTimeout(() => controller.abort(createRequestTimeoutError(profile.timeout)), profile.timeout * 1000)
+  const effectiveResponsesTimeoutMs = profile.timeout * 1000 + (opts.softTimeoutGraceMs ?? 0)
+  const timeoutId = setTimeout(() => controller.abort(createRequestTimeoutError(profile.timeout)), effectiveResponsesTimeoutMs)
 
   try {
     if (opts.maskDataUrl) {

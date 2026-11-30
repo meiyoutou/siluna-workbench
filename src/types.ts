@@ -472,6 +472,10 @@ export interface TaskRecord {
   customTaskId?: string
   /** 自定义异步任务是否等待自动恢复 */
   customRecoverable?: boolean
+  /** 请求已发出但达到前端超时阈值，界面已展示超时状态但底层连接仍保持挂起等待延迟回图并自动替换报错 */
+  timeoutPendingRecovery?: boolean
+  /** 超时或失败订单已退费关闭（未产生扣费 ¥0.00，且底层连接已彻底断开） */
+  orderClosed?: boolean
   /** API 返回的实际生效参数，用于标记与请求值不一致的情况 */
   actualParams?: Partial<TaskParams>
   /** 输出图片对应的实际生效参数，key 为 outputImages 中的图片 id */

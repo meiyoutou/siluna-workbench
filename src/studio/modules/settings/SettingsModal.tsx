@@ -162,6 +162,7 @@ interface SettingsModalProps {
   onToggleTheme: () => void;
   onShowToast?: (msg: string) => void;
   initialTab?: SettingsTab;
+  highlightModelConfigGuide?: boolean;
 }
 
 type SettingsTab = 'api' | 'billing' | 'general' | 'appearance' | 'data' | 'about';
@@ -175,6 +176,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onToggleTheme,
   onShowToast,
   initialTab,
+  highlightModelConfigGuide = false,
 }) => {
   const [activeTab, setActiveTab] = useState<SettingsTab>(initialTab ?? 'api');
 
@@ -182,6 +184,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   useEffect(() => {
     if (isOpen && initialTab) setActiveTab(initialTab);
   }, [initialTab, isOpen]);
+
+  useEffect(() => {
+    if (!isOpen || !highlightModelConfigGuide) return;
+    setActiveTab('api');
+    const timer = window.setTimeout(() => {
+      apiKeyInputRef.current?.focus();
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [highlightModelConfigGuide, isOpen]);
 
   // API Profiles State (Persisted to localStorage)
   const [profiles, setProfiles] = useState<ApiProfile[]>(() => {
@@ -1408,17 +1419,48 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     )}
                   </section>
 
+                  {/* 仅从「未配置生图模型」提醒入口点击进入时展示的高亮引导条 */}
+                  {highlightModelConfigGuide && (
+                    <div
+                      data-model-config-highlight-banner
+                      className="rounded-2xl border-2 border-amber-500/80 bg-amber-500/[0.1] dark:bg-amber-500/[0.14] px-4 py-3.5 shadow-sm space-y-1.5"
+                    >
+                      <div className="flex items-center gap-2 text-body font-bold text-amber-900 dark:text-amber-200">
+                        <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-300 shrink-0" />
+                        <span>还未配置生图模型 · 请在下方高亮配置框完成 3 步设置</span>
+                      </div>
+                      <p className="text-caption text-amber-800/90 dark:text-amber-200/90">
+                        ① 确认或填写 API 地址 → ② 粘贴 <code className="font-mono font-semibold">sk-</code> 开头的 API Key 并点击「测试连接并获取模型」 → ③ 勾选画图模型后点击右下角「保存当前配置」即可开始生图。
+                      </p>
+                    </div>
+                  )}
+
                   {/* ZONE C: 小白向「1 → 2 → 3」引导流 */}
-                  <div className="rounded-2xl bg-white dark:bg-[#141620] border border-black/[0.06] dark:border-white/[0.07] soft-card-shadow divide-y divide-black/[0.05] dark:divide-white/[0.06]">
+                  <div
+                    data-model-config-box
+                    data-highlighted={highlightModelConfigGuide ? 'true' : 'false'}
+                    className={`rounded-2xl bg-white dark:bg-[#141620] soft-card-shadow divide-y divide-black/[0.05] dark:divide-white/[0.06] transition-all ${
+                      highlightModelConfigGuide
+                        ? 'border-2 border-amber-500 ring-4 ring-amber-500/20 dark:border-amber-400 dark:ring-amber-400/20'
+                        : 'border border-black/[0.06] dark:border-white/[0.07]'
+                    }`}
+                  >
                     {/* STEP 1: 服务地址与名称 */}
                     <div className="p-5 space-y-4">
-                      <div className="flex items-center gap-3">
-                        <span className="w-6 h-6 rounded-full bg-black text-white dark:bg-white dark:text-black text-caption font-bold flex items-center justify-center shrink-0 tabular-nums">
-                          1
-                        </span>
-                        <h5 className="text-body font-bold text-slate-900 dark:text-white">
-                          第 1 步 · 填写配置名称与接口地址
-                        </h5>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-3">
+                          <span className="w-6 h-6 rounded-full bg-black text-white dark:bg-white dark:text-black text-caption font-bold flex items-center justify-center shrink-0 tabular-nums">
+                            1
+                          </span>
+                          <h5 className="text-body font-bold text-slate-900 dark:text-white">
+                            第 1 步 · 填写配置名称与接口地址
+                          </h5>
+                        </div>
+                        {highlightModelConfigGuide && (
+                          <span className="px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-300 text-micro font-semibold">
+                            必填项 · 填写服务商接口地址
+                          </span>
+                        )}
                       </div>
 
                       <div className="pl-9 space-y-3.5">
@@ -1474,7 +1516,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                               }
                             }}
                             placeholder="https://api.openai.com/v1"
-                            className="w-full h-10 px-3.5 rounded-xl border border-black/[0.08] dark:border-white/[0.1] bg-[#f8f9fc] dark:bg-[#1a1d2a] font-mono text-caption text-slate-900 dark:text-white outline-none focus:border-black/40 dark:focus:border-white/40 transition"
+                            className={`w-full h-10 px-3.5 rounded-xl border bg-[#f8f9fc] dark:bg-[#1a1d2a] font-mono text-caption text-slate-900 dark:text-white outline-none focus:border-black/40 dark:focus:border-white/40 transition ${
+                              highlightModelConfigGuide
+                                ? 'border-amber-500/70 ring-2 ring-amber-500/15'
+                                : 'border-black/[0.08] dark:border-white/[0.1]'
+                            }`}
                           />
                         </div>
                       </div>
@@ -1482,13 +1528,20 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                     {/* STEP 2: 粘贴 Key 并测试获取可用模型 */}
                     <div className="p-5 space-y-4">
-                      <div className="flex items-center gap-3">
-                        <span className="w-6 h-6 rounded-full bg-black text-white dark:bg-white dark:text-black text-caption font-bold flex items-center justify-center shrink-0 tabular-nums">
-                          2
-                        </span>
-                        <h5 className="text-body font-bold text-slate-900 dark:text-white">
-                          第 2 步 · 粘贴 API Key 并测试获取模型
-                        </h5>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-3">
+                          <span className="w-6 h-6 rounded-full bg-black text-white dark:bg-white dark:text-black text-caption font-bold flex items-center justify-center shrink-0 tabular-nums">
+                            2
+                          </span>
+                          <h5 className="text-body font-bold text-slate-900 dark:text-white">
+                            第 2 步 · 粘贴 API Key 并测试获取模型
+                          </h5>
+                        </div>
+                        {highlightModelConfigGuide && (
+                          <span className="px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-300 text-micro font-semibold">
+                            重点 · 粘贴密钥后点击右侧「测试连接并获取模型」
+                          </span>
+                        )}
                       </div>
 
                       <div className="pl-9 space-y-3">
@@ -1512,7 +1565,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                 }
                               }}
                               placeholder="在此粘贴 sk- 开头的密钥..."
-                              className="w-full h-10 pl-3.5 pr-20 rounded-xl border border-black/[0.08] dark:border-white/[0.1] bg-[#f8f9fc] dark:bg-[#1a1d2a] font-mono text-caption text-slate-900 dark:text-white outline-none focus:border-black/50 dark:focus:border-white/50 focus:ring-2 focus:ring-black/[0.06] dark:focus:ring-white/[0.08] transition"
+                              className={`w-full h-10 pl-3.5 pr-20 rounded-xl border bg-[#f8f9fc] dark:bg-[#1a1d2a] font-mono text-caption text-slate-900 dark:text-white outline-none focus:border-black/50 dark:focus:border-white/50 focus:ring-2 focus:ring-black/[0.06] dark:focus:ring-white/[0.08] transition ${
+                                highlightModelConfigGuide
+                                  ? 'border-amber-500 ring-2 ring-amber-500/20'
+                                  : 'border-black/[0.08] dark:border-white/[0.1]'
+                              }`}
                             />
                             <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
                               <button

@@ -274,7 +274,13 @@ function enqueueTaskWrite(
     const resolved = typeof patch === 'function' ? patch(current) : patch
     if (!resolved) return 'superseded'
     const isDoneWrite = resolved.status === 'done'
-    if (isDoneWrite && current.status !== 'running' && !current.falRecoverable && !current.customRecoverable) {
+    if (
+      isDoneWrite &&
+      current.status !== 'running' &&
+      !current.falRecoverable &&
+      !current.customRecoverable &&
+      !current.timeoutPendingRecovery
+    ) {
       return 'superseded'
     }
     const normalized = normalizeFavoritePatch(current, resolved, useStore.getState().defaultFavoriteCollectionId)
@@ -289,7 +295,13 @@ function enqueueTaskWrite(
     if (expectEpoch !== undefined && state.epoch !== expectEpoch) return 'superseded'
     if (isDoneWrite) {
       const latest = useStore.getState().tasks.find((item) => item.id === taskId)
-      if (!latest || (latest.status !== 'running' && !latest.falRecoverable && !latest.customRecoverable)) {
+      if (
+        !latest ||
+        (latest.status !== 'running' &&
+          !latest.falRecoverable &&
+          !latest.customRecoverable &&
+          !latest.timeoutPendingRecovery)
+      ) {
         return 'superseded'
       }
     }
@@ -711,7 +723,10 @@ export interface AppState {
   setSketchBoard: (board: SketchBoardRequest | null) => void
   showSettings: boolean
   settingsTabRequest: SettingsTab | null
+  /** 仅当从「还未配置生图模型」提醒入口点击进入设置页时为 true，触发配置框与文字高亮引导 */
+  modelConfigGuideHighlight: boolean
   setShowSettings: (v: boolean, tab?: SettingsTab) => void
+  openModelConfigWithHighlight: () => void
   supportPromptOpen: boolean
   supportPromptDismissed: boolean
   supportPromptSkippedForImportedData: boolean
@@ -1388,12 +1403,22 @@ export const useStore = create<AppState>()(
       },
       showSettings: false,
       settingsTabRequest: null,
+      modelConfigGuideHighlight: false,
       setShowSettings: (showSettings, settingsTabRequest) => {
         if (showSettings) dismissAllTooltips()
         set({
           showSettings,
+          modelConfigGuideHighlight: false,
           ...(settingsTabRequest ? { settingsTabRequest } : {}),
           ...(!showSettings ? { settingsTabRequest: null } : {}),
+        })
+      },
+      openModelConfigWithHighlight: () => {
+        dismissAllTooltips()
+        set({
+          showSettings: true,
+          settingsTabRequest: 'api',
+          modelConfigGuideHighlight: true,
         })
       },
       supportPromptOpen: false,
@@ -1468,6 +1493,7 @@ export const useStore = create<AppState>()(
           ...(keepSettings ? {} : {
             showSettings: false,
             settingsTabRequest: null,
+            modelConfigGuideHighlight: false,
             confirmDialog: null,
             settingsModalEpoch: state.settingsModalEpoch + 1,
           }),
@@ -1613,12 +1639,13 @@ async function failOpenAITaskIfStillRunning(taskId: string, error: string, now =
   const task = useStore.getState().tasks.find((item) => item.id === taskId)
   if (!task || !isRunningOpenAITask(task)) return false
 
-  taskControllers.get(taskId)?.abort()
-  taskControllers.delete(taskId)
-  taskExecutions.delete(taskId)
+  // 请求已发送至服务端：先将任务状态更新为超时报错提示，但保留底层连接与 execution，
+  // 若服务端稍后返回生成的图像则自动接收并替换掉报错；用户也可点击「退费关闭订单」主动断开。
   const outcome = await persistTaskTerminal(taskId, {
     ...createTaskErrorPatch(task, error, now),
     falRecoverable: false,
+    timeoutPendingRecovery: true,
+    orderClosed: false,
     elapsed: Math.max(0, now - (task.startedAt ?? task.createdAt)),
   }, '超时状态保存失败，请检查磁盘空间或数据库。')
   if (outcome !== 'superseded') showTaskFailureNotification(task)
@@ -2324,7 +2351,7 @@ export async function submitTask(options: SubmitTaskOptions = {}): Promise<strin
 
   if (validateApiProfile(activeProfile)) {
     showToast(`请先完善请求 API 配置：${validateApiProfile(activeProfile)}`, 'error')
-    useStore.getState().setShowSettings(true)
+    useStore.getState().openModelConfigWithHighlight()
     return []
   }
 
@@ -4721,6 +4748,7 @@ async function executeTask(taskId: string) {
       inputImageUrls: task.inputImageIds.map((id) => useStore.getState().imageSourceUrls[id] ?? null),
       maskDataUrl,
       signal: controller.signal,
+      softTimeoutGraceMs: 180_000,
       skipCodexCliSizePrompt: task.sourceMode === 'agent',
       onFalRequestEnqueued: (request) => {
         if (taskExecutions.get(taskId) !== execution) return
@@ -4748,7 +4776,9 @@ async function executeTask(taskId: string) {
 
     const latestBeforeSuccess = useStore.getState().tasks.find((t) => t.id === taskId)
     if (taskExecutions.get(taskId) !== execution) return
-    if (!latestBeforeSuccess || latestBeforeSuccess.status !== 'running') {
+    const isRecoveringFromTimeout =
+      latestBeforeSuccess?.status === 'error' && Boolean(latestBeforeSuccess.timeoutPendingRecovery)
+    if (!latestBeforeSuccess || (latestBeforeSuccess.status !== 'running' && !isRecoveringFromTimeout)) {
       useStore.getState().setTaskStreamPreview(taskId)
       return
     }
@@ -4782,7 +4812,13 @@ async function executeTask(taskId: string) {
 
     // 更新任务
     const latestBeforeUpdate = useStore.getState().tasks.find((t) => t.id === taskId)
-    if (taskExecutions.get(taskId) !== execution || !latestBeforeUpdate || latestBeforeUpdate.status !== 'running') {
+    const recoveredFromTimeout =
+      latestBeforeUpdate?.status === 'error' && Boolean(latestBeforeUpdate.timeoutPendingRecovery)
+    if (
+      taskExecutions.get(taskId) !== execution ||
+      !latestBeforeUpdate ||
+      (latestBeforeUpdate.status !== 'running' && !recoveredFromTimeout)
+    ) {
       if (taskExecutions.get(taskId) === execution) useStore.getState().setTaskStreamPreview(taskId)
       await deleteUnreferencedImageIds([...outputIds, ...(transparentOriginalImageIds ?? [])])
       return
@@ -4802,6 +4838,8 @@ async function executeTask(taskId: string) {
       ...createTaskDonePatch(task, Date.now()),
       falRecoverable: false,
       customRecoverable: false,
+      timeoutPendingRecovery: false,
+      orderClosed: false,
     })
     if (savedCompletion === 'superseded') {
       useStore.getState().setTaskStreamPreview(taskId)
@@ -4821,6 +4859,7 @@ async function executeTask(taskId: string) {
         finishedAt: Date.now(),
         falRecoverable: false,
         customRecoverable: false,
+        timeoutPendingRecovery: false,
       })
       useStore.getState().showToast('生成结果保存失败，未标记为完成。', 'error')
       return
@@ -4828,9 +4867,11 @@ async function executeTask(taskId: string) {
     void deleteUnreferencedImageIds(partialImageIdsToClean)
 
     const failedCount = result.failedRequests?.length ?? 0
-    const completionMessage = failedCount > 0
-      ? `生成完成：成功 ${outputIds.length} 张，失败 ${failedCount} 张`
-      : `生成完成，共 ${outputIds.length} 张图片`
+    const completionMessage = recoveredFromTimeout
+      ? `已收到延迟返回的图像并替换超时报错（共 ${outputIds.length} 张）`
+      : failedCount > 0
+        ? `生成完成：成功 ${outputIds.length} 张，失败 ${failedCount} 张`
+        : `生成完成，共 ${outputIds.length} 张图片`
     // 批量任务只在整批结束时统一提示
     if (!batchTaskIds.has(taskId) && !isTaskHiddenByPrivacyMode(task)) {
       useStore.getState().showToast(completionMessage, failedCount > 0 ? 'error' : 'success')
@@ -4849,7 +4890,13 @@ async function executeTask(taskId: string) {
     if (taskExecutions.get(taskId) !== execution) return
     clearOpenAIWatchdogTimer(taskId)
     const latestTask = useStore.getState().tasks.find((t) => t.id === taskId)
-    if (!latestTask || latestTask.status !== 'running') return
+    if (!latestTask) return
+    if (latestTask.status !== 'running') {
+      if (latestTask.timeoutPendingRecovery) {
+        updateTaskInStore(taskId, { timeoutPendingRecovery: false, orderClosed: true })
+      }
+      return
+    }
     useStore.getState().setTaskStreamPreview(taskId)
     const latestFalRequestInfo = falRequestInfo ?? (latestTask.falRequestId && latestTask.falEndpoint
       ? { requestId: latestTask.falRequestId, endpoint: latestTask.falEndpoint }
@@ -4891,6 +4938,8 @@ async function executeTask(taskId: string) {
         ...getRawErrorPayload(err),
         falRecoverable: false,
         customRecoverable: false,
+        timeoutPendingRecovery: false,
+        orderClosed: true,
       }, '任务失败状态保存失败，请检查磁盘空间或数据库。')
       if (outcome === 'superseded') return
       // 批量任务不自动打开失败详情，避免连续弹窗打断
@@ -4948,6 +4997,38 @@ export async function stopTask(taskId: string) {
     useStore.getState().showToast('已停止本地等待；服务商侧任务可能仍在执行，重试前请确认。', 'info')
   }
   return true
+}
+
+/** 超时或失败后主动退费关闭订单：立即中断后台残余连接，并标记订单已关闭且 ¥0.00 未扣费 */
+export async function closeTimedOutTaskOrder(taskId: string) {
+  const task = useStore.getState().tasks.find((item) => item.id === taskId)
+  if (!task) return false
+  removeManualTask(taskId)
+  bumpTaskWriteEpoch(taskId)
+  abortRecoveryController(taskId)
+  taskControllers.get(taskId)?.abort()
+  taskControllers.delete(taskId)
+  taskExecutions.delete(taskId)
+  clearOpenAIWatchdogTimer(taskId)
+  clearFalRecoveryTimer(taskId)
+  clearCustomRecoveryTimer(taskId)
+  clearRecoveryStarted(taskId)
+  useStore.getState().setTaskStreamPreview(taskId)
+  const finishedAt = task.finishedAt ?? Date.now()
+  const outcome = await persistTaskTerminal(taskId, {
+    status: 'error',
+    error: '已退费关闭订单（未产生扣费 ¥0.00，底层连接已彻底关闭）。',
+    finishedAt,
+    elapsed: task.elapsed ?? Math.max(0, finishedAt - (task.startedAt ?? task.createdAt)),
+    falRecoverable: false,
+    customRecoverable: false,
+    timeoutPendingRecovery: false,
+    orderClosed: true,
+  }, '关闭订单状态保存失败，请检查磁盘空间或数据库。')
+  if (outcome === 'saved') {
+    useStore.getState().showToast('已退费关闭订单，本次调用未扣费（¥0.00）', 'success')
+  }
+  return outcome === 'saved'
 }
 
 /** 批量迁移任务到目标项目/画布；返回失败 ID，调用方必须报告部分失败 */
@@ -5193,6 +5274,8 @@ export async function retryTask(task: TaskRecord, options: { remoteSettled?: boo
     falRecoverable: false,
     customTaskId: undefined,
     customRecoverable: false,
+    timeoutPendingRecovery: false,
+    orderClosed: false,
     status: 'running',
     error: null,
     createdAt: overwrite ? source.createdAt : startedAt,

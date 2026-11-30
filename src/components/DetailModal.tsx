@@ -1,5 +1,5 @@
 import { useEffect, useState, useMemo, useRef } from 'react'
-import { useStore, showCodexCliPrompt, getCodexCliPromptKey } from '../store'
+import { useStore, showCodexCliPrompt, getCodexCliPromptKey, closeTimedOutTaskOrder } from '../store'
 import { deleteTask, editTaskOutputs, retryTaskAction, reuseTaskConfig, saveTaskAsSkill } from '../lib/taskActions'
 import { useCloseOnEscape } from '../hooks/useCloseOnEscape'
 import { usePreventBackgroundScroll } from '../hooks/usePreventBackgroundScroll'
@@ -789,6 +789,22 @@ export default function DetailModal() {
                   <p className="mt-1 text-body-sm leading-relaxed text-gray-500 dark:text-gray-400">{errorInfo.hint}</p>
                 </div>
               )}
+              {task.timeoutPendingRecovery && (
+                <div
+                  data-timeout-recovery-status
+                  className="mb-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-caption text-amber-700 dark:text-amber-300"
+                >
+                  请求已发送至服务端：当前仍在后台等待返回，若收到图像将自动替换此报错；也可点击下方「退费关闭订单」直接结束。
+                </div>
+              )}
+              {task.orderClosed && (
+                <div
+                  data-order-closed-badge
+                  className="mb-2.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-caption font-medium text-emerald-700 dark:text-emerald-300"
+                >
+                  订单已关闭 · 本次调用未产生扣费（¥0.00）
+                </div>
+              )}
               <p
                 className="overflow-hidden whitespace-pre-line text-body-sm leading-6 text-gray-500 dark:text-gray-400 break-words"
                 style={{
@@ -800,6 +816,16 @@ export default function DetailModal() {
                 {task.error || '生成失败'}
               </p>
               <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+                {!task.orderClosed && (task.timeoutPendingRecovery || /超时|timeout|timed out/i.test(task.error ?? '')) && (
+                  <button
+                    type="button"
+                    data-close-timeout-order
+                    onClick={() => void closeTimedOutTaskOrder(task.id)}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 text-body-sm font-medium text-amber-700 transition hover:bg-amber-500/25 dark:border-amber-400/35 dark:bg-amber-500/20 dark:text-amber-200 dark:hover:bg-amber-500/30 cursor-pointer"
+                  >
+                    退费关闭订单（¥0.00）
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => void handleCopyDiagnostic()}
