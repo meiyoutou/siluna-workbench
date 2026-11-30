@@ -30,8 +30,10 @@ import {
   ShieldAlert,
   BookOpen,
   MessageSquare,
+  Wallet,
 } from 'lucide-react';
 import { AppLogo } from '../../components/AppLogo';
+import { BillingSettingsSection } from './BillingSettingsSection';
 import { useCloseOnEscape } from '../../../hooks/useCloseOnEscape';
 import { invoke } from '@tauri-apps/api/core';
 import { isAndroid, isIOS, isMobile, isNonWindowsDesktop, isTauri } from '../../../lib/platform';
@@ -162,7 +164,7 @@ interface SettingsModalProps {
   initialTab?: SettingsTab;
 }
 
-type SettingsTab = 'api' | 'general' | 'appearance' | 'data' | 'about';
+type SettingsTab = 'api' | 'billing' | 'general' | 'appearance' | 'data' | 'about';
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   isOpen,
@@ -1043,6 +1045,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <div className="flex md:flex-col items-center md:items-stretch gap-1 md:space-y-1 shrink-0">
                 {[
                   { id: 'api', label: 'API 配置', icon: Key },
+                  { id: 'billing', label: '账单与额度', icon: Wallet },
                   { id: 'general', label: '通用', icon: Sliders },
                   { id: 'appearance', label: '外观', icon: Palette },
                 ].map((item) => {
@@ -1860,6 +1863,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     )}
                   </section>
                 </div>
+              )}
+
+              {/* =====================================================================
+                  TAB 1.5: 账单与额度 (已成功扣费统计 / 剩余可用额度 / 流水明细)
+                  ===================================================================== */}
+              {activeTab === 'billing' && (
+                <BillingSettingsSection
+                  profiles={profiles}
+                  activeProfileId={activeProfileId}
+                  onNotify={notifyUser}
+                  onCloseSettings={onClose}
+                />
               )}
 
               {/* =====================================================================

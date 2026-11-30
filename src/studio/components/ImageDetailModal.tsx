@@ -17,6 +17,7 @@ import { downloadImage } from '../../lib/downloadImage';
 import { downloadTaskImages } from '../../lib/taskExport';
 import { getDownloadErrorMessage, withSaveLocation } from '../../lib/downloadImages';
 import { saveTaskAsSkill, editTaskOutputs } from '../../lib/taskActions';
+import { calculateTaskBilling, formatCurrencyAmount, useBillingConfig } from '../../lib/billing';
 import { useCloseOnEscape } from '../../hooks/useCloseOnEscape';
 import { useStore } from '../../store';
 
@@ -42,10 +43,16 @@ export const ImageDetailModal: React.FC<ImageDetailModalProps> = ({
 }) => {
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [isStarred, setIsStarred] = useState(artboard.isStarred ?? false);
+  const [billingConfig] = useBillingConfig();
   const tasks = useStore((s) => s.tasks);
   const matchedTask =
     tasks.find((item) => item.id === artboard.taskId) ??
     tasks.find((item) => Boolean(artboard.imageId) && item.outputImages.includes(artboard.imageId!));
+  const billingDetail = matchedTask ? calculateTaskBilling(matchedTask, billingConfig) : null;
+  const billedAmountText =
+    billingDetail && billingDetail.billed
+      ? formatCurrencyAmount(billingDetail.costUsd, billingConfig, { precision: 3 })
+      : null;
 
   useEffect(() => {
     setIsStarred(artboard.isStarred ?? Boolean(matchedTask?.isFavorite));
@@ -323,6 +330,27 @@ export const ImageDetailModal: React.FC<ImageDetailModalProps> = ({
                     {artboard.count || 1}
                   </div>
                 </div>
+
+                {/* 已成功扣费 */}
+                {billedAmountText && (
+                  <div className="space-y-0.5 col-span-2 pt-1">
+                    <span className="text-slate-400 text-caption">本次扣费</span>
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          useStore.getState().setShowSettings(true, 'billing');
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-0.5 font-mono text-caption font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 transition cursor-pointer"
+                        title="点击查看完整账单与额度明细"
+                      >
+                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                        <span>已成功扣费 {billedAmountText}</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
 

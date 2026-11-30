@@ -397,14 +397,15 @@ for (const device of DEVICE_PROFILES) {
       await interact(closeSkillBtn, device.hasTouch)
       await expect(skillDialog).toBeHidden()
 
-      // 5. 打开设置弹窗，校验设置弹窗顶栏与关闭按钮避开刘海/状态栏安全区
-      const settingsBtn = page.getByRole('button', { name: '设置' }).first()
-      await assertOutsideSafeArea(settingsBtn, device, '导航「设置」按钮', page)
-      await interact(settingsBtn, device.hasTouch)
+      // 5. 点击快速账单胶囊 [data-billing-pill]，直接打开「设置 → 账单与额度」并校验零横向溢出与安全区避让
+      const billingPill = page.locator('[data-billing-pill]:visible').first()
+      await assertOutsideSafeArea(billingPill, device, '快速账单/余额胶囊', page)
+      await interact(billingPill, device.hasTouch)
 
       const settingsDialog = page.getByRole('dialog', { name: '设置' })
       await expect(settingsDialog).toBeVisible()
-      await expect(page.getByText('已保存的 API 配置')).toBeVisible()
+      await expect(page.locator('[data-billing-panel]')).toBeVisible()
+      await expect(page.getByText('已成功扣费流水明细')).toBeVisible()
       const settingsOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
       expect(settingsOverflow).toBeLessThanOrEqual(1)
 

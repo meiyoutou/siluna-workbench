@@ -13,6 +13,7 @@ import {
 import { useCloseOnEscape } from '../../hooks/useCloseOnEscape';
 import type { ActiveActivity } from '../types.ts';
 import { AppLogo } from './AppLogo.tsx';
+import { BillingEntry } from './BillingEntry.tsx';
 import { UpdateEntry } from './UpdateEntry.tsx';
 import {
   SIDEBAR_BODY_CLASS,
@@ -229,7 +230,8 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
           )}
         </div>
 
-        <div className="flex flex-col items-center gap-1">
+        <div className="flex flex-col items-center gap-1.5">
+          <BillingEntry variant="rail" />
           <UpdateEntry />
           <button
             onClick={onOpenSettings}

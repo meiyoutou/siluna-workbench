@@ -34,6 +34,7 @@ import type { Skill, TaskSkillContext } from '../types'
 import type { ActiveActivity } from './types'
 import type { ProjectFolder, ProjectScheme } from './types'
 import { AppSidebar } from './components/AppSidebar'
+import { BillingEntry } from './components/BillingEntry'
 import { UpdateEntry } from './components/UpdateEntry'
 import { BottomPromptBar } from './components/BottomPromptBar'
 import { CardGridView } from './components/CardGridView'
@@ -1135,6 +1136,7 @@ export default function StudioShell() {
               )}
 
               <div className="flex shrink-0 items-center gap-1">
+                <BillingEntry variant="mobile" />
                 <UpdateEntry variant="mobile" />
                 {activeActivity === 'projects' && activeCanvas && (
                   <button
