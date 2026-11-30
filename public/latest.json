@@ -1,0 +1,28 @@
+{
+  "version": "1.8.0",
+  "notes": "月帛 (Siluna) v1.8.0 跨端生图工作台更新：\n1. 支持 Windows / macOS / Android 应用内直接更新与后台静默下载；\n2. 修复 DeepSeek 等 AI 应用内 WebView 打开唤醒链接报错问题；\n3. 全端顶部安全区与灵动岛/挖孔屏避让优化。",
+  "pub_date": "2026-04-12T08:00:00Z",
+  "platforms": {
+    "android-aarch64": {
+      "url": "https://siluna.meiyoutou.top/releases/Siluna-v1.8.0-Android-arm64.apk",
+      "fallback_urls": [
+        "https://ghfast.top/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.8.0/Siluna-v1.8.0-Android-arm64.apk",
+        "https://github.com/meiyoutou/siluna-workbench/releases/download/v1.8.0/Siluna-v1.8.0-Android-arm64.apk"
+      ]
+    },
+    "windows-x86_64": {
+      "url": "https://siluna.meiyoutou.top/releases/Siluna-v1.8.0-Windows-x64-setup.exe",
+      "fallback_urls": [
+        "https://ghfast.top/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.8.0/Siluna-v1.8.0-Windows-x64-setup.exe",
+        "https://github.com/meiyoutou/siluna-workbench/releases/download/v1.8.0/Siluna-v1.8.0-Windows-x64-setup.exe"
+      ]
+    },
+    "darwin-universal": {
+      "url": "https://siluna.meiyoutou.top/releases/Siluna-v1.8.0-macOS-Universal.dmg",
+      "fallback_urls": [
+        "https://ghfast.top/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.8.0/Siluna-v1.8.0-macOS-Universal.dmg",
+        "https://github.com/meiyoutou/siluna-workbench/releases/download/v1.8.0/Siluna-v1.8.0-macOS-Universal.dmg"
+      ]
+    }
+  }
+}

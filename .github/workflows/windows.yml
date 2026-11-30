@@ -100,6 +100,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APP_VERSION: ${{ steps.pkg_win.outputs.app_version }}
           TAG: "v${{ steps.pkg_win.outputs.app_version }}"
         run: |
           if ! gh release view "$TAG" >/dev/null 2>&1; then
@@ -107,4 +108,26 @@ jobs:
               --title "月帛 Siluna ${TAG}（六端全平台安装包）" \
               --notes "月帛 (Siluna) ${TAG} 跨端 AI 视觉创作与生图画布工作台（Windows / macOS / Android 手机&平板 / iOS&iPadOS / Web PWA）。" || true
           fi
+          EXE_FILE="release-win/Siluna-v${APP_VERSION}-Windows-x64-setup.exe"
+          export EXE_SHA256=$(sha256sum "$EXE_FILE" | awk '{print $1}')
+          gh release download "$TAG" -p "latest.json" -D release-win --clobber || cp public/latest.json release-win/latest.json
+          node -e '
+            const fs = require("fs");
+            const ver = process.env.APP_VERSION;
+            const sha = process.env.EXE_SHA256;
+            const p = "release-win/latest.json";
+            const manifest = JSON.parse(fs.readFileSync(p, "utf8"));
+            manifest.version = ver;
+            manifest.pub_date = new Date().toISOString();
+            manifest.platforms = manifest.platforms || {};
+            manifest.platforms["windows-x86_64"] = {
+              url: `https://siluna.meiyoutou.top/releases/Siluna-v${ver}-Windows-x64-setup.exe`,
+              fallback_urls: [
+                `https://ghfast.top/https://github.com/meiyoutou/siluna-workbench/releases/download/v${ver}/Siluna-v${ver}-Windows-x64-setup.exe`,
+                `https://github.com/meiyoutou/siluna-workbench/releases/download/v${ver}/Siluna-v${ver}-Windows-x64-setup.exe`
+              ],
+              sha256: sha
+            };
+            fs.writeFileSync(p, JSON.stringify(manifest, null, 2) + "\n");
+          '
           gh release upload "$TAG" release-win/* --clobber

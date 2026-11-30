@@ -107,12 +107,37 @@ jobs:
         if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APP_VERSION: ${{ steps.pkg_macos.outputs.app_version }}
           TAG: "v${{ steps.pkg_macos.outputs.app_version }}"
         run: |
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             gh release create "$TAG" \
               --title "月帛 Siluna ${TAG}（六端全平台安装包）" \
               --notes "月帛 (Siluna) ${TAG} 跨端 AI 视觉创作与生图画布工作台（Windows / macOS / Android 手机&平板 / iOS&iPadOS / Web PWA）。" || true
+          fi
+          DMG_FILE="release-macos/Siluna-v${APP_VERSION}-macOS-Universal.dmg"
+          if [ -f "$DMG_FILE" ]; then
+            export DMG_SHA256=$(shasum -a 256 "$DMG_FILE" | awk '{print $1}')
+            gh release download "$TAG" -p "latest.json" -D release-macos --clobber || cp public/latest.json release-macos/latest.json
+            node -e '
+              const fs = require("fs");
+              const ver = process.env.APP_VERSION;
+              const sha = process.env.DMG_SHA256;
+              const p = "release-macos/latest.json";
+              const manifest = JSON.parse(fs.readFileSync(p, "utf8"));
+              manifest.version = ver;
+              manifest.pub_date = new Date().toISOString();
+              manifest.platforms = manifest.platforms || {};
+              manifest.platforms["darwin-universal"] = {
+                url: `https://siluna.meiyoutou.top/releases/Siluna-v${ver}-macOS-Universal.dmg`,
+                fallback_urls: [
+                  `https://ghfast.top/https://github.com/meiyoutou/siluna-workbench/releases/download/v${ver}/Siluna-v${ver}-macOS-Universal.dmg`,
+                  `https://github.com/meiyoutou/siluna-workbench/releases/download/v${ver}/Siluna-v${ver}-macOS-Universal.dmg`
+                ],
+                sha256: sha
+              };
+              fs.writeFileSync(p, JSON.stringify(manifest, null, 2) + "\n");
+            '
           fi
           gh release upload "$TAG" release-macos/* --clobber
 

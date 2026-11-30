@@ -35,7 +35,10 @@ import { AppLogo } from '../../components/AppLogo';
 import { useCloseOnEscape } from '../../../hooks/useCloseOnEscape';
 import { invoke } from '@tauri-apps/api/core';
 import { isAndroid, isIOS, isMobile, isNonWindowsDesktop, isTauri } from '../../../lib/platform';
+import { progressPercent } from '../../../lib/appUpdate';
+import { useAppUpdateStore } from '../../../lib/appUpdateStore';
 import { performUpdateCheck } from '../../../lib/updateService';
+import { runAppUpdateDownload, runAppUpdateInstall } from '../../components/UpdateEntry';
 import { testConnection } from '../../adapters/settings';
 import { clearData, exportData, importData, useStore } from '../../../store';
 import { trackDataTransfer } from '../../../lib/dataOperations';
@@ -294,6 +297,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [clearIncludeTasks, setClearIncludeTasks] = useState(true);
 
   // About tab states
+  const appUpdate = useAppUpdateStore();
   const [updateCheckStatus, setUpdateCheckStatus] = useState<'idle' | 'checking' | 'latest' | 'available' | 'error'>('idle');
   const [updateCheckMessage, setUpdateCheckMessage] = useState('');
   const [showLicenseDetails, setShowLicenseDetails] = useState(false);
@@ -401,8 +405,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   const handleCheckUpdate = async (notifyToast = false) => {
-    setUpdateCheckStatus('checking');
-    setUpdateCheckMessage('');
     if (!isTauri) {
       const msg = '当前环境不支持应用内更新';
       setUpdateCheckStatus('error');
@@ -410,12 +412,32 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       if (notifyToast) useStore.getState().showToast(msg, 'info');
       return;
     }
+
+    const store = useAppUpdateStore.getState();
+    if (store.phase === 'ready') {
+      store.setDialogOpen(true);
+      return;
+    }
+    if (store.phase === 'downloading') {
+      store.setDialogOpen(true);
+      return;
+    }
+    if (store.phase === 'available' && store.info) {
+      void runAppUpdateDownload(store.info.version, false);
+      return;
+    }
+
+    setUpdateCheckStatus('checking');
+    setUpdateCheckMessage('');
+    store.dispatch({ type: 'check' });
     try {
       const result = await performUpdateCheck(invoke);
+      useAppUpdateStore.getState().dispatch({ type: 'checked', info: result.info });
       if (result.phase === 'available' && result.info) {
-        const msg = `发现新版本 v${result.info.version}`;
+        const msg = `发现新版本 v${result.info.version}，支持软件内直接下载与后台更新`;
         setUpdateCheckStatus('available');
         setUpdateCheckMessage(msg);
+        useAppUpdateStore.getState().setDialogOpen(true);
         if (notifyToast) useStore.getState().showToast(msg, 'success');
         return;
       }
@@ -424,7 +446,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       setUpdateCheckMessage(msg);
       if (notifyToast) useStore.getState().showToast(msg, 'info');
     } catch (error) {
-      const msg = `检查失败：${error instanceof Error ? error.message : String(error)}`;
+      const errMsg = error instanceof Error ? error.message : String(error);
+      const msg = `检查失败：${errMsg}`;
+      useAppUpdateStore.getState().dispatch({ type: 'error', message: errMsg });
       setUpdateCheckStatus('error');
       setUpdateCheckMessage(msg);
       if (notifyToast) useStore.getState().showToast(msg, 'error');
@@ -2398,21 +2422,35 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <button
                       type="button"
                       onClick={() => {
+                        if (appUpdate.phase === 'ready') {
+                          void runAppUpdateInstall();
+                          return;
+                        }
                         void handleCheckUpdate();
                       }}
-                      disabled={updateCheckStatus === 'checking'}
+                      disabled={updateCheckStatus === 'checking' || appUpdate.phase === 'checking'}
                       className="h-9 px-4 rounded-full bg-black text-white dark:bg-white dark:text-black text-caption font-semibold flex items-center gap-1.5 hover:opacity-90 transition cursor-pointer shrink-0 whitespace-nowrap disabled:opacity-60 disabled:cursor-default"
                     >
                       <RefreshCw
-                        className={`w-3.5 h-3.5 ${updateCheckStatus === 'checking' ? 'animate-spin' : ''}`}
+                        className={`w-3.5 h-3.5 ${
+                          updateCheckStatus === 'checking' ||
+                          appUpdate.phase === 'checking' ||
+                          appUpdate.phase === 'downloading'
+                            ? 'animate-spin'
+                            : ''
+                        }`}
                       />
                       <span>
-                        {updateCheckStatus === 'checking'
+                        {appUpdate.phase === 'ready'
+                          ? `立即安装 v${appUpdate.info?.version ?? ''}`
+                          : appUpdate.phase === 'downloading'
+                          ? `下载中 ${progressPercent(appUpdate.progress) ?? 0}%`
+                          : updateCheckStatus === 'checking' || appUpdate.phase === 'checking'
                           ? '检查中...'
+                          : updateCheckStatus === 'available' || appUpdate.phase === 'available'
+                          ? `下载新版本 v${appUpdate.info?.version ?? ''}`
                           : updateCheckStatus === 'latest'
                           ? '已是最新版本'
-                          : updateCheckStatus === 'available'
-                          ? '发现新版本'
                           : '检查更新'}
                       </span>
                     </button>

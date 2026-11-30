@@ -6,7 +6,12 @@ import {
   progressPercent,
   updateReducer,
 } from './appUpdate'
-import { performUpdateCheck, performUpdateDownload, performUpdateInstall } from './updateService'
+import {
+  performUpdateCheck,
+  performUpdateDownload,
+  performUpdateInstall,
+  performUpdateReady,
+} from './updateService'
 
 describe('appUpdate', () => {
   it('compares versions including prereleases', () => {
@@ -69,5 +74,24 @@ describe('appUpdate', () => {
     const install = vi.fn(async () => undefined)
     await performUpdateInstall(install)
     expect(install).toHaveBeenCalledWith('update_install')
+  })
+
+  it('checks background-downloaded ready package and triggers Android native PackageInstaller bridge', async () => {
+    const readyInvoke = vi.fn(async () => '1.9.0')
+    expect(await performUpdateReady(readyInvoke)).toBe('1.9.0')
+    expect(readyInvoke).toHaveBeenCalledWith('update_ready')
+
+    const installApk = vi.fn(() => true)
+    ;(globalThis as unknown as { __SILUNA_ANDROID__?: { installApk: (p: string) => boolean } }).__SILUNA_ANDROID__ = {
+      installApk,
+    }
+    try {
+      const androidInstallInvoke = vi.fn(async () => '/data/user/0/com.siluna.workbench/files/data/updates/update.apk')
+      await performUpdateInstall(androidInstallInvoke)
+      expect(androidInstallInvoke).toHaveBeenCalledWith('update_install')
+      expect(installApk).toHaveBeenCalledWith('/data/user/0/com.siluna.workbench/files/data/updates/update.apk')
+    } finally {
+      delete (globalThis as unknown as { __SILUNA_ANDROID__?: unknown }).__SILUNA_ANDROID__
+    }
   })
 })

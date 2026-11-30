@@ -108,7 +108,7 @@ jobs:
               if (!xml.includes("WRITE_EXTERNAL_STORAGE")) {
                 xml = xml.replace(
                   "<application",
-                  "    <uses-permission android:name=\"android.permission.POST_NOTIFICATIONS\" />\n    <uses-permission android:name=\"android.permission.WRITE_EXTERNAL_STORAGE\" android:maxSdkVersion=\"29\" />\n    <uses-permission android:name=\"android.permission.READ_EXTERNAL_STORAGE\" android:maxSdkVersion=\"32\" />\n    <application"
+                  "    <uses-permission android:name=\"android.permission.POST_NOTIFICATIONS\" />\n    <uses-permission android:name=\"android.permission.REQUEST_INSTALL_PACKAGES\" />\n    <uses-permission android:name=\"android.permission.WRITE_EXTERNAL_STORAGE\" android:maxSdkVersion=\"29\" />\n    <uses-permission android:name=\"android.permission.READ_EXTERNAL_STORAGE\" android:maxSdkVersion=\"32\" />\n    <application"
                 );
               }
               if (!xml.includes("android:launchMode=")) {
@@ -168,6 +168,60 @@ jobs:
             private val observers = mutableListOf<FileObserver>()
             private var appWebView: WebView? = null
             private var pendingDeepLinkUrl: String? = null
+            private var pendingInstallApkPath: String? = null
+
+            private fun triggerPackageInstallSession(apkPath: String): Boolean {
+              val apkFile = File(apkPath)
+              if (!apkFile.exists() || !apkFile.isFile || apkFile.length() <= 0L) return false
+              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+                pendingInstallApkPath = apkPath
+                runOnUiThread {
+                  runCatching {
+                    val settingsIntent = Intent(
+                      android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                      android.net.Uri.parse("package:" + packageName)
+                    )
+                    startActivity(settingsIntent)
+                  }
+                }
+                return true
+              }
+              pendingInstallApkPath = null
+              return runCatching {
+                val installer = packageManager.packageInstaller
+                val params = android.content.pm.PackageInstaller.SessionParams(
+                  android.content.pm.PackageInstaller.SessionParams.MODE_FULL_INSTALL
+                )
+                params.setAppPackageName(packageName)
+                val sessionId = installer.createSession(params)
+                val session = installer.openSession(sessionId)
+                session.use { s ->
+                  s.openWrite("siluna_update.apk", 0, apkFile.length()).use { out ->
+                    apkFile.inputStream().use { input ->
+                      input.copyTo(out, 65536)
+                    }
+                    s.fsync(out)
+                  }
+                  val callbackIntent = Intent(this@MainActivity, MainActivity::class.java).apply {
+                    action = "com.siluna.workbench.PACKAGE_INSTALL_STATUS"
+                    flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
+                  }
+                  val piFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+                  } else {
+                    PendingIntent.FLAG_UPDATE_CURRENT
+                  }
+                  val pendingIntent = PendingIntent.getActivity(
+                    this@MainActivity,
+                    sessionId,
+                    callbackIntent,
+                    piFlags
+                  )
+                  s.commit(pendingIntent.intentSender)
+                }
+                true
+              }.getOrElse { false }
+            }
 
             private fun computeSafeAreaInsetsDp(): JSONObject {
               val density = resources.displayMetrics.density.takeIf { it > 0f } ?: 1f
@@ -308,6 +362,11 @@ jobs:
                   }
                 }
               }
+
+              @JavascriptInterface
+              fun installApk(apkPath: String): Boolean {
+                return triggerPackageInstallSession(apkPath.trim())
+              }
             }
 
             private fun forwardDeepLink(intent: Intent?) {
@@ -402,6 +461,21 @@ jobs:
             override fun onNewIntent(intent: Intent) {
               super.onNewIntent(intent)
               setIntent(intent)
+              if (intent.action == "com.siluna.workbench.PACKAGE_INSTALL_STATUS") {
+                val status = intent.getIntExtra(
+                  android.content.pm.PackageInstaller.EXTRA_STATUS,
+                  android.content.pm.PackageInstaller.STATUS_FAILURE
+                )
+                if (status == android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                  @Suppress("DEPRECATION")
+                  val confirmIntent = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
+                  if (confirmIntent != null) {
+                    confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    runCatching { startActivity(confirmIntent) }
+                  }
+                }
+                return
+              }
               forwardDeepLink(intent)
             }
 
@@ -409,6 +483,11 @@ jobs:
               super.onResume()
               deliverSafeAreaInsets()
               scanGalleryDirs()
+              val pendingApk = pendingInstallApkPath
+              if (pendingApk != null && (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || packageManager.canRequestPackageInstalls())) {
+                pendingInstallApkPath = null
+                triggerPackageInstallSession(pendingApk)
+              }
             }
 
             override fun onDestroy() {
@@ -496,6 +575,7 @@ jobs:
         if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APP_VERSION: ${{ steps.sign_apk.outputs.app_version }}
           TAG: "v${{ steps.sign_apk.outputs.app_version }}"
         run: |
           if ! gh release view "$TAG" >/dev/null 2>&1; then
@@ -503,4 +583,26 @@ jobs:
               --title "月帛 Siluna ${TAG}（六端全平台安装包）" \
               --notes "月帛 (Siluna) ${TAG} 跨端 AI 视觉创作与生图画布工作台（Windows / macOS / Android 手机&平板 / iOS&iPadOS / Web PWA）。" || true
           fi
+          APK_FILE="release-apk/Siluna-v${APP_VERSION}-Android-arm64.apk"
+          export APK_SHA256=$(sha256sum "$APK_FILE" | awk '{print $1}')
+          gh release download "$TAG" -p "latest.json" -D release-apk --clobber || cp public/latest.json release-apk/latest.json
+          node -e '
+            const fs = require("fs");
+            const ver = process.env.APP_VERSION;
+            const sha = process.env.APK_SHA256;
+            const p = "release-apk/latest.json";
+            const manifest = JSON.parse(fs.readFileSync(p, "utf8"));
+            manifest.version = ver;
+            manifest.pub_date = new Date().toISOString();
+            manifest.platforms = manifest.platforms || {};
+            manifest.platforms["android-aarch64"] = {
+              url: `https://siluna.meiyoutou.top/releases/Siluna-v${ver}-Android-arm64.apk`,
+              fallback_urls: [
+                `https://ghfast.top/https://github.com/meiyoutou/siluna-workbench/releases/download/v${ver}/Siluna-v${ver}-Android-arm64.apk`,
+                `https://github.com/meiyoutou/siluna-workbench/releases/download/v${ver}/Siluna-v${ver}-Android-arm64.apk`
+              ],
+              sha256: sha
+            };
+            fs.writeFileSync(p, JSON.stringify(manifest, null, 2) + "\n");
+          '
           gh release upload "$TAG" release-apk/* --clobber

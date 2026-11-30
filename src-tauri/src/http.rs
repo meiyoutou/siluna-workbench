@@ -201,6 +201,22 @@ fn subscribe(state: &Requests, id: &str) -> Result<watch::Receiver<bool>, String
     Ok(pending.cancel.subscribe())
 }
 
+/// 构造遵循当前代理设置与 Android 根证书信任链的 HTTP 客户端
+pub(crate) fn build_client(
+    route: &Route,
+    connect_timeout: std::time::Duration,
+) -> Result<reqwest::Client, String> {
+    let builder = reqwest::Client::builder()
+        .user_agent(USER_AGENT)
+        .connect_timeout(connect_timeout);
+    #[cfg(target_os = "android")]
+    let builder = builder.tls_certs_only(android_root_certs());
+    route
+        .apply(builder)
+        .and_then(|builder| builder.build())
+        .map_err(|err| format!("创建 HTTP 客户端失败：{err}"))
+}
+
 /// 校验请求参数并构造请求，同时返回这次请求是否经过自定义代理
 fn build(
     meta: &Meta,
@@ -233,15 +249,7 @@ fn build(
         headers.insert(CONTENT_LENGTH, HeaderValue::from_static("0"));
     }
     // 每次新建客户端：系统代理和应用内的代理设置变化后的请求立即生效，取消时连接不会留在连接池中
-    let builder = reqwest::Client::builder()
-        .user_agent(USER_AGENT)
-        .connect_timeout(std::time::Duration::from_secs(15));
-    #[cfg(target_os = "android")]
-    let builder = builder.tls_certs_only(android_root_certs());
-    let client = route
-        .apply(builder)
-        .and_then(|builder| builder.build())
-        .map_err(|err| format!("创建 HTTP 客户端失败：{err}"))?;
+    let client = build_client(route, std::time::Duration::from_secs(15))?;
     let proxied = route.proxies(&url);
     let req = client.request(method, url).headers(headers);
     Ok((if body.is_empty() { req } else { req.body(body) }, proxied))
