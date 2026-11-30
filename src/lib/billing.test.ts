@@ -172,6 +172,39 @@ describe('billing engine (CC Switch style)', () => {
     expect(snap.syncedModelPricesUsd?.['gpt-image-2.6-sunburst']).toBe(0.038)
   })
 
+  it('resolves fallbackApiKey when profile apiKey is masked as __stored__ and supports /api/usage/token/', async () => {
+    const seenAuthHeaders: string[] = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      const headers = new Headers(init?.headers)
+      seenAuthHeaders.push(headers.get('Authorization') ?? '')
+      if (url.endsWith('/api/usage/token/')) {
+        return new Response(
+          JSON.stringify({
+            code: true,
+            data: {
+              total_available: 1_500_000, // $3.00 in NewAPI quota units
+              total_used: 500_000, // $1.00
+              total_granted: 2_000_000, // $4.00
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      return new Response('Not Found', { status: 404 })
+    })
+
+    const snap = await probeRemoteBalance('https://api.example.com/v1', '__stored__', {
+      fallbackApiKey: 'sk-real-stored-key',
+    })
+
+    expect(seenAuthHeaders.some((h) => h === 'Bearer sk-real-stored-key')).toBe(true)
+    expect(seenAuthHeaders.some((h) => h.includes('__stored__'))).toBe(false)
+    expect(snap.remainingUsd).toBe(3)
+    expect(snap.usedUsd).toBe(1)
+    expect(snap.totalUsd).toBe(4)
+  })
+
   it('provides a universal AI skill generator prompt and parses AI JSON output', () => {
     expect(AI_SKILL_GENERATOR_PROMPT).toContain('模式 A：直接总结当前上下文')
     expect(AI_SKILL_GENERATOR_PROMPT).toContain('模式 B：按规则询问需求')

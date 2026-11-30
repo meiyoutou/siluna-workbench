@@ -54,7 +54,7 @@ export function BillingEntry({ variant = 'rail' }: BillingEntryProps) {
         data-billing-pill
         onClick={openBilling}
         title={tooltip}
-        aria-label="查看账单与额度"
+        aria-label="查看账单"
         className="flex h-8 shrink-0 items-center justify-center rounded-full border border-black/[0.07] bg-black/[0.03] px-2.5 text-micro font-mono font-bold tabular-nums text-slate-700 transition hover:bg-black/[0.07] active:scale-95 dark:border-white/[0.1] dark:bg-white/[0.06] dark:text-slate-200"
       >
         <span>{compactAmount}</span>
@@ -68,7 +68,7 @@ export function BillingEntry({ variant = 'rail' }: BillingEntryProps) {
       data-billing-pill
       onClick={openBilling}
       title={tooltip}
-      aria-label="查看账单与额度"
+      aria-label="查看账单"
       className="group flex h-8 w-[56px] items-center justify-center rounded-xl border border-black/[0.06] bg-black/[0.025] px-1.5 text-slate-700 transition hover:border-black/15 hover:bg-black/[0.06] hover:text-slate-900 dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-slate-200 dark:hover:bg-white/[0.09] dark:hover:text-white cursor-pointer"
     >
       <span className="max-w-full truncate font-mono text-micro font-bold leading-none tabular-nums">

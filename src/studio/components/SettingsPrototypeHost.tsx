@@ -19,6 +19,7 @@ export function SettingsPrototypeHost({ open, onClose }: SettingsPrototypeHostPr
   const setSettings = useStore((state) => state.setSettings)
   const tabRequest = useStore((state) => state.settingsTabRequest)
   const highlightModelConfigGuide = useStore((state) => state.modelConfigGuideHighlight)
+  const highlightBillingGuide = useStore((state) => state.billingGuideHighlight)
   const initialTab = tabRequest === 'skill' ? 'general' : tabRequest ?? undefined
   const isDark = useIsDarkMode()
   const [wheelZoomDirect, setWheelZoomDirect] = useState(() => {
@@ -35,6 +36,7 @@ export function SettingsPrototypeHost({ open, onClose }: SettingsPrototypeHostPr
       onClose={onClose}
       initialTab={initialTab}
       highlightModelConfigGuide={highlightModelConfigGuide}
+      highlightBillingGuide={highlightBillingGuide}
       wheelZoomDirect={wheelZoomDirect}
       onToggleWheelZoomDirect={(value) => {
         setWheelZoomDirect(value)

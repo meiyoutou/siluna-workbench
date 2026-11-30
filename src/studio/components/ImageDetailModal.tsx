@@ -343,7 +343,7 @@ export const ImageDetailModal: React.FC<ImageDetailModalProps> = ({
                           useStore.getState().setShowSettings(true, 'billing');
                         }}
                         className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-0.5 font-mono text-caption font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 transition cursor-pointer"
-                        title="点击查看完整账单与额度明细"
+                        title="点击查看完整账单明细"
                       >
                         <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                         <span>已成功扣费 {billedAmountText}</span>

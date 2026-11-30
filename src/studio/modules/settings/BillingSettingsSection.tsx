@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import {
   Wallet,
   RefreshCw,
@@ -7,6 +7,8 @@ import {
   CheckCircle2,
   Sliders,
   ExternalLink,
+  Search,
+  Filter,
 } from 'lucide-react'
 import { useStore } from '../../../store'
 import { getCachedImage } from '../../../lib/imageCache'
@@ -26,6 +28,8 @@ interface BillingSettingsSectionProps {
   activeProfileId: string
   onNotify: (msg: string) => void
   onCloseSettings?: () => void
+  highlightBillingGuide?: boolean
+  onDismissBillingGuide?: () => void
 }
 
 export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
@@ -33,19 +37,58 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
   activeProfileId,
   onNotify,
   onCloseSettings,
+  highlightBillingGuide = false,
+  onDismissBillingGuide,
 }) => {
   const tasks = useStore((s) => s.tasks)
-  const storeModel = useStore((s) => s.settings.model)
+  const storeSettings = useStore((s) => s.settings)
+  const storeModel = storeSettings.model
   const [config, updateConfig] = useBillingConfig()
   const [selectedProfileId, setSelectedProfileId] = useState<string>('all')
   const [isProbingBalance, setIsProbingBalance] = useState(false)
+
+  // 账单分步高亮引导窗口（步骤 1：先查远端；步骤 2：再选择胶囊/币种/筛选功能）
+  const [billingTourStep, setBillingTourStep] = useState<1 | 2 | null>(
+    highlightBillingGuide ? 1 : null,
+  )
+  useEffect(() => {
+    if (highlightBillingGuide) {
+      setBillingTourStep(1)
+    }
+  }, [highlightBillingGuide])
+
+  const closeBillingTour = () => {
+    setBillingTourStep(null)
+    onDismissBillingGuide?.()
+  }
+
+  // 扣费流水筛选状态（时间范围 / 模型 / 关键词）
+  const [ledgerTimeFilter, setLedgerTimeFilter] = useState<'all' | 'today' | '7d' | '30d'>('all')
+  const [ledgerModelFilter, setLedgerModelFilter] = useState<string>('all')
+  const [ledgerSearchQuery, setLedgerSearchQuery] = useState<string>('')
 
   const targetProfile = useMemo(() => {
     const id = selectedProfileId === 'all' ? activeProfileId : selectedProfileId
     return profiles.find((p) => p.id === id) || profiles[0]
   }, [profiles, selectedProfileId, activeProfileId])
 
-  const activeModelId = targetProfile?.models?.[0] || storeModel || 'gpt-image-2.5'
+  // 从真实 Store 中解析被 KEY_SENTINEL ('__stored__') 隐藏的明文 API Key 与地址
+  const resolvedStoreProfile = useMemo(() => {
+    if (!targetProfile) return undefined
+    const cleanTargetUrl = (targetProfile.apiUrl || '').trim().replace(/\/+$/, '')
+    return (
+      storeSettings.profiles.find((p) => p.id === targetProfile.id && p.apiKey) ||
+      (cleanTargetUrl
+        ? storeSettings.profiles.find(
+            (p) => p.baseUrl.trim().replace(/\/+$/, '') === cleanTargetUrl && p.apiKey,
+          )
+        : undefined) ||
+      storeSettings.profiles.find((p) => p.id === storeSettings.activeProfileId && p.apiKey)
+    )
+  }, [targetProfile, storeSettings])
+
+  const activeModelId =
+    targetProfile?.models?.[0] || resolvedStoreProfile?.model?.split(',')[0]?.trim() || storeModel || 'gpt-image-2.5'
 
   const summary = useMemo(
     () =>
@@ -56,6 +99,50 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
       }),
     [tasks, config, selectedProfileId, targetProfile, activeProfileId, activeModelId],
   )
+
+  // 提取流水中出现过的全部模型供下拉筛选
+  const availableLedgerModels = useMemo(() => {
+    const set = new Set<string>()
+    for (const r of summary.records) {
+      if (r.modelId) set.add(r.modelId)
+    }
+    return Array.from(set)
+  }, [summary.records])
+
+  // 按时间、模型、关键词过滤后的流水记录
+  const filteredRecords = useMemo(() => {
+    const now = Date.now()
+    const startOfToday = new Date()
+    startOfToday.setHours(0, 0, 0, 0)
+    const todayTs = startOfToday.getTime()
+    const kw = ledgerSearchQuery.trim().toLowerCase()
+
+    return summary.records.filter((r) => {
+      if (ledgerTimeFilter === 'today' && r.createdAt < todayTs) return false
+      if (ledgerTimeFilter === '7d' && r.createdAt < now - 7 * 24 * 3600 * 1000) return false
+      if (ledgerTimeFilter === '30d' && r.createdAt < now - 30 * 24 * 3600 * 1000) return false
+      if (ledgerModelFilter !== 'all' && r.modelId !== ledgerModelFilter) return false
+      if (kw) {
+        const hay = `${r.prompt || ''} ${r.modelId} ${r.profileName} ${r.size} ${r.quality}`.toLowerCase()
+        if (!hay.includes(kw)) return false
+      }
+      return true
+    })
+  }, [summary.records, ledgerTimeFilter, ledgerModelFilter, ledgerSearchQuery])
+
+  const filteredStats = useMemo(() => {
+    let totalUsd = 0
+    let totalImages = 0
+    for (const r of filteredRecords) {
+      totalUsd += r.costUsd
+      totalImages += r.imageCount
+    }
+    return {
+      count: filteredRecords.length,
+      totalUsd: Number(totalUsd.toFixed(6)),
+      totalImages,
+    }
+  }, [filteredRecords])
 
   const currentBudgetDisplay = useMemo(() => {
     const pid = targetProfile?.id || activeProfileId
@@ -89,12 +176,20 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
     setIsProbingBalance(true)
     setProbeStatus(null)
     try {
+      const realApiKey =
+        targetProfile.apiKey && targetProfile.apiKey !== '__stored__'
+          ? targetProfile.apiKey
+          : resolvedStoreProfile?.apiKey || storeSettings.apiKey || ''
+      const realApiUrl =
+        targetProfile.apiUrl || resolvedStoreProfile?.baseUrl || storeSettings.baseUrl || ''
+
       const hintModels = Array.from(
         new Set([activeModelId, ...(targetProfile.models || [])].filter(Boolean)),
       )
-      const snap = await probeRemoteBalance(targetProfile.apiUrl, targetProfile.apiKey, {
+      const snap = await probeRemoteBalance(realApiUrl, realApiKey, {
         hintModelIds: hintModels,
         allowPriceOnly: true,
+        fallbackApiKey: realApiKey,
       })
 
       const nextModelOverrides: Record<string, number> = {
@@ -210,12 +305,12 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
   }
 
   const handleExportCsv = () => {
-    if (summary.records.length === 0) {
-      onNotify('当前暂无已成功扣费记录可导出')
+    if (filteredRecords.length === 0) {
+      onNotify('当前筛选条件下暂无已成功扣费记录可导出')
       return
     }
     const header = ['时间', '任务ID', '配置名称', '模型', '尺寸', '质量', '成功张数', `单价(${config.currency})`, `实扣金额(${config.currency})`, '耗时(秒)', '提示词']
-    const rows = summary.records.map((r) => [
+    const rows = filteredRecords.map((r) => [
       new Date(r.createdAt).toLocaleString('zh-CN'),
       r.taskId,
       r.profileName,
@@ -236,7 +331,7 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
     a.download = `siluna-billing-${new Date().toISOString().slice(0, 10)}.csv`
     a.click()
     URL.revokeObjectURL(url)
-    onNotify(`已导出 ${summary.records.length} 条成功扣费账单明细`)
+    onNotify(`已导出 ${filteredRecords.length} 条成功扣费账单明细`)
   }
 
   const handleResetBaseline = () => {
@@ -252,7 +347,15 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
   return (
     <div data-billing-panel className="space-y-4">
       {/* 1. 顶部筛选与胶囊展示模式切换栏 */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div
+        data-billing-feature-bar
+        data-highlighted={billingTourStep === 2 ? 'true' : 'false'}
+        className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl transition-all ${
+          billingTourStep === 2
+            ? 'p-2.5 border-2 border-amber-500 ring-4 ring-amber-500/20 bg-amber-500/[0.06]'
+            : ''
+        }`}
+      >
         <div className="flex items-center gap-2 min-w-0">
           <span className="text-caption font-semibold text-slate-500 dark:text-slate-400 shrink-0">
             统计范围
@@ -348,10 +451,62 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
         </div>
       </div>
 
+      {/* 步骤 2/2 引导窗口：选择胶囊展示、币种与流水筛选功能 */}
+      {billingTourStep === 2 && (
+        <div
+          data-billing-tour-window="2"
+          className="rounded-2xl border-2 border-amber-500 bg-amber-50/95 p-3.5 text-slate-900 shadow-lg dark:border-amber-400 dark:bg-[#231d10] dark:text-amber-100 space-y-2"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-caption font-bold text-amber-900 dark:text-amber-200">
+              <span className="rounded-full bg-amber-500 px-2 py-0.5 text-micro font-bold text-slate-950">
+                引导 2/2
+              </span>
+              <span>再选择需要展示的胶囊模式、币种与流水筛选</span>
+            </span>
+            <button
+              type="button"
+              onClick={closeBillingTour}
+              className="text-micro font-medium text-amber-800/70 hover:text-amber-950 dark:text-amber-200/70 dark:hover:text-white cursor-pointer"
+            >
+              关闭
+            </button>
+          </div>
+          <p className="text-micro leading-relaxed text-amber-900/90 dark:text-amber-100/90">
+            上方高亮区可切换外层胶囊显示<strong>「已扣」</strong>或<strong>「剩余」</strong>数字、切换<strong>人民币 / 美元</strong>；下方流水区支持按<strong>时间、模型、关键词</strong>筛选并导出 CSV。
+          </p>
+          <div className="flex items-center justify-end gap-2 pt-0.5">
+            <button
+              type="button"
+              onClick={() => setBillingTourStep(1)}
+              className="h-7 rounded-lg border border-amber-500/40 px-2.5 text-micro font-semibold text-amber-900 hover:bg-amber-500/10 dark:text-amber-200 cursor-pointer"
+            >
+              上一步
+            </button>
+            <button
+              type="button"
+              data-billing-tour-finish
+              onClick={closeBillingTour}
+              className="h-7 rounded-lg bg-amber-500 px-3 text-micro font-bold text-slate-950 hover:bg-amber-400 cursor-pointer"
+            >
+              完成引导
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* 2. 2×2 宽幅账单核心指标卡（杜绝标题与按钮竖排挤字） */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         {/* 卡片 A：剩余可调用费用 */}
-        <div className="rounded-2xl border border-black/[0.06] bg-white p-3.5 shadow-2xs dark:border-white/[0.07] dark:bg-[#181b26] flex flex-col justify-between gap-1.5">
+        <div
+          data-billing-remote-card
+          data-highlighted={billingTourStep === 1 ? 'true' : 'false'}
+          className={`rounded-2xl p-3.5 shadow-2xs flex flex-col justify-between gap-1.5 transition-all ${
+            billingTourStep === 1
+              ? 'border-2 border-amber-500 ring-4 ring-amber-500/25 bg-amber-500/[0.06] dark:border-amber-400 dark:bg-amber-500/[0.1]'
+              : 'border border-black/[0.06] bg-white dark:border-white/[0.07] dark:bg-[#181b26]'
+          }`}
+        >
           <div className="flex items-center justify-between gap-2">
             <span className="text-micro font-semibold text-slate-400 whitespace-nowrap">
               剩余可调用额度
@@ -362,7 +517,11 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
               onClick={() => void handleProbeRemote()}
               disabled={isProbingBalance}
               title="从远端网关同步实时余额并自动拉取模型实际单价"
-              className="inline-flex items-center gap-1 rounded-full bg-black/[0.05] px-2.5 py-0.5 text-micro font-semibold text-slate-700 hover:bg-black hover:text-white dark:bg-white/[0.08] dark:text-slate-200 dark:hover:bg-white dark:hover:text-black transition cursor-pointer disabled:opacity-50 shrink-0 whitespace-nowrap"
+              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-micro font-semibold transition cursor-pointer disabled:opacity-50 shrink-0 whitespace-nowrap ${
+                billingTourStep === 1
+                  ? 'bg-amber-500 text-slate-950 ring-2 ring-amber-500/40 hover:bg-amber-400 font-bold'
+                  : 'bg-black/[0.05] text-slate-700 hover:bg-black hover:text-white dark:bg-white/[0.08] dark:text-slate-200 dark:hover:bg-white dark:hover:text-black'
+              }`}
             >
               <RefreshCw className={`w-2.5 h-2.5 shrink-0 ${isProbingBalance ? 'animate-spin' : ''}`} />
               <span>{isProbingBalance ? '同步中…' : '查远端'}</span>
@@ -378,7 +537,9 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
           <div className="text-micro text-slate-400">
             {summary.estimatedRemainingImages !== null
               ? `按当前单价约可继续生成 ${summary.estimatedRemainingImages} 张图`
-              : '点右上角「查远端」同步余额与单价，或下方设总额度'}
+              : remoteSnap?.unlimited && typeof remoteSnap.usedUsd === 'number'
+                ? `远端累计已用 ${formatCurrencyAmount(remoteSnap.usedUsd, config)} · 令牌不限总额`
+                : '点右上角「查远端」同步余额与单价，或下方设总额度'}
           </div>
         </div>
 
@@ -422,6 +583,50 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
           </div>
         </div>
       </div>
+
+      {/* 步骤 1/2 引导窗口：先点击「查远端」拉取余额与模型实际单价 */}
+      {billingTourStep === 1 && (
+        <div
+          data-billing-tour-window="1"
+          className="rounded-2xl border-2 border-amber-500 bg-amber-50/95 p-3.5 text-slate-900 shadow-lg dark:border-amber-400 dark:bg-[#231d10] dark:text-amber-100 space-y-2"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-caption font-bold text-amber-900 dark:text-amber-200">
+              <span className="rounded-full bg-amber-500 px-2 py-0.5 text-micro font-bold text-slate-950">
+                引导 1/2
+              </span>
+              <span>先点上方高亮框内的「查远端」同步余额与模型单价</span>
+            </span>
+            <button
+              type="button"
+              onClick={closeBillingTour}
+              className="text-micro font-medium text-amber-800/70 hover:text-amber-950 dark:text-amber-200/70 dark:hover:text-white cursor-pointer"
+            >
+              跳过
+            </button>
+          </div>
+          <p className="text-micro leading-relaxed text-amber-900/90 dark:text-amber-100/90">
+            点击左上角高亮卡片中的<strong>「查远端」</strong>，系统会自动查询当前 API Key 的远端剩余额度，并同步当前生图模型的实际单价（若服务商未开放余额接口，也可在下方手动填写可用总额度）。
+          </p>
+          <div className="flex items-center justify-end gap-2 pt-0.5">
+            <button
+              type="button"
+              onClick={() => void handleProbeRemote()}
+              className="h-7 rounded-lg border border-amber-500/50 bg-white/80 px-2.5 text-micro font-semibold text-amber-900 hover:bg-amber-500/15 dark:bg-white/10 dark:text-amber-200 cursor-pointer"
+            >
+              立即查远端
+            </button>
+            <button
+              type="button"
+              data-billing-tour-next
+              onClick={() => setBillingTourStep(2)}
+              className="h-7 rounded-lg bg-amber-500 px-3 text-micro font-bold text-slate-950 hover:bg-amber-400 cursor-pointer"
+            >
+              下一步：选择功能 (1/2) →
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* 远端同步内联状态条（替代底部巨型悬浮报错 Toast） */}
       {probeStatus && (
@@ -520,16 +725,23 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
         </div>
       </div>
 
-      {/* 4. 已成功扣费明细流水表 */}
-      <div className="rounded-2xl border border-black/[0.06] bg-white shadow-2xs dark:border-white/[0.07] dark:bg-[#181b26] overflow-hidden">
+      {/* 4. 已成功扣费明细流水表（支持时间 / 模型 / 关键词多维筛选） */}
+      <div
+        className={`rounded-2xl bg-white shadow-2xs dark:bg-[#181b26] overflow-hidden transition-all ${
+          billingTourStep === 2
+            ? 'border-2 border-amber-500 ring-4 ring-amber-500/20'
+            : 'border border-black/[0.06] dark:border-white/[0.07]'
+        }`}
+      >
         <div className="px-4 py-3 border-b border-black/[0.05] dark:border-white/[0.06] flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
             <span className="text-caption font-bold text-slate-800 dark:text-slate-100">
               已成功扣费流水明细
             </span>
             <span className="text-micro font-mono text-slate-400">
-              （共 {summary.records.length} 笔 · 仅统计已成功出图任务）
+              （筛选 {filteredStats.count}/{summary.records.length} 笔 · {filteredStats.totalImages} 张 · 合计{' '}
+              {formatCurrencyAmount(filteredStats.totalUsd, config)}）
             </span>
           </div>
 
@@ -564,19 +776,97 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
           </div>
         </div>
 
-        {summary.records.length === 0 ? (
+        {/* 流水多维筛选栏：时间范围 + 模型筛选 + 关键词搜索 */}
+        <div
+          data-billing-ledger-filters
+          className="px-4 py-2.5 border-b border-black/[0.04] dark:border-white/[0.05] bg-[#f8f9fb] dark:bg-[#141722] flex flex-wrap items-center gap-2"
+        >
+          <div className="inline-flex items-center gap-1 text-micro font-medium text-slate-500 dark:text-slate-400 shrink-0">
+            <Filter className="w-3 h-3" />
+            <span>筛选</span>
+          </div>
+
+          {/* 时间筛选分段胶囊 */}
+          <div className="inline-flex items-center rounded-lg border border-black/[0.06] bg-white p-0.5 dark:border-white/[0.08] dark:bg-[#1a1d2a]">
+            {(
+              [
+                { id: 'all', label: '全部时间' },
+                { id: 'today', label: '今日' },
+                { id: '7d', label: '近7天' },
+                { id: '30d', label: '近30天' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                data-ledger-time-filter={opt.id}
+                onClick={() => setLedgerTimeFilter(opt.id)}
+                className={`h-6 rounded-md px-2 text-micro font-medium whitespace-nowrap transition cursor-pointer ${
+                  ledgerTimeFilter === opt.id
+                    ? 'bg-black text-white dark:bg-white dark:text-black font-semibold'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          {/* 按模型下拉筛选 */}
+          <select
+            data-ledger-model-filter
+            value={ledgerModelFilter}
+            onChange={(e) => setLedgerModelFilter(e.target.value)}
+            className="h-7 rounded-lg border border-black/[0.08] bg-white px-2 text-micro font-mono text-slate-700 outline-none dark:border-white/[0.1] dark:bg-[#1a1d2a] dark:text-slate-200"
+          >
+            <option value="all">全部模型</option>
+            {availableLedgerModels.map((m) => (
+              <option key={m} value={m}>
+                {m}
+              </option>
+            ))}
+          </select>
+
+          {/* 关键词搜索框 */}
+          <div className="relative flex-1 min-w-[140px]">
+            <Search className="w-3 h-3 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              data-ledger-search-input
+              value={ledgerSearchQuery}
+              onChange={(e) => setLedgerSearchQuery(e.target.value)}
+              placeholder="搜索提示词、模型或尺寸…"
+              className="h-7 w-full rounded-lg border border-black/[0.08] bg-white pl-7 pr-6 text-micro text-slate-800 outline-none focus:border-black dark:border-white/[0.1] dark:bg-[#1a1d2a] dark:text-slate-100 dark:focus:border-white"
+            />
+            {ledgerSearchQuery && (
+              <button
+                type="button"
+                onClick={() => setLedgerSearchQuery('')}
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 text-micro text-slate-400 hover:text-slate-700 dark:hover:text-white px-1 cursor-pointer"
+              >
+                ✕
+              </button>
+            )}
+          </div>
+        </div>
+
+        {filteredRecords.length === 0 ? (
           <div className="py-10 px-4 text-center space-y-1">
             <Wallet className="w-6 h-6 mx-auto text-slate-300 dark:text-slate-600" />
             <div className="text-caption font-medium text-slate-500 dark:text-slate-400">
-              暂无已成功扣费的生图记录
+              {summary.records.length === 0
+                ? '暂无已成功扣费的生图记录'
+                : '当前筛选条件下没有匹配的扣费流水'}
             </div>
             <div className="text-micro text-slate-400">
-              当任务成功生成图片后，将在此自动记录每次调用的模型、张数与实扣金额
+              {summary.records.length === 0
+                ? '当任务成功生成图片后，将在此自动记录每次调用的模型、张数与实扣金额'
+                : '可点击上方「全部时间 / 全部模型」或清空搜索词查看全部流水'}
             </div>
           </div>
         ) : (
           <div className="max-h-[260px] overflow-y-auto divide-y divide-black/[0.04] dark:divide-white/[0.05]">
-            {summary.records.slice(0, 100).map((item) => {
+            {filteredRecords.slice(0, 100).map((item) => {
               const thumbUrl = item.firstImageId ? getCachedImage(item.firstImageId) : undefined
               const costFormatted = formatCurrencyAmount(item.costUsd, config, { precision: 3 })
               const timeStr = new Date(item.createdAt).toLocaleString('zh-CN', {

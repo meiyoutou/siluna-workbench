@@ -279,12 +279,12 @@ for (const device of DEVICE_PROFILES) {
       await page.goto('/')
       await expect(page.getByRole('heading', { name: /让每一个画面构想/ })).toBeVisible({ timeout: 30_000 })
 
-      // 0. 断言首页内嵌新手指南与未配置生图模型提醒可见，一键跳转配置仅在该入口触发高亮框与引导文字
-      await expect(page.locator('[data-beginner-guide]')).toBeVisible()
-      const unconfiguredReminder = page.locator('[data-unconfigured-model-reminder]').first()
+      // 0. 断言未配置新用户首次进入自动弹出新手指南弹窗，一键跳转配置触发逐窗口高亮引导，关闭后不再自动弹出
+      await expect(page.locator('[data-beginner-guide-modal]')).toBeVisible()
+      const unconfiguredReminder = page.locator('[data-beginner-guide-modal] [data-unconfigured-model-reminder]').first()
       await expect(unconfiguredReminder).toBeVisible()
       const gotoModelConfigBtn = unconfiguredReminder.locator('[data-goto-model-config]')
-      await assertOutsideSafeArea(gotoModelConfigBtn, device, '首页「一键去配置」按钮', page)
+      await assertOutsideSafeArea(gotoModelConfigBtn, device, '新手指南弹窗「一键去配置」按钮', page)
       await interact(gotoModelConfigBtn, device.hasTouch)
 
       const highlightedSettingsDialog = page.getByRole('dialog', { name: '设置' })
@@ -293,10 +293,12 @@ for (const device of DEVICE_PROFILES) {
       await expect(
         highlightedSettingsDialog.locator('[data-model-config-box][data-highlighted="true"]'),
       ).toBeVisible()
+      await expect(highlightedSettingsDialog.locator('[data-api-tour-window="1"]')).toBeVisible()
       const closeHighlightedSettingsBtn = highlightedSettingsDialog.getByRole('button', { name: '关闭设置' })
       await assertOutsideSafeArea(closeHighlightedSettingsBtn, device, '高亮设置弹窗关闭按钮', page)
       await interact(closeHighlightedSettingsBtn, device.hasTouch)
       await expect(highlightedSettingsDialog).toBeHidden()
+      await expect(page.locator('[data-beginner-guide-modal]')).toBeHidden()
 
       // 断言首页零横向溢出，校验根级安全区变量未被 0px 覆盖，且 macOS 专属沉浸顶栏为红黄绿灯留足 76px
       const homeOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
@@ -322,6 +324,15 @@ for (const device of DEVICE_PROFILES) {
       if (device.formFactor === 'phone') {
         const mobileTopbar = page.locator('[data-mobile-topbar]')
         await assertOutsideSafeArea(mobileTopbar, device, '手机顶部导航栏 [data-mobile-topbar]', page)
+        const mobileTitle = mobileTopbar.locator('[data-mobile-topbar-title]')
+        await expect(mobileTitle).toBeVisible()
+        const titleBox = await mobileTitle.boundingBox()
+        expect(titleBox).not.toBeNull()
+        const titleCenterX = titleBox!.x + titleBox!.width / 2
+        expect(
+          Math.abs(titleCenterX - device.viewport.width / 2),
+          `${device.name}: 手机顶栏应用名应水平居中`,
+        ).toBeLessThanOrEqual(4)
       }
 
       if (device.id === 'macos-laptop') {

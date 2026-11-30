@@ -34,6 +34,7 @@ import type { Skill, TaskSkillContext } from '../types'
 import type { ActiveActivity } from './types'
 import type { ProjectFolder, ProjectScheme } from './types'
 import { AppSidebar } from './components/AppSidebar'
+import { BeginnerGuideModal } from './components/BeginnerGuideModal'
 import { BillingEntry } from './components/BillingEntry'
 import { UpdateEntry } from './components/UpdateEntry'
 import { BottomPromptBar } from './components/BottomPromptBar'
@@ -181,6 +182,8 @@ export default function StudioShell() {
   const selectedCanvasTaskId = selectedTaskIdsState[0] ?? null
   const [canvasPickMode, setCanvasPickMode] = useState(false)
   const [batchDownloadProgress, setBatchDownloadProgress] = useState<{ done: number; total: number } | null>(null)
+  const beginnerGuideModalOpen = useStore((s) => s.beginnerGuideModalOpen)
+  const setBeginnerGuideModalOpen = useStore((s) => s.setBeginnerGuideModalOpen)
   const clearSkillChip = useStore((s) => s.clearSkillChip)
   const mineCapabilitySkills = useCapabilitySkillStore((s) => s.mine)
   const promptSkills = useSkillStore((s) => s.skills)
@@ -1092,7 +1095,7 @@ export default function StudioShell() {
           {viewportLayout.isPhone && (
             <header
               data-mobile-topbar
-              className="z-30 flex h-12 shrink-0 items-center justify-between gap-2 border-b border-black/[0.06] bg-white/95 px-2.5 backdrop-blur-xl dark:border-white/[0.08] dark:bg-[#10121a]/95"
+              className="relative z-30 flex h-12 shrink-0 items-center justify-between gap-2 border-b border-black/[0.06] bg-white/95 px-2.5 backdrop-blur-xl dark:border-white/[0.08] dark:bg-[#10121a]/95"
             >
               {activeActivity === 'projects' ? (
                 <button
@@ -1114,7 +1117,7 @@ export default function StudioShell() {
                 <button
                   type="button"
                   onClick={() => setMobileCanvasSheetOpen(true)}
-                  className="flex min-w-0 max-w-[64%] items-center gap-1.5 rounded-full border border-black/[0.08] bg-black/[0.03] px-3 py-1.5 text-[13px] font-medium text-slate-800 dark:border-white/[0.1] dark:bg-white/[0.06] dark:text-slate-100"
+                  className="flex min-w-0 max-w-[54%] items-center gap-1.5 rounded-full border border-black/[0.08] bg-black/[0.03] px-3 py-1.5 text-[13px] font-medium text-slate-800 dark:border-white/[0.1] dark:bg-white/[0.06] dark:text-slate-100"
                   aria-label="切换画布"
                 >
                   <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-slate-900 dark:bg-white" />
@@ -1124,7 +1127,10 @@ export default function StudioShell() {
                   <span className="text-[11px] text-slate-400">▾</span>
                 </button>
               ) : (
-                <span className="truncate text-[14px] font-semibold text-slate-800 dark:text-slate-100">
+                <span
+                  data-mobile-topbar-title
+                  className="pointer-events-none absolute left-1/2 max-w-[44%] -translate-x-1/2 truncate text-center text-[14px] font-semibold text-slate-800 dark:text-slate-100"
+                >
                   {activeActivity === 'home'
                     ? appDisplayName
                     : activeActivity === 'workflow'
@@ -1721,6 +1727,14 @@ export default function StudioShell() {
       )}
 
       <DragUploadOverlay visible={isDraggingFiles} atImageLimit={inputImages.length >= MAX_INPUT_IMAGES} maxImages={MAX_INPUT_IMAGES} />
+
+      {activeActivity !== 'home' && (
+        <BeginnerGuideModal
+          isOpen={beginnerGuideModalOpen}
+          onClose={() => setBeginnerGuideModalOpen(false)}
+          initialSection="manual"
+        />
+      )}
     </div>
   )
 }

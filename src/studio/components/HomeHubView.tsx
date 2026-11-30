@@ -20,6 +20,11 @@ import { useWorkspaceStore } from '../../lib/workspaceStore'
 import { STUDIO_FORMATS } from '../constants'
 import { PromptMentionOverlay } from './PromptMentionOverlay'
 import { SkillPickerModal } from './SkillPickerModal'
+import {
+  BeginnerGuideModal,
+  isBeginnerGuideDismissed,
+  markBeginnerGuideDismissed,
+} from './BeginnerGuideModal'
 
 interface HomeHubViewProps {
   modelOptions: Array<{ id: string; label: string }>
@@ -141,27 +146,30 @@ export function HomeHubView({
   const customAppName = useStore((s) => s.settings.customAppName?.trim())
   const settings = useStore((s) => s.settings)
   const openModelConfigWithHighlight = useStore((s) => s.openModelConfigWithHighlight)
-  const setShowSettings = useStore((s) => s.setShowSettings)
+  const openBillingWithHighlight = useStore((s) => s.openBillingWithHighlight)
+  const skillEntryGuideHighlight = useStore((s) => s.skillEntryGuideHighlight)
+  const setSkillEntryGuideHighlight = useStore((s) => s.setSkillEntryGuideHighlight)
+  const beginnerGuideModalOpen = useStore((s) => s.beginnerGuideModalOpen)
+  const setBeginnerGuideModalOpen = useStore((s) => s.setBeginnerGuideModalOpen)
   const tasksCount = useStore((s) => s.tasks.length)
   const isModelConfigured = isImageModelConfigured(settings)
-  const [guideCollapsed, setGuideCollapsed] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem('siluna_beginner_guide_collapsed_v1') === '1'
-    } catch {
-      return false
-    }
-  })
-  const toggleGuideCollapsed = () => {
-    setGuideCollapsed((prev) => {
-      const next = !prev
-      try {
-        localStorage.setItem('siluna_beginner_guide_collapsed_v1', next ? '1' : '0')
-      } catch {
-        // ignore storage error
-      }
-      return next
-    })
+  const skillEntryBtnRef = useRef<HTMLButtonElement>(null)
+  const [autoGuideOpen, setAutoGuideOpen] = useState<boolean>(
+    () => !isImageModelConfigured(useStore.getState().settings) && !isBeginnerGuideDismissed(),
+  )
+  const isGuideModalVisible = beginnerGuideModalOpen || (!isModelConfigured && autoGuideOpen)
+  const closeGuideModal = () => {
+    markBeginnerGuideDismissed()
+    setAutoGuideOpen(false)
+    setBeginnerGuideModalOpen(false)
   }
+  useEffect(() => {
+    if (!skillEntryGuideHighlight) return
+    const timer = window.setTimeout(() => {
+      skillEntryBtnRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+    }, 60)
+    return () => window.clearTimeout(timer)
+  }, [skillEntryGuideHighlight])
   const canGenerate = Boolean(prompt.trim() || activeSkill) && !isGenerating
   const sizeLabel = sizeOptions.find((item) => item.res === params.dimension)?.label ?? params.dimension
 
@@ -1001,13 +1009,24 @@ export function HomeHubView({
             </label>
 
             <button
+              ref={skillEntryBtnRef}
               type="button"
-              onClick={() => setShowSkillPicker(true)}
-              className="flex h-9 shrink-0 items-center gap-1 rounded-full bg-black/[0.04] px-2.5 text-caption text-slate-600 transition hover:bg-black/[0.08] dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.12]"
+              data-skill-entry-btn
+              data-highlighted={skillEntryGuideHighlight ? 'true' : 'false'}
+              onClick={() => {
+                setSkillEntryGuideHighlight(false)
+                setShowSkillPicker(true)
+              }}
+              className={`flex h-9 shrink-0 items-center gap-1 rounded-full px-3 text-caption transition cursor-pointer ${
+                skillEntryGuideHighlight
+                  ? 'border-2 border-amber-500 bg-amber-500/20 font-bold text-amber-950 ring-4 ring-amber-500/30 dark:border-amber-400 dark:bg-amber-500/25 dark:text-amber-200 dark:ring-amber-400/25'
+                  : 'bg-black/[0.04] text-slate-600 hover:bg-black/[0.08] dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.12]'
+              }`}
               title="选用技能"
               aria-label="选用技能"
             >
               <Sparkles className="h-3.5 w-3.5 stroke-[1.8]" />
+              <span>选用技能</span>
             </button>
 
             {onSaveAsSkill && (
@@ -1043,143 +1062,110 @@ export function HomeHubView({
             </button>
             </div>
           </div>
-        </div>
 
-        {/* 现有界面内嵌式新手指南：3 步快速上手 */}
-        <section
-          data-beginner-guide
-          aria-label="新手指南"
-          className="w-full rounded-2xl border border-black/[0.06] bg-white/85 p-3.5 sm:p-4 shadow-xs backdrop-blur-md transition-all dark:border-white/[0.07] dark:bg-[#141620]/85"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-2">
-              <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-black text-white dark:bg-white dark:text-black">
-                <BookOpen className="h-3.5 w-3.5" />
-              </span>
-              <div className="flex flex-wrap items-center gap-2 min-w-0">
-                <h2 className="text-caption font-bold text-slate-900 dark:text-white">
-                  新手指南 · 3 步快速上手
-                </h2>
-                <span className="rounded-full bg-black/[0.05] px-2 py-0.5 text-micro font-medium text-slate-600 dark:bg-white/[0.08] dark:text-slate-300">
-                  已完成 {(isModelConfigured ? 1 : 0) + (prompt.trim() || activeSkill ? 1 : 0) + (tasksCount > 0 ? 1 : 0)}/3
-                </span>
-              </div>
-            </div>
-            <button
-              type="button"
-              data-beginner-guide-toggle
-              onClick={toggleGuideCollapsed}
-              className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2 text-caption font-medium text-slate-500 transition hover:bg-black/[0.05] hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/[0.08] dark:hover:text-white"
+          {skillEntryGuideHighlight && (
+            <div
+              data-skill-entry-highlight-callout
+              className="mt-1 rounded-2xl border-2 border-amber-500 bg-amber-500/[0.12] px-4 py-3 text-caption shadow-sm dark:border-amber-400 dark:bg-amber-500/[0.18]"
             >
-              <span>{guideCollapsed ? '展开指南' : '收起'}</span>
-              {guideCollapsed ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronUp className="h-3.5 w-3.5" />}
-            </button>
-          </div>
-
-          {!guideCollapsed && (
-            <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-              {/* Step 1 */}
-              <div className="flex flex-col justify-between gap-2.5 rounded-xl border border-black/[0.05] bg-[#f8f9fc] p-3 dark:border-white/[0.06] dark:bg-white/[0.03]">
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between gap-1.5">
-                    <span className="inline-flex items-center gap-1.5 text-caption font-bold text-slate-900 dark:text-white">
-                      <KeyRound className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
-                      <span>1. 配置生图模型</span>
-                    </span>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-micro font-semibold ${
-                        isModelConfigured
-                          ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                          : 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
-                      }`}
-                    >
-                      {isModelConfigured ? '已就绪' : '待配置'}
-                    </span>
-                  </div>
-                  <p className="text-micro leading-relaxed text-slate-500 dark:text-slate-400">
-                    填写接口地址与 <code className="font-mono">sk-</code> 密钥，点击「测试连接并获取模型」后勾选画图模型保存。
-                  </p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 font-bold text-amber-950 dark:text-amber-200">
+                  <Sparkles className="h-4 w-4 text-amber-600 dark:text-amber-300 shrink-0" />
+                  <span>已高亮输入框下方的「✦ 选用技能」入口</span>
                 </div>
-                <button
-                  type="button"
-                  onClick={openModelConfigWithHighlight}
-                  className="inline-flex h-7 w-fit cursor-pointer items-center gap-1 rounded-lg bg-black/[0.06] px-2.5 text-micro font-semibold text-slate-800 transition hover:bg-black/[0.1] dark:bg-white/[0.09] dark:text-slate-100 dark:hover:bg-white/[0.15]"
-                >
-                  <span>{isModelConfigured ? '查看 / 切换模型配置' : '去高亮配置模型'}</span>
-                  <ArrowRight className="h-3 w-3" />
-                </button>
-              </div>
-
-              {/* Step 2 */}
-              <div className="flex flex-col justify-between gap-2.5 rounded-xl border border-black/[0.05] bg-[#f8f9fc] p-3 dark:border-white/[0.06] dark:bg-white/[0.03]">
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between gap-1.5">
-                    <span className="inline-flex items-center gap-1.5 text-caption font-bold text-slate-900 dark:text-white">
-                      <Sparkles className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
-                      <span>2. 选技能或填提示词</span>
-                    </span>
-                    {(prompt.trim() || activeSkill) && (
-                      <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-500/15 px-2 py-0.5 text-micro font-semibold text-emerald-700 dark:text-emerald-300">
-                        <CheckCircle2 className="h-3 w-3" />
-                        <span>已填入</span>
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-micro leading-relaxed text-slate-500 dark:text-slate-400">
-                    内置 27 个专业生图技能模板，支持上传多张参考图并在输入框用 <code className="font-mono">@图1</code> 精准引用。
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-1.5">
+                <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => setShowSkillPicker(true)}
-                    className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg bg-black/[0.06] px-2.5 text-micro font-semibold text-slate-800 transition hover:bg-black/[0.1] dark:bg-white/[0.09] dark:text-slate-100 dark:hover:bg-white/[0.15]"
-                  >
-                    <span>浏览技能模板</span>
-                  </button>
-                  <button
-                    type="button"
-                    data-beginner-fill-demo
+                    data-open-skill-from-highlight
                     onClick={() => {
-                      setPrompt('清晨阳光穿过玻璃花房，丁达尔光束，极简建筑摄影，8K 细腻光影')
-                      textareaRef.current?.focus()
+                      setSkillEntryGuideHighlight(false)
+                      setShowSkillPicker(true)
                     }}
-                    className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border border-black/[0.08] px-2.5 text-micro font-medium text-slate-600 transition hover:bg-black/[0.04] hover:text-slate-900 dark:border-white/[0.1] dark:text-slate-300 dark:hover:bg-white/[0.06] dark:hover:text-white"
+                    className="h-7 px-3 rounded-lg bg-amber-500 hover:bg-amber-400 text-black text-micro font-bold transition cursor-pointer"
                   >
-                    <span>填入示例词</span>
+                    立即打开选用技能 →
+                  </button>
+                  <button
+                    type="button"
+                    data-dismiss-skill-highlight
+                    onClick={() => setSkillEntryGuideHighlight(false)}
+                    className="h-7 px-2.5 rounded-lg border border-amber-600/30 text-micro font-semibold text-amber-900 dark:text-amber-200 hover:bg-amber-500/15 transition cursor-pointer"
+                  >
+                    我知道了
                   </button>
                 </div>
               </div>
-
-              {/* Step 3 */}
-              <div className="flex flex-col justify-between gap-2.5 rounded-xl border border-black/[0.05] bg-[#f8f9fc] p-3 dark:border-white/[0.06] dark:bg-white/[0.03]">
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between gap-1.5">
-                    <span className="inline-flex items-center gap-1.5 text-caption font-bold text-slate-900 dark:text-white">
-                      <Wallet className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
-                      <span>3. 画布接图与账单保障</span>
-                    </span>
-                    <span className="rounded-full bg-black/[0.06] px-2 py-0.5 text-micro font-medium text-slate-600 dark:bg-white/[0.08] dark:text-slate-300">
-                      防丢图
-                    </span>
-                  </div>
-                  <p className="text-micro leading-relaxed text-slate-500 dark:text-slate-400">
-                    请求超时支持后台自动接图并替换报错，或一键退费关闭订单（未成功不计费 ¥0.00）。
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowSettings(true, 'billing')}
-                  className="inline-flex h-7 w-fit cursor-pointer items-center gap-1 rounded-lg bg-black/[0.06] px-2.5 text-micro font-semibold text-slate-800 transition hover:bg-black/[0.1] dark:bg-white/[0.09] dark:text-slate-100 dark:hover:bg-white/[0.15]"
-                >
-                  <span>查看账单与额度</span>
-                  <ArrowRight className="h-3 w-3" />
-                </button>
-              </div>
+              <p className="mt-1 text-micro leading-relaxed text-amber-900/90 dark:text-amber-100/90">
+                点击输入框右下角的琥珀色高亮按钮「✦ 选用技能」，即可从 27 个内置专业生图模板中选填参数；也可直接在输入框输入提示词或用 <code className="font-mono">@图1</code> 引用参考图。
+              </p>
             </div>
           )}
+        </div>
+
+        {/* 底部精简新手指南与使用说明快捷条（点击打开弹窗或直达各分步高亮引导） */}
+        <section
+          {...(!isGuideModalVisible ? { 'data-beginner-guide': '' } : {})}
+          data-beginner-guide-bar
+          aria-label="新手指南快捷栏"
+          className="flex w-full flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-black/[0.06] bg-white/85 px-4 py-3 shadow-xs backdrop-blur-md transition-all dark:border-white/[0.07] dark:bg-[#141620]/85"
+        >
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-black text-white dark:bg-white dark:text-black">
+              <BookOpen className="h-3.5 w-3.5" />
+            </span>
+            <span className="text-caption font-bold text-slate-900 dark:text-white">
+              新手指南与使用说明
+            </span>
+            <span className="rounded-full bg-black/[0.05] px-2 py-0.5 text-micro font-medium text-slate-600 dark:bg-white/[0.08] dark:text-slate-300">
+              已完成 {(isModelConfigured ? 1 : 0) + (prompt.trim() || activeSkill ? 1 : 0) + (tasksCount > 0 ? 1 : 0)}/3
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={openModelConfigWithHighlight}
+              className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg bg-black/[0.05] px-2.5 text-micro font-semibold text-slate-700 transition hover:bg-black/[0.1] dark:bg-white/[0.08] dark:text-slate-200 dark:hover:bg-white/[0.14]"
+            >
+              <KeyRound className="h-3 w-3" />
+              <span>1. 配置生图模型</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSkillEntryGuideHighlight(true)}
+              className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg bg-black/[0.05] px-2.5 text-micro font-semibold text-slate-700 transition hover:bg-black/[0.1] dark:bg-white/[0.08] dark:text-slate-200 dark:hover:bg-white/[0.14]"
+            >
+              <Sparkles className="h-3 w-3" />
+              <span>2. 选用技能</span>
+            </button>
+            <button
+              type="button"
+              onClick={openBillingWithHighlight}
+              className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg bg-black/[0.05] px-2.5 text-micro font-semibold text-slate-700 transition hover:bg-black/[0.1] dark:bg-white/[0.08] dark:text-slate-200 dark:hover:bg-white/[0.14]"
+            >
+              <Wallet className="h-3 w-3" />
+              <span>3. 画布接图与账单</span>
+            </button>
+            <button
+              type="button"
+              data-open-beginner-guide-btn
+              onClick={() => setBeginnerGuideModalOpen(true)}
+              className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg bg-black px-2.5 text-micro font-semibold text-white transition hover:opacity-90 dark:bg-white dark:text-black"
+            >
+              <span>弹出指南 / 使用说明</span>
+            </button>
+          </div>
         </section>
       </div>
+
+      <BeginnerGuideModal
+        isOpen={isGuideModalVisible}
+        onClose={closeGuideModal}
+        onFillDemoPrompt={() => {
+          setPrompt('清晨阳光穿过玻璃花房，丁达尔光束，极简建筑摄影，8K 细腻光影')
+          textareaRef.current?.focus()
+        }}
+      />
 
       {showSizePicker && (
         <SizePickerModal

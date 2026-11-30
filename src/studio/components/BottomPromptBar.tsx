@@ -176,6 +176,8 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
   const setActiveSkillId = useStore((s) => s.setActiveSkillId);
   const setSkillSlotValues = useStore((s) => s.setSkillSlotValues);
   const clearSkillChip = useStore((s) => s.clearSkillChip);
+  const skillEntryGuideHighlight = useStore((s) => s.skillEntryGuideHighlight);
+  const setSkillEntryGuideHighlight = useStore((s) => s.setSkillEntryGuideHighlight);
   const settings = useStore((s) => s.settings);
   const openModelConfigWithHighlight = useStore((s) => s.openModelConfigWithHighlight);
   const isModelConfigured = isImageModelConfigured(settings);
@@ -1258,13 +1260,22 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
             )}
 
             <button
-              onClick={() => setShowSkillPicker(true)}
-              className={`flex h-6 items-center justify-center gap-1 rounded-full bg-black/[0.04] text-caption text-slate-600 transition hover:bg-black/[0.08] dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.12] ${compactMobile ? 'w-6 px-0' : 'px-2'}`}
+              data-skill-entry-btn
+              data-highlighted={skillEntryGuideHighlight ? 'true' : 'false'}
+              onClick={() => {
+                setSkillEntryGuideHighlight(false);
+                setShowSkillPicker(true);
+              }}
+              className={`flex h-6 items-center justify-center gap-1 rounded-full text-caption transition cursor-pointer ${
+                skillEntryGuideHighlight
+                  ? 'border-2 border-amber-500 bg-amber-500/20 px-2 font-bold text-amber-950 ring-4 ring-amber-500/30 dark:border-amber-400 dark:bg-amber-500/25 dark:text-amber-200 dark:ring-amber-400/25'
+                  : `bg-black/[0.04] text-slate-600 hover:bg-black/[0.08] dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.12] ${compactMobile ? 'w-6 px-0' : 'px-2'}`
+              }`}
               title="选用技能"
               aria-label="选用技能"
             >
               <Sparkles className="h-3 w-3 stroke-[1.8]" />
-              {!compactMobile && '选用技能'}
+              {(!compactMobile || skillEntryGuideHighlight) && '选用技能'}
             </button>
 
             {onSaveAsSkill && (

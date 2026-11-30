@@ -676,12 +676,17 @@ export async function probeRemoteBalance(
   options?: {
     hintModelIds?: string[]
     allowPriceOnly?: boolean
+    fallbackApiKey?: string
   },
 ): Promise<RemoteBalanceSnapshot> {
   const cleanUrl = apiUrl.trim().replace(/\/+$/, '')
-  const cleanKey = apiKey.trim()
+  const rawKey = apiKey.trim()
+  const cleanKey =
+    rawKey && rawKey !== '__stored__'
+      ? rawKey
+      : (options?.fallbackApiKey?.trim() || '').replace(/^__stored__$/, '')
   if (!cleanUrl || !cleanKey) {
-    throw new Error('请先在「API 配置」中填写有效的接口地址与 API Key')
+    throw new Error('请先在「API 配置」中填写并保存有效的接口地址与 API Key')
   }
 
   const baseRoot = cleanUrl.replace(/\/v1$/i, '')
@@ -708,7 +713,7 @@ export async function probeRemoteBalance(
     }
   }
 
-  // 通道 1：标准 OpenAI / OneAPI / NewAPI subscription + usage 接口（兼容 /v1/dashboard 与 /dashboard）
+  // 通道 1：标准 OpenAI / OneAPI / NewAPI subscription + usage / credit_grants 接口
   for (const prefix of [v1Root, baseRoot]) {
     try {
       const subResp = await apiFetch(`${prefix}/dashboard/billing/subscription`, {
@@ -720,28 +725,35 @@ export async function probeRemoteBalance(
           hard_limit_usd?: number
           system_hard_limit_usd?: number
           soft_limit_usd?: number
+          has_payment_method?: boolean
         }
         const totalUsd = Number(
           subData.hard_limit_usd ?? subData.system_hard_limit_usd ?? subData.soft_limit_usd ?? 0,
         )
         if (totalUsd > 0) {
           let usedUsd = 0
-          try {
-            const now = new Date()
-            const start = new Date(now.getTime() - 90 * 24 * 3600 * 1000)
-            const fmt = (d: Date) => d.toISOString().slice(0, 10)
-            const usageResp = await apiFetch(
-              `${prefix}/dashboard/billing/usage?start_date=${fmt(start)}&end_date=${fmt(now)}`,
-              { method: 'GET', headers },
-            )
-            if (usageResp.ok) {
-              const usageData = (await usageResp.json()) as { total_usage?: number }
-              if (typeof usageData.total_usage === 'number') {
-                usedUsd = usageData.total_usage / 100
+          const now = new Date()
+          const start90 = new Date(now.getTime() - 90 * 24 * 3600 * 1000)
+          const start30 = new Date(now.getTime() - 30 * 24 * 3600 * 1000)
+          const fmt = (d: Date) => d.toISOString().slice(0, 10)
+          const usageUrls = [
+            `${prefix}/dashboard/billing/usage?start_date=${fmt(start90)}&end_date=${fmt(now)}`,
+            `${prefix}/dashboard/billing/usage?start_date=${fmt(start30)}&end_date=${fmt(now)}`,
+            `${prefix}/dashboard/billing/usage`,
+          ]
+          for (const uUrl of usageUrls) {
+            try {
+              const usageResp = await apiFetch(uUrl, { method: 'GET', headers })
+              if (usageResp.ok) {
+                const usageData = (await usageResp.json()) as { total_usage?: number }
+                if (typeof usageData.total_usage === 'number') {
+                  usedUsd = usageData.total_usage / 100
+                  break
+                }
               }
+            } catch {
+              // try next usage url
             }
-          } catch {
-            // ignore usage error, still return totalUsd
           }
           const isUnlimited = totalUsd >= 10_000_000
           return attachPricing({
@@ -757,10 +769,46 @@ export async function probeRemoteBalance(
     } catch {
       // Try next endpoint
     }
+
+    try {
+      const grantsResp = await apiFetch(`${prefix}/dashboard/billing/credit_grants`, {
+        method: 'GET',
+        headers,
+      })
+      if (grantsResp.ok) {
+        const grantsData = (await grantsResp.json()) as {
+          total_granted?: number
+          total_used?: number
+          total_available?: number
+        }
+        if (typeof grantsData.total_available === 'number') {
+          const isUnlimited = grantsData.total_available >= 10_000_000
+          return attachPricing({
+            remainingUsd: isUnlimited ? null : Math.max(0, Number(grantsData.total_available.toFixed(4))),
+            usedUsd: typeof grantsData.total_used === 'number' ? Number(grantsData.total_used.toFixed(4)) : undefined,
+            totalUsd:
+              !isUnlimited && typeof grantsData.total_granted === 'number'
+                ? Number(grantsData.total_granted.toFixed(4))
+                : null,
+            unlimited: isUnlimited,
+            updatedAt: Date.now(),
+            source: 'dashboard/credit_grants',
+          })
+        }
+      }
+    } catch {
+      // Ignore
+    }
   }
 
-  // 通道 2：OneAPI / NewAPI /v1/token/quota 或 /api/user/self 接口（500000 额度单位 = $1）
-  for (const quotaUrl of [`${v1Root}/token/quota`, `${baseRoot}/api/token/quota`, `${baseRoot}/api/user/self`]) {
+  // 通道 2：NewAPI / OneAPI 令牌级额度查询接口（/api/usage/token/、/v1/token/quota、/api/user/self）
+  for (const quotaUrl of [
+    `${baseRoot}/api/usage/token/`,
+    `${baseRoot}/api/usage/token`,
+    `${v1Root}/token/quota`,
+    `${baseRoot}/api/token/quota`,
+    `${baseRoot}/api/user/self`,
+  ]) {
     try {
       const quotaResp = await apiFetch(quotaUrl, {
         method: 'GET',
@@ -769,23 +817,54 @@ export async function probeRemoteBalance(
       if (quotaResp.ok) {
         const quotaData = (await quotaResp.json()) as {
           quota?: number
+          remain_quota?: number
+          remaining_quota?: number
+          total_available?: number
+          total_granted?: number
           used_quota?: number
+          total_used?: number
           unlimited_quota?: boolean
-          data?: { quota?: number; used_quota?: number; unlimited_quota?: boolean }
+          data?: {
+            quota?: number
+            remain_quota?: number
+            remaining_quota?: number
+            total_available?: number
+            total_granted?: number
+            used_quota?: number
+            total_used?: number
+            unlimited_quota?: boolean
+          }
         }
-        const rawQuota = quotaData.quota ?? quotaData.data?.quota
-        const rawUsed = quotaData.used_quota ?? quotaData.data?.used_quota ?? 0
-        const unlimited = Boolean(quotaData.unlimited_quota ?? quotaData.data?.unlimited_quota)
-        if (typeof rawQuota === 'number') {
-          const remainingUsd = rawQuota > 10000 ? rawQuota / 500000 : rawQuota
-          const usedUsd = rawUsed > 10000 ? rawUsed / 500000 : rawUsed
+        const d = quotaData.data ?? quotaData
+        const rawQuota =
+          d.total_available ??
+          d.remain_quota ??
+          d.remaining_quota ??
+          d.quota ??
+          quotaData.total_available ??
+          quotaData.quota
+        const rawUsed = d.total_used ?? d.used_quota ?? quotaData.total_used ?? quotaData.used_quota ?? 0
+        const rawGranted = d.total_granted ?? quotaData.total_granted
+        const unlimited = Boolean(d.unlimited_quota ?? quotaData.unlimited_quota)
+        if (typeof rawQuota === 'number' || unlimited) {
+          const norm = (val: number) => (val > 10000 ? val / 500000 : val)
+          const remainingUsd = typeof rawQuota === 'number' ? norm(rawQuota) : 0
+          const usedUsd = typeof rawUsed === 'number' ? norm(rawUsed) : 0
+          const totalUsd =
+            typeof rawGranted === 'number' && rawGranted > 0
+              ? norm(rawGranted)
+              : remainingUsd + usedUsd
           return attachPricing({
             remainingUsd: unlimited ? null : Math.max(0, Number(remainingUsd.toFixed(4))),
             usedUsd: Number(usedUsd.toFixed(4)),
-            totalUsd: unlimited ? null : Number((remainingUsd + usedUsd).toFixed(4)),
+            totalUsd: unlimited ? null : Number(totalUsd.toFixed(4)),
             unlimited,
             updatedAt: Date.now(),
-            source: quotaUrl.includes('user/self') ? 'api/user/self' : 'token/quota',
+            source: quotaUrl.includes('usage/token')
+              ? 'api/usage/token'
+              : quotaUrl.includes('user/self')
+                ? 'api/user/self'
+                : 'token/quota',
           })
         }
       }

@@ -725,8 +725,17 @@ export interface AppState {
   settingsTabRequest: SettingsTab | null
   /** 仅当从「还未配置生图模型」提醒入口点击进入设置页时为 true，触发配置框与文字高亮引导 */
   modelConfigGuideHighlight: boolean
+  /** 仅当从新手指南「画布接图与账单保障」点击进入账单页时为 true，触发分步高亮查远端与选择功能 */
+  billingGuideHighlight: boolean
+  /** 仅当从新手指南「选技能或填提示词」点击时为 true，高亮提醒输入框下方的「选用技能」入口 */
+  skillEntryGuideHighlight: boolean
+  /** 新手指南与使用说明弹窗开关 */
+  beginnerGuideModalOpen: boolean
   setShowSettings: (v: boolean, tab?: SettingsTab) => void
   openModelConfigWithHighlight: () => void
+  openBillingWithHighlight: () => void
+  setSkillEntryGuideHighlight: (v: boolean) => void
+  setBeginnerGuideModalOpen: (v: boolean) => void
   supportPromptOpen: boolean
   supportPromptDismissed: boolean
   supportPromptSkippedForImportedData: boolean
@@ -1404,22 +1413,57 @@ export const useStore = create<AppState>()(
       showSettings: false,
       settingsTabRequest: null,
       modelConfigGuideHighlight: false,
+      billingGuideHighlight: false,
+      skillEntryGuideHighlight: false,
+      beginnerGuideModalOpen: false,
       setShowSettings: (showSettings, settingsTabRequest) => {
         if (showSettings) dismissAllTooltips()
         set({
           showSettings,
           modelConfigGuideHighlight: false,
+          billingGuideHighlight: false,
           ...(settingsTabRequest ? { settingsTabRequest } : {}),
           ...(!showSettings ? { settingsTabRequest: null } : {}),
         })
       },
       openModelConfigWithHighlight: () => {
         dismissAllTooltips()
+        try {
+          localStorage.setItem('siluna_beginner_guide_dismissed_v1', '1')
+        } catch {
+          // ignore
+        }
         set({
           showSettings: true,
           settingsTabRequest: 'api',
           modelConfigGuideHighlight: true,
+          billingGuideHighlight: false,
+          beginnerGuideModalOpen: false,
         })
+      },
+      openBillingWithHighlight: () => {
+        dismissAllTooltips()
+        try {
+          localStorage.setItem('siluna_beginner_guide_dismissed_v1', '1')
+        } catch {
+          // ignore
+        }
+        set({
+          showSettings: true,
+          settingsTabRequest: 'billing',
+          modelConfigGuideHighlight: false,
+          billingGuideHighlight: true,
+          beginnerGuideModalOpen: false,
+        })
+      },
+      setSkillEntryGuideHighlight: (skillEntryGuideHighlight) =>
+        set({
+          skillEntryGuideHighlight,
+          ...(skillEntryGuideHighlight ? { beginnerGuideModalOpen: false } : {}),
+        }),
+      setBeginnerGuideModalOpen: (beginnerGuideModalOpen) => {
+        if (beginnerGuideModalOpen) dismissAllTooltips()
+        set({ beginnerGuideModalOpen })
       },
       supportPromptOpen: false,
       supportPromptDismissed: false,
@@ -1494,6 +1538,7 @@ export const useStore = create<AppState>()(
             showSettings: false,
             settingsTabRequest: null,
             modelConfigGuideHighlight: false,
+            billingGuideHighlight: false,
             confirmDialog: null,
             settingsModalEpoch: state.settingsModalEpoch + 1,
           }),

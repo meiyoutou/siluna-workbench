@@ -36,7 +36,8 @@ import { AppLogo } from '../../components/AppLogo';
 import { BillingSettingsSection } from './BillingSettingsSection';
 import { useCloseOnEscape } from '../../../hooks/useCloseOnEscape';
 import { invoke } from '@tauri-apps/api/core';
-import { isAndroid, isIOS, isMobile, isNonWindowsDesktop, isTauri } from '../../../lib/platform';
+import { isAndroid, isIOS, isMobile, isNonWindowsDesktop, isTauri, openExternal } from '../../../lib/platform';
+import { REPO_ISSUES_URL } from '../../../lib/repoLinks';
 import { progressPercent } from '../../../lib/appUpdate';
 import { useAppUpdateStore } from '../../../lib/appUpdateStore';
 import { performUpdateCheck } from '../../../lib/updateService';
@@ -163,6 +164,7 @@ interface SettingsModalProps {
   onShowToast?: (msg: string) => void;
   initialTab?: SettingsTab;
   highlightModelConfigGuide?: boolean;
+  highlightBillingGuide?: boolean;
 }
 
 type SettingsTab = 'api' | 'billing' | 'general' | 'appearance' | 'data' | 'about';
@@ -177,8 +179,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onShowToast,
   initialTab,
   highlightModelConfigGuide = false,
+  highlightBillingGuide = false,
 }) => {
   const [activeTab, setActiveTab] = useState<SettingsTab>(initialTab ?? 'api');
+  const [apiConfigTourStep, setApiConfigTourStep] = useState<1 | 2 | 3 | null>(
+    highlightModelConfigGuide ? 1 : null,
+  );
 
   // 打开设置时若来自「查看」之类的外部跳转，切到请求的页签
   useEffect(() => {
@@ -186,13 +192,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   }, [initialTab, isOpen]);
 
   useEffect(() => {
-    if (!isOpen || !highlightModelConfigGuide) return;
+    if (!isOpen || !highlightModelConfigGuide) {
+      setApiConfigTourStep(null);
+      return;
+    }
     setActiveTab('api');
+    setApiConfigTourStep(1);
     const timer = window.setTimeout(() => {
-      apiKeyInputRef.current?.focus();
+      step1Ref.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      apiUrlInputRef.current?.focus();
     }, 120);
     return () => window.clearTimeout(timer);
   }, [highlightModelConfigGuide, isOpen]);
+
+  useEffect(() => {
+    if (!isOpen || !highlightBillingGuide) return;
+    setActiveTab('billing');
+  }, [highlightBillingGuide, isOpen]);
 
   // API Profiles State (Persisted to localStorage)
   const [profiles, setProfiles] = useState<ApiProfile[]>(() => {
@@ -319,11 +335,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [localBannerMsg, setLocalBannerMsg] = useState<string | null>(null);
 
   // Refs
+  const apiUrlInputRef = useRef<HTMLInputElement>(null);
   const apiKeyInputRef = useRef<HTMLInputElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const importInputRef = useRef<HTMLInputElement>(null);
   const modalRef = useRef<HTMLDivElement>(null);
+  const step1Ref = useRef<HTMLDivElement>(null);
+  const step2Ref = useRef<HTMLDivElement>(null);
   const step3Ref = useRef<HTMLDivElement>(null);
 
   // Sync draft when switching saved profile
@@ -822,6 +841,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         if (autoPicks.length > 0) setDraft((prev) => ({ ...prev, models: autoPicks }));
       }
 
+      if (apiConfigTourStep === 2) {
+        setApiConfigTourStep(3);
+      }
       setTimeout(() => {
         step3Ref.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       }, 120);
@@ -1056,7 +1078,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <div className="flex md:flex-col items-center md:items-stretch gap-1 md:space-y-1 shrink-0">
                 {[
                   { id: 'api', label: 'API 配置', icon: Key },
-                  { id: 'billing', label: '账单与额度', icon: Wallet },
+                  { id: 'billing', label: '账单', icon: Wallet },
                   { id: 'general', label: '通用', icon: Sliders },
                   { id: 'appearance', label: '外观', icon: Palette },
                 ].map((item) => {
@@ -1423,11 +1445,42 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   {highlightModelConfigGuide && (
                     <div
                       data-model-config-highlight-banner
-                      className="rounded-2xl border-2 border-amber-500/80 bg-amber-500/[0.1] dark:bg-amber-500/[0.14] px-4 py-3.5 shadow-sm space-y-1.5"
+                      className="rounded-2xl border-2 border-amber-500/80 bg-amber-500/[0.1] dark:bg-amber-500/[0.14] px-4 py-3.5 shadow-sm space-y-2.5"
                     >
-                      <div className="flex items-center gap-2 text-body font-bold text-amber-900 dark:text-amber-200">
-                        <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-300 shrink-0" />
-                        <span>还未配置生图模型 · 请在下方高亮配置框完成 3 步设置</span>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 text-body font-bold text-amber-900 dark:text-amber-200">
+                          <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-300 shrink-0" />
+                          <span>还未配置生图模型 · 请按下方分步窗口依次完成 3 步设置</span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          {[
+                            { step: 1 as const, label: '1. 填接口地址' },
+                            { step: 2 as const, label: '2. 填 Key 测试' },
+                            { step: 3 as const, label: '3. 选模型保存' },
+                          ].map((item) => (
+                            <button
+                              key={item.step}
+                              type="button"
+                              onClick={() => {
+                                setApiConfigTourStep(item.step);
+                                const target =
+                                  item.step === 1
+                                    ? step1Ref.current
+                                    : item.step === 2
+                                    ? step2Ref.current
+                                    : step3Ref.current;
+                                target?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                              }}
+                              className={`h-6.5 px-2.5 rounded-full text-micro font-bold transition cursor-pointer ${
+                                apiConfigTourStep === item.step
+                                  ? 'bg-amber-500 text-black shadow-2xs'
+                                  : 'bg-white/70 dark:bg-white/[0.08] text-amber-900 dark:text-amber-200 hover:bg-amber-500/20'
+                              }`}
+                            >
+                              {item.label}
+                            </button>
+                          ))}
+                        </div>
                       </div>
                       <p className="text-caption text-amber-800/90 dark:text-amber-200/90">
                         ① 确认或填写 API 地址 → ② 粘贴 <code className="font-mono font-semibold">sk-</code> 开头的 API Key 并点击「测试连接并获取模型」 → ③ 勾选画图模型后点击右下角「保存当前配置」即可开始生图。
@@ -1446,7 +1499,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     }`}
                   >
                     {/* STEP 1: 服务地址与名称 */}
-                    <div className="p-5 space-y-4">
+                    <div
+                      ref={step1Ref}
+                      data-api-step-box="1"
+                      data-step-active={apiConfigTourStep === 1 ? 'true' : 'false'}
+                      className={`p-5 space-y-4 transition-all ${
+                        apiConfigTourStep === 1
+                          ? 'bg-amber-500/[0.06] dark:bg-amber-500/[0.1] ring-2 ring-inset ring-amber-500 rounded-t-2xl'
+                          : ''
+                      }`}
+                    >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-3">
                           <span className="w-6 h-6 rounded-full bg-black text-white dark:bg-white dark:text-black text-caption font-bold flex items-center justify-center shrink-0 tabular-nums">
@@ -1462,6 +1524,48 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           </span>
                         )}
                       </div>
+
+                      {apiConfigTourStep === 1 && (
+                        <div
+                          data-api-tour-window="1"
+                          className="ml-9 rounded-xl border-2 border-amber-500 bg-amber-500/12 dark:bg-amber-500/18 px-3.5 py-3 space-y-2 shadow-sm"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 text-caption font-bold text-amber-900 dark:text-amber-200">
+                              <span className="px-1.5 py-0.5 rounded bg-amber-500 text-black text-micro font-extrabold">
+                                窗口 1 / 3
+                              </span>
+                              请先确认或填写服务商 API 地址
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setApiConfigTourStep(null)}
+                              className="text-micro font-semibold text-amber-800/80 dark:text-amber-200/80 hover:underline cursor-pointer"
+                            >
+                              关闭分步提示
+                            </button>
+                          </div>
+                          <p className="text-caption text-amber-900/85 dark:text-amber-100/85 leading-relaxed">
+                            填写你的服务商接口地址（如官方地址或兼容中转站 <code className="font-mono font-semibold">https://xxx/v1</code>），确认后点击「下一步」进入密钥配置窗口。
+                          </p>
+                          <div className="flex items-center justify-end">
+                            <button
+                              type="button"
+                              data-api-tour-next="2"
+                              onClick={() => {
+                                setApiConfigTourStep(2);
+                                setTimeout(() => {
+                                  step2Ref.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                                  apiKeyInputRef.current?.focus();
+                                }, 60);
+                              }}
+                              className="h-7.5 px-3.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-black text-caption font-bold transition cursor-pointer shadow-2xs"
+                            >
+                              下一步：填写密钥并测试 (1/3) →
+                            </button>
+                          </div>
+                        </div>
+                      )}
 
                       <div className="pl-9 space-y-3.5">
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -1506,6 +1610,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             API 地址（URL）
                           </label>
                           <input
+                            ref={apiUrlInputRef}
                             type="text"
                             value={draft.apiUrl}
                             onChange={(e) => setDraft({ ...draft, apiUrl: e.target.value })}
@@ -1527,7 +1632,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     </div>
 
                     {/* STEP 2: 粘贴 Key 并测试获取可用模型 */}
-                    <div className="p-5 space-y-4">
+                    <div
+                      ref={step2Ref}
+                      data-api-step-box="2"
+                      data-step-active={apiConfigTourStep === 2 ? 'true' : 'false'}
+                      className={`p-5 space-y-4 transition-all ${
+                        apiConfigTourStep === 2
+                          ? 'bg-amber-500/[0.06] dark:bg-amber-500/[0.1] ring-2 ring-inset ring-amber-500'
+                          : ''
+                      }`}
+                    >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-3">
                           <span className="w-6 h-6 rounded-full bg-black text-white dark:bg-white dark:text-black text-caption font-bold flex items-center justify-center shrink-0 tabular-nums">
@@ -1543,6 +1657,57 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           </span>
                         )}
                       </div>
+
+                      {apiConfigTourStep === 2 && (
+                        <div
+                          data-api-tour-window="2"
+                          className="ml-9 rounded-xl border-2 border-amber-500 bg-amber-500/12 dark:bg-amber-500/18 px-3.5 py-3 space-y-2 shadow-sm"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 text-caption font-bold text-amber-900 dark:text-amber-200">
+                              <span className="px-1.5 py-0.5 rounded bg-amber-500 text-black text-micro font-extrabold">
+                                窗口 2 / 3
+                              </span>
+                              粘贴 API Key 并点击「测试连接并获取模型」
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setApiConfigTourStep(null)}
+                              className="text-micro font-semibold text-amber-800/80 dark:text-amber-200/80 hover:underline cursor-pointer"
+                            >
+                              关闭分步提示
+                            </button>
+                          </div>
+                          <p className="text-caption text-amber-900/85 dark:text-amber-100/85 leading-relaxed">
+                            在下方粘贴 <code className="font-mono font-semibold">sk-</code> 开头的 API 密钥，点击右侧「测试连接并获取模型」自动拉取画图模型并进入第 3 步。
+                          </p>
+                          <div className="flex items-center justify-between gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setApiConfigTourStep(1);
+                                step1Ref.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                              }}
+                              className="h-7 px-2.5 rounded-lg border border-amber-600/30 text-caption font-semibold text-amber-900 dark:text-amber-200 hover:bg-amber-500/15 transition cursor-pointer"
+                            >
+                              ← 上一步
+                            </button>
+                            <button
+                              type="button"
+                              data-api-tour-next="3"
+                              onClick={() => {
+                                setApiConfigTourStep(3);
+                                setTimeout(() => {
+                                  step3Ref.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                                }, 60);
+                              }}
+                              className="h-7.5 px-3.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-black text-caption font-bold transition cursor-pointer shadow-2xs"
+                            >
+                              下一步：选模型与保存 (2/3) →
+                            </button>
+                          </div>
+                        </div>
+                      )}
 
                       <div className="pl-9 space-y-3">
                         {relayImportHint && (
@@ -1622,7 +1787,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     </div>
 
                     {/* STEP 3: 点选加入画图模型（免手输）与保存提示 */}
-                    <div className="p-5 space-y-4" ref={step3Ref}>
+                    <div
+                      ref={step3Ref}
+                      data-api-step-box="3"
+                      data-step-active={apiConfigTourStep === 3 ? 'true' : 'false'}
+                      className={`p-5 space-y-4 transition-all ${
+                        apiConfigTourStep === 3
+                          ? 'bg-amber-500/[0.06] dark:bg-amber-500/[0.1] ring-2 ring-inset ring-amber-500 rounded-b-2xl'
+                          : ''
+                      }`}
+                    >
                       <div className="flex items-center gap-3">
                         <span className="w-6 h-6 rounded-full bg-black text-white dark:bg-white dark:text-black text-caption font-bold flex items-center justify-center shrink-0 tabular-nums">
                           3
@@ -1631,6 +1805,52 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           第 3 步 · 点选要使用的画图模型，并点右下角保存
                         </h5>
                       </div>
+
+                      {apiConfigTourStep === 3 && (
+                        <div
+                          data-api-tour-window="3"
+                          className="ml-9 rounded-xl border-2 border-amber-500 bg-amber-500/12 dark:bg-amber-500/18 px-3.5 py-3 space-y-2 shadow-sm"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 text-caption font-bold text-amber-900 dark:text-amber-200">
+                              <span className="px-1.5 py-0.5 rounded bg-amber-500 text-black text-micro font-extrabold">
+                                窗口 3 / 3
+                              </span>
+                              勾选画图模型并点击右下角「保存当前配置」
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setApiConfigTourStep(null)}
+                              className="text-micro font-semibold text-amber-800/80 dark:text-amber-200/80 hover:underline cursor-pointer"
+                            >
+                              关闭分步提示
+                            </button>
+                          </div>
+                          <p className="text-caption text-amber-900/85 dark:text-amber-100/85 leading-relaxed">
+                            确认下方已加入至少 1 个画图模型（也可点手动补充 ID），然后点击弹窗右下角「保存当前配置」即可完成设置！
+                          </p>
+                          <div className="flex items-center justify-between gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setApiConfigTourStep(2);
+                                step2Ref.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                              }}
+                              className="h-7 px-2.5 rounded-lg border border-amber-600/30 text-caption font-semibold text-amber-900 dark:text-amber-200 hover:bg-amber-500/15 transition cursor-pointer"
+                            >
+                              ← 上一步
+                            </button>
+                            <button
+                              type="button"
+                              data-api-tour-finish
+                              onClick={() => setApiConfigTourStep(null)}
+                              className="h-7.5 px-3.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-black text-caption font-bold transition cursor-pointer shadow-2xs"
+                            >
+                              我知道了，完成引导
+                            </button>
+                          </div>
+                        </div>
+                      )}
 
                       <div className="pl-9 space-y-4">
                         {/* 上半区：已加入使用的画图模型 */}
@@ -1923,7 +2143,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               )}
 
               {/* =====================================================================
-                  TAB 1.5: 账单与额度 (已成功扣费统计 / 剩余可用额度 / 流水明细)
+                  TAB 1.5: 账单 (已成功扣费统计 / 剩余可用额度 / 流水明细)
                   ===================================================================== */}
               {activeTab === 'billing' && (
                 <BillingSettingsSection
@@ -1931,6 +2151,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   activeProfileId={activeProfileId}
                   onNotify={notifyUser}
                   onCloseSettings={onClose}
+                  highlightBillingGuide={highlightBillingGuide}
                 />
               )}
 
@@ -2540,38 +2761,52 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                   {/* 精简支持与文档列表 */}
                   <section className="rounded-2xl bg-white dark:bg-[#141620] border border-black/[0.06] dark:border-white/[0.07] soft-card-shadow divide-y divide-black/[0.05] dark:divide-white/[0.06]">
-                    <a
-                      href="#guide"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        notifyUser('已在应用内准备好看图与 API 新手引导');
+                    <button
+                      type="button"
+                      data-open-usage-manual
+                      onClick={() => {
+                        onClose();
+                        useStore.getState().setBeginnerGuideModalOpen(true);
                       }}
-                      className="px-5 py-3.5 flex items-center justify-between hover:bg-black/[0.015] dark:hover:bg-white/[0.02] transition"
+                      className="w-full px-5 py-3.5 flex items-center justify-between hover:bg-black/[0.015] dark:hover:bg-white/[0.02] transition cursor-pointer text-left"
                     >
                       <div className="flex items-center gap-3">
                         <BookOpen className="w-4 h-4 text-slate-400" />
-                        <div className="text-caption font-semibold text-slate-800 dark:text-slate-200">
-                          使用说明与常见问题
+                        <div>
+                          <div className="text-caption font-semibold text-slate-800 dark:text-slate-200">
+                            使用说明与常见问题
+                          </div>
+                          <div className="text-micro text-slate-400 mt-0.5">
+                            打开三步新手引导、跨端使用手册与常见报错解答
+                          </div>
                         </div>
                       </div>
-                      <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
-                    </a>
+                      <ExternalLink className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    </button>
 
                     <a
-                      href="#feedback"
+                      href={REPO_ISSUES_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      data-open-github-issues
                       onClick={(e) => {
                         e.preventDefault();
-                        notifyUser('请通过工作台联系渠道提交反馈建议');
+                        void openExternal(REPO_ISSUES_URL);
                       }}
                       className="px-5 py-3.5 flex items-center justify-between hover:bg-black/[0.015] dark:hover:bg-white/[0.02] transition"
                     >
                       <div className="flex items-center gap-3">
                         <MessageSquare className="w-4 h-4 text-slate-400" />
-                        <div className="text-caption font-semibold text-slate-800 dark:text-slate-200">
-                          反馈问题与功能建议
+                        <div>
+                          <div className="text-caption font-semibold text-slate-800 dark:text-slate-200">
+                            反馈问题与功能建议
+                          </div>
+                          <div className="text-micro text-slate-400 mt-0.5 font-mono">
+                            GitHub Issues · meiyoutou/siluna-workbench
+                          </div>
                         </div>
                       </div>
-                      <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
+                      <ExternalLink className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                     </a>
                   </section>
 
