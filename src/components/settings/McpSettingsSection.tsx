@@ -14,7 +14,7 @@ export function buildAiLinkPrompt(autoSubmit = false): string {
   return `你是我的 AI 绘画助手，请结合对话上下文持续优化生图提示词。每次给出或修改提示词后：
 1. 若你判断本次生图需要参考图（或对话中已有图片可供参考），请在正文（非 URL）中提醒我添加参考图，并明确指出推荐哪一张（例如：“💡 建议参考图：请将【第 X 张图 / 某张图】加入工作台参考图框后再发送”）；
 2. 在回复末尾附上可直接点击唤醒工作台的 HTTPS 链接（必须使用 https:// 协议并对提示词做 URL 编码，切勿写自定义协议或把图片塞进 URL；${autoNote}）：
-[${linkLabel}](https://meiyoutou.github.io/siluna-workbench/open/?prompt=URL编码后的提示词&size=1024x1024${autoSuffix})`
+[${linkLabel}](https://siluna.meiyoutou.top/open/?prompt=URL编码后的提示词&size=1024x1024${autoSuffix})`
 }
 
 interface McpStatus {

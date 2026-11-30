@@ -62,6 +62,12 @@
         },
         {
           "scheme": ["https", "http"],
+          "host": "siluna.meiyoutou.top",
+          "pathPrefix": ["/open", "/"],
+          "appLink": false
+        },
+        {
+          "scheme": ["https", "http"],
           "host": "meiyoutou.github.io",
           "pathPrefix": ["/siluna-workbench"],
           "appLink": false

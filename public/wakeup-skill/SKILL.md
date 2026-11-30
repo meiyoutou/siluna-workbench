@@ -11,7 +11,7 @@ description: 外部 AI（ChatGPT / Claude / Copilot 等）唤醒月帛 (Siluna) 
 2. **输出防剥离 HTTPS 唤醒链接**：在回复末尾附上可直接点击的 HTTPS 唤醒链接（必须使用 `https://` 协议并对 `prompt` 参数做 URL 编码）：
 
 ```markdown
-[在月帛生成](https://meiyoutou.github.io/siluna-workbench/open/?prompt=URL编码后的提示词&size=1024x1024&quality=auto&auto=0)
+[在月帛生成](https://siluna.meiyoutou.top/open/?prompt=URL编码后的提示词&size=1024x1024&quality=auto&auto=0)
 ```
 
 ## 支持的 URL 参数与前置校验

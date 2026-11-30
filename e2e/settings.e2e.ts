@@ -39,7 +39,7 @@ test('设置：五个页签可切换，通用页不再有技能设置', async ({
   await expect(page.getByText('外部 AI 唤醒联动提示词')).toBeVisible()
   await expect(page.getByRole('button', { name: '仅填入输入框' })).toBeVisible()
   await expect(page.getByRole('button', { name: '自动发送生图' })).toBeVisible()
-  const promptPreview = page.locator('div.font-mono').filter({ hasText: 'https://meiyoutou.github.io/siluna-workbench/open/' })
+  const promptPreview = page.locator('div.font-mono').filter({ hasText: 'https://siluna.meiyoutou.top/open/' })
   await expect(promptPreview).toContainText('💡 建议参考图')
   await expect(promptPreview).not.toContainText('&auto=1')
   await page.getByRole('button', { name: '自动发送生图' }).click()
@@ -85,7 +85,7 @@ test('设置：五个页签可切换，通用页不再有技能设置', async ({
   await expect(page.getByRole('heading', { name: '设置' })).toHaveCount(0)
 
   const promptInput = page.locator('[data-input-bar] textarea')
-  await promptInput.fill('直接点击唤起月帛：\n[在月帛生成 · 夜幕钛晶](https://meiyoutou.github.io/siluna-workbench/open/?prompt=%E5%A4%9C%E5%B9%95%E9%92%9B%E6%99%B6&size=1024x1024&auto=0)')
+  await promptInput.fill('直接点击唤起月帛：\n[在月帛生成 · 夜幕钛晶](https://siluna.meiyoutou.top/open/?prompt=%E5%A4%9C%E5%B9%95%E9%92%9B%E6%99%B6&size=1024x1024&auto=0)')
   await expect(promptInput).toHaveValue('夜幕钛晶')
   await expect(page.getByText('已解析外部 AI 联动提示词')).toBeVisible()
 
@@ -94,7 +94,7 @@ test('设置：五个页签可切换，通用页不再有技能设置', async ({
   await page.getByRole('button', { name: '打开项目抽屉' }).click()
   const projectRail = page.locator('[data-project-rail]')
   await expect(projectRail).toBeVisible()
-  await projectRail.getByRole('button', { name: '更多项目操作' }).first().click()
+  await projectRail.getByText('默认项目').first().click({ button: 'right' })
   await page.getByRole('button', { name: '重命名', exact: true }).click()
   const projectNameInput = projectRail.getByLabel('项目名称')
   await expect(projectNameInput).toBeVisible()

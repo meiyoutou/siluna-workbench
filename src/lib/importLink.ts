@@ -76,7 +76,7 @@ export function normalizeDeepLinkQuality(quality?: string): 'auto' | 'low' | 'me
 }
 
 /**
- * 解析外部 AI 唤醒生图链接（如 siluna://generate?prompt=... 或 https://meiyoutou.github.io/siluna-workbench/open/?prompt=...）。
+ * 解析外部 AI 唤醒生图链接（如 siluna://generate?prompt=... 或 https://siluna.meiyoutou.top/open/?prompt=...）。
  * 同时支持独立链接或包含在对话文本/Markdown 中的唤醒链接。
  */
 export function parseGenerateDeepLink(input: string): GenerateDeepLinkPayload | null {

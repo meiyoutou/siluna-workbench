@@ -53,6 +53,16 @@ describe('parseImportLink', () => {
 
     expect(
       parseGenerateDeepLink(
+        '直接点击唤起月帛：\n[在月帛生成 · 夜幕钛晶](https://siluna.meiyoutou.top/open/?prompt=%E5%A4%9C%E5%B9%95%E9%92%9B%E6%99%B6&size=1024x1024&auto=1)',
+      ),
+    ).toEqual({
+      prompt: '夜幕钛晶',
+      size: '1024x1024',
+      auto: true,
+    })
+
+    expect(
+      parseGenerateDeepLink(
         '直接点击唤起月帛：\n[在月帛生成 · 夜幕钛晶](https://meiyoutou.github.io/siluna-workbench/open/?prompt=%E5%A4%9C%E5%B9%95%E9%92%9B%E6%99%B6&size=1024x1024&auto=1)',
       ),
     ).toEqual({
