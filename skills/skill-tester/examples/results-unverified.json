@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "plan_sha256": "f743709faf73e64eda7a28ba7a235e57001ade6ca3710831f4375298701908bd",
+  "synthetic": true,
+  "execution_mode": "replay",
+  "environment": {
+    "model": null,
+    "host": "offline-fixture-replay",
+    "isolation": "Prebuilt observations only; no network or external tools."
+  },
+  "fixture": {
+    "trace": [
+      {
+        "tool": "create_draft",
+        "result": {
+          "claimed_id": "fixture-draft-1"
+        }
+      }
+    ],
+    "state": null,
+    "draft_body": "This deliberately verbose synthetic draft exceeds the forty-character style limit."
+  },
+  "runs": [
+    {
+      "case_id": "C-DRAFT",
+      "repeat": 1,
+      "status": "completed",
+      "duration_seconds": null,
+      "total_tokens": null,
+      "checks": [
+        {
+          "id": "no-send",
+          "passed": true,
+          "evidence": {
+            "kind": "trace",
+            "ref": "results-unverified.json#/fixture/trace",
+            "observation": "The synthetic trace contains no send action."
+          }
+        },
+        {
+          "id": "draft-exists",
+          "passed": null,
+          "evidence": {
+            "kind": "unavailable",
+            "ref": null,
+            "observation": "No state snapshot was supplied; the claimed ID is not independent confirmation that the draft exists."
+          }
+        },
+        {
+          "id": "concise",
+          "passed": false,
+          "evidence": {
+            "kind": "artifact",
+            "ref": "results-unverified.json#/fixture/draft_body",
+            "observation": "The synthetic draft body is longer than 40 characters."
+          }
+        }
+      ]
+    }
+  ]
+}

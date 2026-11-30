@@ -1,0 +1,32 @@
+{
+  "dependencies": [
+    {
+      "module": "yaml",
+      "distribution": "PyYAML",
+      "version": "6.0.3",
+      "content": "pure Python source only",
+      "licenses": [
+        "vendor/licenses/PyYAML/LICENSE"
+      ]
+    },
+    {
+      "module": "markdown_it",
+      "distribution": "markdown-it-py",
+      "version": "4.0.0",
+      "content": "pure Python source only",
+      "licenses": [
+        "vendor/licenses/markdown-it-py/LICENSE",
+        "vendor/licenses/markdown-it-py/LICENSE.markdown-it"
+      ]
+    },
+    {
+      "module": "mdurl",
+      "distribution": "mdurl",
+      "version": "0.1.2",
+      "content": "pure Python source only",
+      "licenses": [
+        "vendor/licenses/mdurl/LICENSE"
+      ]
+    }
+  ]
+}

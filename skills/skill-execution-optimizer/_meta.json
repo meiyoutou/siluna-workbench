@@ -1,0 +1,6 @@
+{
+  "name": "skill-execution-optimizer",
+  "version": "0.2.1",
+  "display_name": "业务Skill速率与规范审查",
+  "description": "静态审查现有业务Skill的规范化与速率设计问题，输出可整改、可复验的报告；可选执行记录分析。只读，不直接办理业务。"
+}

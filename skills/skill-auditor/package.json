@@ -1,0 +1,16 @@
+{
+  "name": "skill-auditor",
+  "version": "2.2.2",
+  "private": true,
+  "description": "Host-driven Skill audit with bundled evidence checks",
+  "files": [
+    "SKILL.md",
+    "README.md",
+    "package.json",
+    "docs",
+    "references",
+    "scripts",
+    "lib",
+    "vendor"
+  ]
+}

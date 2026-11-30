@@ -1,0 +1,43 @@
+{
+  "tool": "pack-skill",
+  "schema_version": "1.0",
+  "generated_at": "2026-10-29T06:51:25.856206+00:00",
+  "name": "skill-execution-optimizer",
+  "version": "0.2.1",
+  "conclusion": "pass",
+  "coverage": {
+    "implemented": [
+      "V01",
+      "V02",
+      "V03",
+      "V04",
+      "V05",
+      "V06",
+      "V07",
+      "V08",
+      "V09",
+      "V10",
+      "V11",
+      "V12",
+      "V13",
+      "V14",
+      "V15"
+    ],
+    "total": 15,
+    "unimplemented": []
+  },
+  "findings": [
+    {
+      "id": "SEC-V14",
+      "file": "package-lock.json",
+      "line": 20,
+      "context": "sec.inline_code",
+      "blocks_pack": false
+    }
+  ],
+  "warnings": [],
+  "signoff": null,
+  "sha256": "1f9a0145f35cd488aaafcf3d961649a90b48e1c9dafca290fb2b835110a8d430",
+  "sha256_scope": "zip 内除 SKILL_MANIFEST.json 之外的全部成员（按路径排序，路径+内容）",
+  "files_count": 26
+}

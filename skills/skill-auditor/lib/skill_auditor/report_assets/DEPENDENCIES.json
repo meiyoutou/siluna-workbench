@@ -1,0 +1,31 @@
+{
+  "report_template": "Skill Auditor audit.html/audit.css/audit.js",
+  "external_runtime_skill_dependencies": [],
+  "runtime_network_requests": false,
+  "libraries": [
+    {
+      "name": "@dagrejs/dagre",
+      "version": "1.1.5",
+      "source": "https://cdn.jsdelivr.net/npm/@dagrejs/dagre@1.1.5/dist/dagre.min.js",
+      "local_file": "dagre.min.js",
+      "sha256": "072c8b304372ca2ea7e30e4811f071ddec36557e2f13758650c98a723acca420",
+      "license": "dagre.LICENSE",
+      "use": "Offline directed graph layout, graphlib included"
+    },
+    {
+      "name": "lucide-static",
+      "version": "0.468.0",
+      "source": "https://cdn.jsdelivr.net/npm/lucide-static@0.468.0/icons/",
+      "local_files": ["icons/zoom-in.svg", "icons/zoom-out.svg", "icons/scan.svg", "icons/maximize-2.svg", "icons/printer.svg"],
+      "sha256": {
+        "icons/maximize-2.svg": "60c069013b7b35117b2e8a5c93b0781ec0b762c2f01b269942604bdd8dbf6b8d",
+        "icons/printer.svg": "b3aa8dacd9a4a704e0917b4198538d844bcb2a6bfb7c4af3225f2e9acd1c5a77",
+        "icons/scan.svg": "252bb60f31ebac5fd351c5297093fa79334406a56483e55bade8636643064a00",
+        "icons/zoom-in.svg": "65813791afc5163534b46f2c06404bff7ab0cc2aaecd40908855c690ff480a5d",
+        "icons/zoom-out.svg": "62b79a749404222a0553c43c3bf98235e96102ab437063588b0b1b86bcfffd21"
+      },
+      "license": "lucide.LICENSE",
+      "use": "Accessible local report controls"
+    }
+  ]
+}

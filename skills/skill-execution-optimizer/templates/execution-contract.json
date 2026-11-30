@@ -1,0 +1,14 @@
+{
+  "schemaVersion": "1.0",
+  "templateOnly": true,
+  "scenario": "document-report-example",
+  "inputs": ["authorizedSourceRef", "sourceVersion", "taskScope", "acceptanceCriteria"],
+  "stages": [
+    {"id": "parse", "adapter": "host.parseAuthorizedSource", "dependsOn": [], "effect": "read", "output": "versionedLocatedContent", "onUnknown": "stop", "maxAttempts": 1},
+    {"id": "render", "adapter": "host.renderApprovedArtifacts", "dependsOn": ["parse"], "effect": "write", "output": "artifactManifest", "onUnknown": "read_original_target_first", "maxAttempts": 1},
+    {"id": "verify", "adapter": "host.verifyCoverageAndActualArtifacts", "dependsOn": ["render"], "effect": "read", "output": "independentQualityEvidence", "onUnknown": "stop", "maxAttempts": 1}
+  ],
+  "reuseKeyFields": ["taskScope", "identityScope", "sourceVersion", "selector", "purpose"],
+  "hostRequiredControls": ["real_adapter_registration", "authorization_check", "path_and_scope_check", "version_check", "timeout_and_retry_budget", "operation_and_task_identity", "actual_artifact_verification"],
+  "missingHostCapability": "report_blocked_do_not_infer_completion"
+}

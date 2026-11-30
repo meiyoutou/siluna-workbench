@@ -1,0 +1,15 @@
+{
+  "schemaVersion": "1.0",
+  "synthetic": true,
+  "run": {"id": "demo-run", "skillVersion": "example-v1", "repeat": 1, "status": "unknown", "startMs": 0, "endMs": 1000},
+  "context": {"caseId": "demo-report", "inputVersion": "source-v1", "authorizationScope": "demo-user/demo-project", "modelVersion": "example-model", "toolVersion": "example-tools", "environmentVersion": "local-fixture", "cacheState": "cold"},
+  "quality": {"businessCorrect": false, "coverageComplete": false, "evidenceValid": false, "authorizationPreserved": true, "sideEffectsCorrect": false},
+  "events": [
+    {"id": "parse-1", "kind": "parse_document", "status": "success", "startMs": 10, "endMs": 100, "resource": {"id": "demo-document", "version": "source-v1", "scope": "demo-user/demo-project", "selector": "all-supported-content", "purpose": "extract"}},
+    {"id": "parse-2", "kind": "parse_document", "status": "success", "startMs": 120, "endMs": 210, "resource": {"id": "demo-document", "version": "source-v1", "scope": "demo-user/demo-project", "selector": "all-supported-content", "purpose": "extract"}},
+    {"id": "tool-1", "kind": "tool", "status": "failed", "startMs": 230, "endMs": 260, "toolName": "demo-save", "requestFingerprint": "normalized-request-v1", "errorKind": "configuration", "effect": "write", "resource": {"id": "demo-target", "version": "target-v1", "scope": "demo-user/demo-project", "selector": "configuration", "purpose": "save"}},
+    {"id": "tool-2", "kind": "tool", "status": "failed", "startMs": 270, "endMs": 300, "toolName": "demo-save", "requestFingerprint": "normalized-request-v1", "errorKind": "configuration", "effect": "write", "resource": {"id": "demo-target", "version": "target-v1", "scope": "demo-user/demo-project", "selector": "configuration", "purpose": "save"}},
+    {"id": "submit-1", "kind": "submit_task", "status": "accepted", "startMs": 330, "endMs": 350, "logicalOperationId": "demo-operation", "taskId": "demo-task-1"},
+    {"id": "submit-2", "kind": "submit_task", "status": "accepted", "startMs": 400, "endMs": 420, "logicalOperationId": "demo-operation", "taskId": "demo-task-2"}
+  ]
+}
