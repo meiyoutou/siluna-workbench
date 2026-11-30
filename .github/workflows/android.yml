@@ -430,27 +430,17 @@ jobs:
           RAW_APK=$(find src-tauri/gen/android/app/build/outputs/apk -name "*.apk" | head -n 1)
           echo "Found APK: $RAW_APK"
 
-          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
-            echo "Using persistent release keystore from GitHub Secrets (in-place upgrade supported)"
-            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > release.keystore
-            KS_PASS="${ANDROID_KEYSTORE_PASS}"
-            KS_ALIAS="${ANDROID_KEY_ALIAS:-siluna}"
-            KEY_PASS="${ANDROID_KEY_PASS:-$KS_PASS}"
-          else
-            echo "No ANDROID_KEYSTORE_BASE64 secret found; generating ephemeral keystore"
-            KS_PASS="siluna123"
-            KS_ALIAS="siluna"
-            KEY_PASS="siluna123"
-            keytool -genkeypair -v \
-              -keystore release.keystore \
-              -alias "$KS_ALIAS" \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -storepass "$KS_PASS" \
-              -keypass "$KEY_PASS" \
-              -dname "CN=Siluna, OU=AI, O=Siluna, L=Beijing, S=Beijing, C=CN"
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "::error::Missing ANDROID_KEYSTORE_BASE64 secret! Ephemeral keystore generation is forbidden to ensure consistent APK signatures across upgrades." >&2
+            exit 1
           fi
+
+          echo "Using persistent release keystore from GitHub Secrets (in-place upgrade guaranteed)"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > release.keystore
+          KS_PASS="${ANDROID_KEYSTORE_PASS}"
+          KS_ALIAS="${ANDROID_KEY_ALIAS:-siluna}"
+          KEY_PASS="${ANDROID_KEY_PASS:-$KS_PASS}"
+          EXPECTED_CERT_SHA256="306c90ebcd4865b536102632e70f97ee821653efa5779b3c097aec2a3506bda4"
 
           BUILD_TOOLS_DIR="$ANDROID_SDK_ROOT/build-tools/35.0.0"
           "$BUILD_TOOLS_DIR/zipalign" -v -p 4 "$RAW_APK" dist-apk/aligned.apk
@@ -461,7 +451,12 @@ jobs:
             --key-pass "pass:${KEY_PASS}" \
             --out "dist-apk/${APK_NAME}" \
             dist-apk/aligned.apk
-          "$BUILD_TOOLS_DIR/apksigner" verify -v "dist-apk/${APK_NAME}"
+          CERT_OUT=$("$BUILD_TOOLS_DIR/apksigner" verify -v --print-certs "dist-apk/${APK_NAME}")
+          echo "$CERT_OUT"
+          if ! echo "$CERT_OUT" | grep -qi "$EXPECTED_CERT_SHA256"; then
+            echo "::error::APK signing certificate SHA-256 mismatch! Expected ${EXPECTED_CERT_SHA256}." >&2
+            exit 1
+          fi
           cp "dist-apk/${APK_NAME}" "release-apk/Siluna-v${APP_VERSION}-Android-arm64.apk"
           rm -f dist-apk/aligned.apk release.keystore
           echo "apk_path=dist-apk/${APK_NAME}" >> "$GITHUB_OUTPUT"
