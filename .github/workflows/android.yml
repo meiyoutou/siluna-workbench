@@ -112,7 +112,7 @@ jobs:
                 );
               }
               if (!xml.includes("android:launchMode=")) {
-                xml = xml.replace("<activity", "<activity android:launchMode=\"singleTask\"");
+                xml = xml.replace("<activity", "<activity android:launchMode=\"singleTask\" android:windowSoftInputMode=\"adjustResize\"");
               }
               if (!xml.includes("android:scheme=\"siluna\"")) {
                 const deepLinkFilters = `
@@ -233,6 +233,7 @@ jobs:
               var bottomPx = 0
               var leftPx = 0
               var rightPx = 0
+              var imePx = 0
 
               runCatching {
                 val rootInsets = ViewCompat.getRootWindowInsets(window.decorView)
@@ -244,6 +245,8 @@ jobs:
                   bottomPx = max(vis.bottom, ign.bottom)
                   leftPx = max(vis.left, ign.left)
                   rightPx = max(vis.right, ign.right)
+                  val imeInsets = rootInsets.getInsets(WindowInsetsCompat.Type.ime())
+                  imePx = max(0, imeInsets.bottom)
                 }
               }
 
@@ -258,12 +261,14 @@ jobs:
               val bottomDp = max(defaultBottomDp, (bottomPx / density).roundToInt())
               val leftDp = max(0, (leftPx / density).roundToInt())
               val rightDp = max(0, (rightPx / density).roundToInt())
+              val imeDp = if (imePx > bottomPx) max(0, ((imePx - bottomPx) / density).roundToInt()) else 0
 
               return JSONObject().apply {
                 put("top", topDp)
                 put("bottom", bottomDp)
                 put("left", leftDp)
                 put("right", rightDp)
+                put("ime", imeDp)
               }
             }
 
@@ -274,6 +279,7 @@ jobs:
               val bottom = json.optInt("bottom", 24)
               val left = json.optInt("left", 0)
               val right = json.optInt("right", 0)
+              val ime = json.optInt("ime", 0)
               val js = """
                 (function() {
                   var r = document.documentElement.style;
@@ -281,6 +287,8 @@ jobs:
                   r.setProperty('--safe-area-inset-bottom', '${bottom}px');
                   r.setProperty('--safe-area-inset-left', '${left}px');
                   r.setProperty('--safe-area-inset-right', '${right}px');
+                  r.setProperty('--keyboard-inset', '${ime}px');
+                  window.__SILUNA_KEYBOARD_INSET__ = ${ime};
                   if (r.getPropertyValue('--safe-area-top') === '0px') {
                     r.removeProperty('--safe-area-top');
                   }

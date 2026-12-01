@@ -11,6 +11,7 @@ import {
 import { ensureImageCached } from './imageCache'
 import { encodeImageAsSvg, encodeImagesAsGif } from './imageExport'
 import { buildImageFileName, getImageExtensionFromMime, getNumberedFileNameBase, sanitizeFileNamePart } from './exportFileName'
+import { formatLightroomFileStem, getActiveFileNaming } from './lightroomFileNaming'
 import { trackDataTransfer } from './dataOperations'
 import { isTauri } from './platform'
 import { saveFile, saveFileToDir, type SaveDir } from './saveFile'
@@ -30,6 +31,17 @@ export function getTaskLocalExportFormat(task: TaskRecord): TaskLocalExportForma
 }
 
 function taskFileNameBase(task: TaskRecord, fallback?: string) {
+  const activeNaming = getActiveFileNaming()
+  if (activeNaming) {
+    return formatLightroomFileStem(activeNaming, {
+      index: 0,
+      timestamp: task.createdAt,
+      title: fallback || task.prompt || `task-${task.id}`,
+      camera: task.apiModel,
+      iso: task.params?.quality ? `ISO-${task.params.quality}` : undefined,
+      dimensions: task.params?.size,
+    })
+  }
   return sanitizeFileNamePart(fallback || `task-${task.id}`) || `task-${task.id}`
 }
 
@@ -76,12 +88,18 @@ async function saveLocalFiles(files: DownloadFileEntry[], dir?: SaveDir | null):
   return trackDataTransfer(async () => {
     let successCount = 0
     let failCount = 0
+    let skippedCount = 0
     let location: string | undefined
     let error: string | undefined
     for (const file of files) {
       try {
         const saved = dir ? await saveFileToDir(dir, file.bytes, file.fileName) : await saveFile(file.bytes, file.fileName)
-        if (!saved) return { successCount, failCount, canceled: true }
+        if (!saved) return { successCount, failCount, ...(skippedCount ? { skippedCount } : {}), canceled: true }
+        if (saved === '__SKIPPED__') {
+          skippedCount++
+          if (isTauri && dir) location = dir.path
+          continue
+        }
         if (isTauri) location = dir?.path ?? saved
         successCount++
         if (files.length > 1 && !dir) await new Promise((resolve) => window.setTimeout(resolve, 100))
@@ -91,7 +109,7 @@ async function saveLocalFiles(files: DownloadFileEntry[], dir?: SaveDir | null):
         failCount++
       }
     }
-    return { successCount, failCount, location, error }
+    return { successCount, failCount, ...(skippedCount ? { skippedCount } : {}), location, error }
   })
 }
 
@@ -109,7 +127,21 @@ export async function downloadTaskImages(
 
   if (!localFormat) {
     if (options.zip) return downloadImageEntriesAsZip(getImageZipEntries(ids, fileNameBase), zipFileNameBase, options.dir)
-    return downloadImageIds(ids, fileNameBase, options.dir, { onProgress: options.onProgress })
+    const activeNaming = getActiveFileNaming()
+    return downloadImageIds(ids, fileNameBase, options.dir, {
+      onProgress: options.onProgress,
+      ...(activeNaming
+        ? {
+            namingContext: {
+              timestamp: task.createdAt,
+              title: options.fileNameBase || task.prompt || `task-${task.id}`,
+              camera: task.apiModel,
+              iso: task.params?.quality ? `ISO-${task.params.quality}` : undefined,
+              dimensions: task.params?.size,
+            },
+          }
+        : {}),
+    })
   }
 
   const built = await buildTaskExportFiles(task, ids, fileNameBase)

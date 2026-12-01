@@ -306,6 +306,42 @@ for (const device of DEVICE_PROFILES) {
       const homeOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
       expect(homeOverflow).toBeLessThanOrEqual(1)
 
+      // 0b. 校验首页右上角背景图片标志按钮 [data-home-bg-trigger]，支持切换默认预设背景与玻璃模糊程度
+      const homeBgTrigger = page.locator('[data-home-bg-trigger]')
+      await expect(homeBgTrigger).toBeVisible()
+      await assertOutsideSafeArea(homeBgTrigger, device, '首页背景设置图标按钮', page)
+      await interact(homeBgTrigger, device.hasTouch)
+      const homeBgPopover = page.locator('[data-home-bg-popover]')
+      await expect(homeBgPopover).toBeVisible()
+      await expect(homeBgPopover.locator('[data-home-bg-blur-slider]')).toBeVisible()
+      await interact(homeBgPopover.locator('[data-home-bg-preset="moonlight-silk"]'), device.hasTouch)
+      await interact(homeBgPopover.locator('[data-home-bg-preset="default"]'), device.hasTouch)
+      await interact(homeBgTrigger, device.hasTouch)
+      await expect(homeBgPopover).toBeHidden()
+
+      // 0c. 触控端验证首页弹出软键盘时不遮挡首页输入框 [data-input-card]
+      if (device.hasTouch) {
+        const homePromptCard = page.locator('[data-input-card]')
+        const homeTextarea = homePromptCard.locator('textarea')
+        await interact(homeTextarea, device.hasTouch)
+        const SIMULATED_KB_HEIGHT = 280
+        await page.evaluate((kb) => {
+          ;(window as unknown as { __setSimulatedKeyboardHeight: (n: number) => void }).__setSimulatedKeyboardHeight(kb)
+        }, SIMULATED_KB_HEIGHT)
+        await expect
+          .poll(
+            async () => {
+              const box = await homePromptCard.boundingBox()
+              return box ? Math.round(box.y + box.height) : 9999
+            },
+            { message: `${device.name}: 首页软键盘弹起后输入框不应被软键盘遮挡` },
+          )
+          .toBeLessThanOrEqual(device.viewport.height - SIMULATED_KB_HEIGHT + 4)
+        await page.evaluate(() => {
+          ;(window as unknown as { __setSimulatedKeyboardHeight: (n: number) => void }).__setSimulatedKeyboardHeight(0)
+        })
+      }
+
       if (device.isMobile && device.safeArea.top > 0) {
         const safeAreaState = await page.evaluate(() => {
           const inlineTop = document.documentElement.style.getPropertyValue('--safe-area-top')
@@ -442,6 +478,22 @@ for (const device of DEVICE_PROFILES) {
       await interact(settingsDialog.getByRole('button', { name: 'API 配置' }), device.hasTouch)
       await expect(settingsDialog.locator('[data-model-config-highlight-banner]')).toHaveCount(0)
       await expect(settingsDialog.locator('[data-model-config-box][data-highlighted="false"]')).toBeVisible()
+      // 切换到通用页签，验证 Lightroom Classic（传统版）下载文件命名与冲突策略及模板编辑器
+      await interact(settingsDialog.getByRole('button', { name: '通用' }), device.hasTouch)
+      const lrCard = settingsDialog.locator('[data-lr-file-naming-card]')
+      await expect(lrCard).toBeVisible()
+      await expect(lrCard.locator('[data-lr-filename-preview]')).toHaveText('DSC_0001.jpg')
+      await interact(lrCard.locator('[data-lr-rename-toggle] button'), device.hasTouch)
+      const editTemplateBtn = lrCard.locator('[data-lr-edit-template-btn]')
+      await expect(editTemplateBtn).toBeVisible()
+      await interact(editTemplateBtn, device.hasTouch)
+      const lrEditor = page.locator('[data-lr-template-editor]')
+      await expect(lrEditor).toBeVisible()
+      await interact(lrEditor.locator('[data-lr-template-editor-done]'), device.hasTouch)
+      await expect(lrEditor).toBeHidden()
+      await interact(lrCard.locator('[data-lr-rename-toggle] button'), device.hasTouch)
+      await expect(lrCard.locator('[data-lr-filename-preview]')).toHaveText('DSC_0001.jpg')
+
       // 切换到外观页签，验证水墨四色与历史图标切换器（默认古印朱砂红）
       await interact(settingsDialog.getByRole('button', { name: '外观' }), device.hasTouch)
       const appIconSection = settingsDialog.locator('[data-app-icon-section]')

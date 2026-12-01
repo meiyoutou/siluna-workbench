@@ -29,6 +29,12 @@ const cargoVersion = cargoToml.match(/^version\s*=\s*"([^"]+)"/m)?.[1]
 const lockVersion = cargoLock.match(/\[\[package\]\]\nname = "gpt-image-playground"\nversion = "([^"]+)"/)?.[1]
 if (cargoVersion !== packageJson.version) errors.push(`版本不一致：package.json=${packageJson.version} Cargo.toml=${cargoVersion}`)
 if (lockVersion !== packageJson.version) errors.push(`版本不一致：package.json=${packageJson.version} Cargo.lock=${lockVersion}`)
+if (existsSync(resolve('public/latest.json'))) {
+  const latestManifest = parseJsonWithBom(read('public/latest.json'), 'public/latest.json')
+  if (latestManifest.version !== packageJson.version) {
+    errors.push(`版本不一致：package.json=${packageJson.version} public/latest.json=${latestManifest.version}`)
+  }
+}
 notes.push(`版本 ${packageJson.version}`)
 
 const tauriConfig = parseJsonWithBom(read('src-tauri/tauri.conf.json'), 'tauri.conf.json')

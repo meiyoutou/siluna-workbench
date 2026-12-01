@@ -1,4 +1,6 @@
 import type { AppIconId } from './lib/appIcons'
+import type { HomeBgPresetId } from './lib/homeBackgrounds'
+import type { LightroomFileNamingSettings } from './lib/lightroomFileNaming'
 
 // ===== 设置 =====
 
@@ -201,6 +203,12 @@ export interface AppSettings {
   customAppName?: string
   /** 自定义软件品牌图标（默认古印朱砂红 'cinnabar'，支持水墨四色与历史图标切换） */
   appIcon?: AppIconId
+  /** 首页背景预设（默认 'default'，支持内置水墨/极光/星云预设或上传自定义背景） */
+  homeBgPreset?: HomeBgPresetId
+  /** 首页毛玻璃模糊程度（0~40px，默认 16px） */
+  homeBgBlur?: number
+  /** Lightroom Classic（传统版）文件下载命名与冲突策略 */
+  fileNaming?: LightroomFileNamingSettings
   /** 外部 AI 唤醒链接打开后是否默认自动提交生图（默认 false：仅填入输入框） */
   aiLinkAutoSubmit?: boolean
   /** 界面缩放百分比：只缩放 UI 外壳，画布世界坐标不变 */

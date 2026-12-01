@@ -675,7 +675,9 @@ export default function StudioShell() {
             await ensureInputImageOnCanvas(img, targetCanvasId)
           }
         },
-        onTaskDispatched: (_taskId, targetCanvasId) => {
+        onTaskDispatched: (taskId, targetCanvasId) => {
+          useStore.getState().setSelectedTaskIds([taskId])
+          useCanvasViewStore.getState().requestFocusTask(taskId)
           useStore.getState().clearInputImages()
           if (skill) {
             const cur = useStore.getState()

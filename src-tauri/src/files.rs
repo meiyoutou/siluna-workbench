@@ -166,10 +166,12 @@ fn check_outside(path: &Path, data_dir: Option<&Path>) -> Result<(), String> {
 
 /// 写入完成后的去向
 enum Target {
-    /// 保存对话框选中的路径，对话框已确认覆盖
+    /// 保存对话框选中的路径或冲突策略选择“直接覆盖”
     Replace(PathBuf),
-    /// 登记目录中的文件名，已有同名文件时加序号
+    /// 登记目录中的文件名，已有同名文件时加括号序号 `(2)`
     Unique(PathBuf, String),
+    /// Lightroom Classic 传统版冲突策略：已有同名文件时加连字符序号 `-1`, `-2`
+    UniqueDash(PathBuf, String),
 }
 
 struct PendingWrite {
@@ -250,7 +252,9 @@ impl Writes {
                     Err(format!("写入 {} 失败：{}", path.display(), err.error))
                 }
             },
-            Target::Unique(dir, name) => persist_unique(pending.tmp, &dir, &name)
+            Target::Unique(dir, name) => persist_unique(pending.tmp, &dir, &name, false)
+                .map_err(|err| format!("写入 {name} 失败：{err}")),
+            Target::UniqueDash(dir, name) => persist_unique(pending.tmp, &dir, &name, true)
                 .map_err(|err| format!("写入 {name} 失败：{err}")),
         };
         #[cfg(target_os = "android")]
@@ -272,16 +276,23 @@ impl Writes {
 
 const WRITE_GONE: &str = "保存已中断，请重试";
 
-fn persist_unique_in_dir(tmp: &mut Option<NamedTempFile>, dir: &Path, name: &str) -> io::Result<PathBuf> {
+fn persist_unique_in_dir(
+    tmp: &mut Option<NamedTempFile>,
+    dir: &Path,
+    name: &str,
+    dash_suffix: bool,
+) -> io::Result<PathBuf> {
     fs::create_dir_all(dir)?;
     let base = Path::new(name);
     let stem = base.file_stem().and_then(|s| s.to_str()).unwrap_or(name);
     let ext = base.extension().and_then(|s| s.to_str());
     for n in 1..=999 {
-        let candidate = match (n, ext) {
-            (1, _) => name.to_string(),
-            (_, Some(ext)) => format!("{stem} ({n}).{ext}"),
-            (_, None) => format!("{stem} ({n})"),
+        let candidate = match (n, ext, dash_suffix) {
+            (1, _, _) => name.to_string(),
+            (_, Some(ext), true) => format!("{stem}-{}.{ext}", n - 1),
+            (_, None, true) => format!("{stem}-{}", n - 1),
+            (_, Some(ext), false) => format!("{stem} ({n}).{ext}"),
+            (_, None, false) => format!("{stem} ({n})"),
         };
         let path = dir.join(candidate);
         let file = tmp.take().ok_or_else(|| io::Error::other("临时文件已释放"))?;
@@ -323,11 +334,16 @@ fn persist_unique_in_dir(tmp: &mut Option<NamedTempFile>, dir: &Path, name: &str
     Err(io::Error::new(ErrorKind::AlreadyExists, "同名文件过多"))
 }
 
-/// 目录中已有同名文件时依次改用“名称 (2).扩展名”“名称 (3).扩展名”……，不覆盖用户已有的文件。
+/// 目录中已有同名文件时依次改用“名称 (2).扩展名”或 Lightroom 风格“名称-1.扩展名”，不覆盖用户已有的文件。
 /// 改名本身拒绝覆盖，挑选名称与写入之间不会被其他程序抢先
-fn persist_unique(tmp: NamedTempFile, dir: &Path, name: &str) -> io::Result<PathBuf> {
+fn persist_unique(
+    tmp: NamedTempFile,
+    dir: &Path,
+    name: &str,
+    dash_suffix: bool,
+) -> io::Result<PathBuf> {
     let mut holder = Some(tmp);
-    match persist_unique_in_dir(&mut holder, dir, name) {
+    match persist_unique_in_dir(&mut holder, dir, name, dash_suffix) {
         Ok(path) => Ok(path),
         Err(err) => {
             #[cfg(target_os = "android")]
@@ -343,7 +359,9 @@ fn persist_unique(tmp: NamedTempFile, dir: &Path, name: &str) -> io::Result<Path
                         PathBuf::from("/storage/emulated/0/Android/data/com.siluna.workbench/files/Download/Siluna"),
                     ] {
                         if fallback != dir {
-                            if let Ok(path) = persist_unique_in_dir(&mut holder, &fallback, name) {
+                            if let Ok(path) =
+                                persist_unique_in_dir(&mut holder, &fallback, name, dash_suffix)
+                            {
                                 return Ok(path);
                             }
                         }
@@ -598,13 +616,14 @@ pub async fn save_dir_pick(
 }
 
 /// 在 save_dir_pick 或 download_dir_use 登记的目录中开始一次分块写入，返回写入序号；
-/// 提交时已有同名文件则加序号
+/// 支持 Lightroom Classic 冲突策略：ask（同名返回 CONFLICT_EXISTS）、suffix_dash（自动加 -1 后缀）、skip（同名返回 CONFLICT_SKIP）、overwrite（直接覆盖）
 #[tauri::command]
 pub async fn save_dir_begin(
     dirs: State<'_, SaveDirs>,
     writes: State<'_, Writes>,
     token: usize,
     name: String,
+    conflict: Option<String>,
 ) -> Result<u32, String> {
     check_name(&name)?;
     let dir = dirs
@@ -613,10 +632,36 @@ pub async fn save_dir_begin(
         .ok()
         .and_then(|list| list.get(token).cloned())
         .ok_or_else(|| "保存目录无效".to_string())?;
+    let strategy = conflict.as_deref().unwrap_or("unique");
     tokio::task::block_in_place(|| {
-        writes
-            .begin(&dir, Target::Unique(dir.clone(), name.clone()))
-            .map_err(|err| format!("创建 {name} 失败：{err}"))
+        let target_path = dir.join(&name);
+        match strategy {
+            "skip" => {
+                if target_path.exists() {
+                    return Err("CONFLICT_SKIP".to_string());
+                }
+                writes
+                    .begin(&dir, Target::UniqueDash(dir.clone(), name.clone()))
+                    .map_err(|err| format!("创建 {name} 失败：{err}"))
+            }
+            "ask" => {
+                if target_path.exists() {
+                    return Err("CONFLICT_EXISTS".to_string());
+                }
+                writes
+                    .begin(&dir, Target::UniqueDash(dir.clone(), name.clone()))
+                    .map_err(|err| format!("创建 {name} 失败：{err}"))
+            }
+            "overwrite" => writes
+                .begin(&dir, Target::Replace(target_path))
+                .map_err(|err| format!("创建 {name} 失败：{err}")),
+            "suffix_dash" => writes
+                .begin(&dir, Target::UniqueDash(dir.clone(), name.clone()))
+                .map_err(|err| format!("创建 {name} 失败：{err}")),
+            _ => writes
+                .begin(&dir, Target::Unique(dir.clone(), name.clone()))
+                .map_err(|err| format!("创建 {name} 失败：{err}")),
+        }
     })
 }
 
@@ -1591,5 +1636,22 @@ mod tests {
         assert_eq!(save("noext", b""), "noext");
         assert_eq!(save("noext", b""), "noext (2)");
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 5);
+    }
+
+    #[test]
+    fn numbers_duplicate_names_with_lightroom_dash_suffix() {
+        let dir = tempfile::tempdir().unwrap();
+        let writes = Writes::default();
+        let save = |name: &str, bytes: &[u8]| {
+            let target = Target::UniqueDash(dir.path().to_path_buf(), name.into());
+            let id = writes.begin(dir.path(), target).unwrap();
+            writes.write(id, bytes).unwrap();
+            let path = writes.commit(id).unwrap();
+            path.file_name().unwrap().to_string_lossy().into_owned()
+        };
+        let names: Vec<_> = (0..3u8).map(|i| save("DSC_0001.jpg", &[i])).collect();
+        assert_eq!(names, ["DSC_0001.jpg", "DSC_0001-1.jpg", "DSC_0001-2.jpg"]);
+        assert_eq!(fs::read(dir.path().join("DSC_0001.jpg")).unwrap(), [0]);
+        assert_eq!(fs::read(dir.path().join("DSC_0001-2.jpg")).unwrap(), [2]);
     }
 }

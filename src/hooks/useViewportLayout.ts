@@ -23,6 +23,31 @@ export function classifyLayoutTier(width: number): LayoutTier {
   return 'desktop'
 }
 
+let maxPortraitHeight = 0
+let maxLandscapeHeight = 0
+
+function isEditableElementFocused(): boolean {
+  if (typeof document === 'undefined') return false
+  const el = document.activeElement as HTMLElement | null
+  if (!el) return false
+  const tag = el.tagName
+  return tag === 'INPUT' || tag === 'TEXTAREA' || el.isContentEditable
+}
+
+function readNativeImeInset(): number {
+  if (typeof window === 'undefined') return 0
+  const raw = (window as unknown as { __SILUNA_KEYBOARD_INSET__?: unknown }).__SILUNA_KEYBOARD_INSET__
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) {
+    return Math.round(raw)
+  }
+  const vk = (navigator as unknown as { virtualKeyboard?: { boundingRect?: { height?: number } } }).virtualKeyboard
+  const vkHeight = vk?.boundingRect?.height
+  if (typeof vkHeight === 'number' && Number.isFinite(vkHeight) && vkHeight > 0) {
+    return Math.round(vkHeight)
+  }
+  return 0
+}
+
 function readViewportLayout(): ViewportLayout {
   if (typeof window === 'undefined') {
     return {
@@ -41,13 +66,38 @@ function readViewportLayout(): ViewportLayout {
   const layoutHeight = window.innerHeight
   const visibleHeight = Math.round(vv?.height ?? layoutHeight)
   const offsetTop = Math.round(vv?.offsetTop ?? 0)
-  const rawInset = Math.max(0, Math.round(layoutHeight - visibleHeight - offsetTop))
-  const keyboardOpen = isTouchDevice && rawInset > 120
-  const keyboardInset = keyboardOpen ? rawInset : 0
+
+  const isPortrait = width <= layoutHeight
+  if (isPortrait) {
+    if (layoutHeight > maxPortraitHeight) maxPortraitHeight = layoutHeight
+  } else if (layoutHeight > maxLandscapeHeight) {
+    maxLandscapeHeight = layoutHeight
+  }
+  const baselineHeight = isPortrait ? maxPortraitHeight : maxLandscapeHeight
+  const layoutShrink = Math.max(0, baselineHeight - layoutHeight)
+
+  const vvInset = Math.max(0, Math.round(layoutHeight - visibleHeight - offsetTop))
+  const nativeImeInset = readNativeImeInset()
+  const touchOrMobile = isTouchDevice || width < 1080
+
+  // 1) visualViewport 覆盖型软键盘（iOS / WebKit / Android overlay / 预览台仿真）
+  // 2) Android edge-to-edge WindowInsets IME（WebView 未收缩时由原生桥注入 nativeImeInset）
+  // 3) Android adjustResize（layoutHeight 已随软键盘收缩，此时隐藏底栏但不再重复叠加 bottom 偏移）
+  const overlayInset = vvInset > 100
+    ? vvInset
+    : (layoutShrink <= 100 && nativeImeInset > 100 ? nativeImeInset : 0)
+  const resizedByKeyboard = touchOrMobile && layoutShrink > 120 && (isEditableElementFocused() || nativeImeInset > 100)
+  const keyboardOpen = touchOrMobile && (overlayInset > 100 || resizedByKeyboard)
+  const keyboardInset = keyboardOpen ? overlayInset : 0
+
+  if (typeof document !== 'undefined') {
+    document.documentElement.style.setProperty('--keyboard-inset', `${keyboardInset}px`)
+  }
+
   const tier = classifyLayoutTier(width)
   return {
     width,
-    height: visibleHeight,
+    height: Math.max(200, visibleHeight - (vvInset <= 100 && overlayInset > 100 ? overlayInset : 0)),
     tier,
     isPhone: tier === 'phone',
     isTablet: tier === 'tablet',
@@ -61,6 +111,7 @@ export function useViewportLayout(): ViewportLayout {
   const [layout, setLayout] = useState<ViewportLayout>(() => readViewportLayout())
 
   useEffect(() => {
+    let timerId: number | null = null
     const sync = () => {
       const next = readViewportLayout()
       setLayout((prev) => (
@@ -73,17 +124,29 @@ export function useViewportLayout(): ViewportLayout {
           : next
       ))
     }
-    window.addEventListener('resize', sync)
-    window.addEventListener('orientationchange', sync)
+    const scheduleSync = () => {
+      sync()
+      if (timerId !== null) window.clearTimeout(timerId)
+      timerId = window.setTimeout(sync, 120)
+    }
+    window.addEventListener('resize', scheduleSync)
+    window.addEventListener('orientationchange', scheduleSync)
+    window.addEventListener('focusin', scheduleSync)
+    window.addEventListener('focusout', scheduleSync)
+    window.addEventListener('siluna:safe-area-insets', scheduleSync as EventListener)
     const vv = window.visualViewport
-    vv?.addEventListener('resize', sync)
-    vv?.addEventListener('scroll', sync)
+    vv?.addEventListener('resize', scheduleSync)
+    vv?.addEventListener('scroll', scheduleSync)
     sync()
     return () => {
-      window.removeEventListener('resize', sync)
-      window.removeEventListener('orientationchange', sync)
-      vv?.removeEventListener('resize', sync)
-      vv?.removeEventListener('scroll', sync)
+      if (timerId !== null) window.clearTimeout(timerId)
+      window.removeEventListener('resize', scheduleSync)
+      window.removeEventListener('orientationchange', scheduleSync)
+      window.removeEventListener('focusin', scheduleSync)
+      window.removeEventListener('focusout', scheduleSync)
+      window.removeEventListener('siluna:safe-area-insets', scheduleSync as EventListener)
+      vv?.removeEventListener('resize', scheduleSync)
+      vv?.removeEventListener('scroll', scheduleSync)
     }
   }, [])
 

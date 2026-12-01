@@ -78,6 +78,23 @@ export async function runAppUpdateDownload(targetVersion?: string, background = 
   return activeDownloadPromise
 }
 
+function compareSemver(a: string, b: string): number {
+  const clean = (v: string) =>
+    v
+      .trim()
+      .replace(/^v/i, '')
+      .split('-')[0]
+      .split('.')
+      .map((n) => Number.parseInt(n, 10) || 0)
+  const pa = clean(a)
+  const pb = clean(b)
+  for (let i = 0; i < 3; i++) {
+    const diff = (pa[i] ?? 0) - (pb[i] ?? 0)
+    if (diff !== 0) return diff > 0 ? 1 : -1
+  }
+  return 0
+}
+
 /** 检查更新（silent=true 时发现新版本自动在后台静默下载，不打断当前创作） */
 export async function runAppUpdateCheck(silent = false): Promise<void> {
   if (!isTauri) return
@@ -94,18 +111,19 @@ export async function runAppUpdateCheck(silent = false): Promise<void> {
   }
 
   try {
-    // 1. 先检查本地是否已有后台下载好且通过 SHA-256 校验的安装包
-    const readyVer = await performUpdateReady(invoke).catch(() => null)
-    if (readyVer) {
-      let notes: string | undefined
-      try {
-        const remote = await performUpdateCheck(invoke)
-        if (remote.info?.version === readyVer) {
-          notes = remote.info.notes ?? undefined
-        }
-      } catch {
-        // 离线或弱网时直接使用本地已就绪包
-      }
+    // 1. 并发查询远端最新版本与本地已就绪安装包，确保远端有更高版本时始终提示最新版
+    const [readyVer, remote] = await Promise.all([
+      performUpdateReady(invoke).catch(() => null),
+      performUpdateCheck(invoke).catch((err) => {
+        if (!silent) throw err
+        return null
+      }),
+    ])
+
+    const remoteVer = remote?.info?.version ?? null
+    if (readyVer && (!remoteVer || compareSemver(readyVer, remoteVer) >= 0)) {
+      const notes =
+        remote?.info?.version === readyVer ? remote.info.notes ?? undefined : undefined
       const nextStore = useAppUpdateStore.getState()
       nextStore.dispatch({
         type: 'checked',
@@ -121,7 +139,7 @@ export async function runAppUpdateCheck(silent = false): Promise<void> {
     }
 
     // 2. 联网多源检查更新清单（siluna.meiyoutou.top -> 国内镜像 -> GitHub Release）
-    const next = await performUpdateCheck(invoke)
+    const next = remote ?? (await performUpdateCheck(invoke))
     const nextStore = useAppUpdateStore.getState()
     nextStore.dispatch({ type: 'checked', info: next.info })
 

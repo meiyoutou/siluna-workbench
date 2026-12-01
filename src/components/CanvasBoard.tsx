@@ -66,6 +66,8 @@ export default function CanvasBoard({ tasks: providedTasks, allTaskCount, canvas
   const setSize = useCanvasViewStore((s) => s.setSize)
   const bottomInset = useCanvasViewStore((s) => s.bottomInset)
   const setBottomInset = useCanvasViewStore((s) => s.setBottomInset)
+  const pendingFocusTaskId = useCanvasViewStore((s) => s.pendingFocusTaskId)
+  const requestFocusTask = useCanvasViewStore((s) => s.requestFocusTask)
   const selectedTaskIdsState = useStore((s) => s.selectedTaskIds)
   const setSelectedTaskIdsState = useStore((s) => s.setSelectedTaskIds)
   const selectedIds = useMemo(() => new Set(selectedTaskIdsState), [selectedTaskIdsState])
@@ -573,13 +575,30 @@ export default function CanvasBoard({ tasks: providedTasks, allTaskCount, canvas
   }, [setBottomInset])
 
   useEffect(() => {
-    if (didFitRef.current || userInteractedRef.current || size.width <= 0 || nodeRects.length === 0) return
+    if (!pendingFocusTaskId || size.width <= 0) return
+    const target = nodes.find((node) => node.task.id === pendingFocusTaskId)
+    if (!target) return
+    didFitRef.current = true
+    userInteractedRef.current = true
+    const k = Math.max(0.65, Math.min(1, viewportRef.current.k || 1))
+    setViewport({
+      k,
+      x: size.width / 2 - (target.x + target.width / 2) * k,
+      y: Math.max(1, size.height - bottomInset) / 2 - (target.y + target.height / 2) * k,
+    })
+    setSelectedIds(new Set([target.task.id]))
+    setSelectedImageIds(new Set())
+    requestFocusTask(null)
+  }, [pendingFocusTaskId, size.width, size.height, bottomInset, nodes, setViewport, requestFocusTask])
+
+  useEffect(() => {
+    if (didFitRef.current || userInteractedRef.current || pendingFocusTaskId || size.width <= 0 || nodeRects.length === 0) return
     const fit = fitNodesViewport(allRects, { width: size.width, height: Math.max(1, size.height - bottomInset) })
     if (fit) {
       didFitRef.current = true
       setViewport(fit)
     }
-  }, [size, bottomInset, nodeRects, allRects, setViewport, canvasId])
+  }, [size, bottomInset, nodeRects, allRects, setViewport, canvasId, pendingFocusTaskId])
 
   useEffect(() => {
     const el = rootRef.current

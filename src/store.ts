@@ -2504,9 +2504,10 @@ export async function submitTask(options: SubmitTaskOptions = {}): Promise<strin
   if (options.onBeforePlaceTasks && orderedInputImages.length > 0) {
     await options.onBeforePlaceTasks(orderedInputImages, targetCanvasId)
   }
-  const targetSize = canvasView.viewMode === 'canvas'
-    ? { width: canvasView.size.width || 1200, height: (canvasView.size.height - canvasView.bottomInset) || 800 }
-    : null
+  const targetSize = {
+    width: canvasView.size.width || 1200,
+    height: (canvasView.size.height - canvasView.bottomInset) || 800,
+  }
   // 画布位置：优先接在选中节点所在行下方；无选中时接在最后一行下方
   const canvasTasks = targetSize
     ? useStore.getState().tasks.filter((task) => task.canvasId === targetCanvasId)
@@ -2584,6 +2585,23 @@ export async function submitTask(options: SubmitTaskOptions = {}): Promise<strin
     }
 
     useStore.getState().setTasks([task, ...useStore.getState().tasks])
+    if (taskIds.length === 0) {
+      useStore.getState().setSelectedTaskIds([task.id])
+      useCanvasViewStore.getState().requestFocusTask(task.id)
+      if (task.canvas) {
+        const view = useCanvasViewStore.getState()
+        const k = Math.max(0.65, Math.min(1, view.viewport.k || 1))
+        const w = task.canvas.w ?? 360
+        const h = task.canvas.h ?? 280
+        const vw = view.size.width || 1200
+        const vh = Math.max(1, (view.size.height || 800) - view.bottomInset)
+        view.setViewport({
+          k,
+          x: vw / 2 - (task.canvas.x + w / 2) * k,
+          y: vh / 2 - (task.canvas.y + h / 2) * k,
+        })
+      }
+    }
     const outcome = await enqueueTaskWrite(task.id, () => task)
     if (outcome === 'failed') {
       useStore.setState((state) => ({

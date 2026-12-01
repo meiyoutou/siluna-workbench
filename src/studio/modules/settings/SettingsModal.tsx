@@ -59,6 +59,16 @@ import FontLicensesModal from '../../../components/settings/FontLicensesModal';
 import { getCachedProxySetting, getProxySetting, setProxySetting, type ProxyMode } from '../../../lib/networkProxy';
 import { normalizeBatchPromptConcurrency } from '../../../lib/batchPrompts';
 import { requestBrowserNotificationPermission } from '../../../lib/browserNotification';
+import {
+  formatLightroomFileStem,
+  LIGHTROOM_CONFLICT_OPTIONS,
+  LIGHTROOM_PRESETS,
+  LIGHTROOM_TEMPLATE_TOKENS,
+  normalizeLightroomFileNaming,
+  type LightroomConflictStrategy,
+  type LightroomFileNamingSettings,
+  type LightroomPresetId,
+} from '../../../lib/lightroomFileNaming';
 import type { UiScale } from '../../../types';
 
 export interface ApiProfile {
@@ -271,6 +281,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [isSaveDirEditorOpen, setIsSaveDirEditorOpen] = useState(false);
   const [saveDirInput, setSaveDirInput] = useState('');
   const [saveDirSaving, setSaveDirSaving] = useState(false);
+  const [isLrTemplateEditorOpen, setIsLrTemplateEditorOpen] = useState(false);
 
   // Import modal
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
@@ -301,6 +312,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   // 与正式设置共用的真实配置（以下派生值直接读写 store）
   const settings = useStore((state) => state.settings);
   const setSettings = useStore((state) => state.setSettings);
+  const fileNaming = normalizeLightroomFileNaming(settings.fileNaming);
+  const updateFileNaming = (patch: Partial<LightroomFileNamingSettings>) => {
+    const next = normalizeLightroomFileNaming({ ...fileNaming, ...patch });
+    setSettings({ fileNaming: next });
+  };
+  const lrPreviewStem = formatLightroomFileStem(fileNaming, {
+    index: 0,
+    originalFileName: 'DSC_0001.jpg',
+    timestamp: new Date(2026, 3, 12, 14, 30, 5),
+    title: fileNaming.metaTitle || '月色山水',
+    author: fileNaming.metaAuthor || 'Siluna',
+    camera: fileNaming.metaCamera || 'ILCE-7RM5',
+    iso: fileNaming.metaIso || 'ISO100',
+    dimensions: '1024x1024',
+    copyName: fileNaming.copyName || '副本',
+  });
   const submitShortcut = settings.enterSubmit ? 'enter' : 'ctrl-enter';
   const setSubmitShortcut = (value: 'ctrl-enter' | 'enter') => setSettings({ enterSubmit: value === 'enter' });
   const uiScale = `${settings.uiScale ?? 100}%` as '100%' | '110%' | '125%' | '150%';
@@ -452,16 +479,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     }
 
     const store = useAppUpdateStore.getState();
-    if (store.phase === 'ready') {
-      store.setDialogOpen(true);
-      return;
-    }
     if (store.phase === 'downloading') {
       store.setDialogOpen(true);
-      return;
-    }
-    if (store.phase === 'available' && store.info) {
-      void runAppUpdateDownload(store.info.version, false);
       return;
     }
 
@@ -2319,6 +2338,170 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       )}
                     </div>
 
+                    {/* Lightroom Classic（传统版）下载文件命名与冲突策略 */}
+                    <div
+                      data-lr-file-naming-card
+                      className="space-y-3.5 pb-3.5 border-b border-black/[0.05] dark:border-white/[0.06]"
+                    >
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="font-medium text-slate-800 dark:text-slate-200 text-caption flex items-center gap-2 flex-wrap">
+                            <span>下载文件命名（Lightroom Classic 传统版）</span>
+                            <span className="px-2 py-0.5 rounded-full text-micro font-medium bg-black/[0.05] dark:bg-white/[0.08] text-slate-600 dark:text-slate-300">
+                              {fileNaming.renameEnabled ? '按模板重命名' : '沿用原始文件名'}
+                            </span>
+                          </div>
+                          <div className="text-micro text-slate-400 mt-0.5">
+                            不勾选重命名时直接沿用相机出厂原始文件名（如 DSC_0001.jpg）；勾选后可使用预设或自由拼接变量
+                          </div>
+                        </div>
+                        <div data-lr-rename-toggle>
+                          <MonoSwitch
+                            checked={fileNaming.renameEnabled}
+                            onChange={(checked) => updateFileNaming({ renameEnabled: checked })}
+                          />
+                        </div>
+                      </div>
+
+                      {/* 实时文件名预览条 */}
+                      <div className="rounded-xl bg-[#f3f4f8] dark:bg-white/[0.04] px-3.5 py-2.5 flex items-center justify-between gap-3 flex-wrap">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="text-micro text-slate-400 shrink-0">示例文件名：</span>
+                          <span
+                            data-lr-filename-preview
+                            className="text-caption font-mono font-semibold text-slate-800 dark:text-slate-100 truncate"
+                          >
+                            {lrPreviewStem}.jpg
+                          </span>
+                        </div>
+                        {fileNaming.renameEnabled && (
+                          <button
+                            type="button"
+                            data-lr-edit-template-btn
+                            onClick={() => setIsLrTemplateEditorOpen(true)}
+                            className="h-7 px-3 rounded-full bg-white dark:bg-white/[0.1] hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black text-micro font-medium text-slate-700 dark:text-slate-200 transition cursor-pointer shrink-0"
+                          >
+                            编辑模板…
+                          </button>
+                        )}
+                      </div>
+
+                      {fileNaming.renameEnabled && (
+                        <div className="space-y-3 rounded-xl border border-black/[0.06] dark:border-white/[0.07] p-3.5 bg-black/[0.01] dark:bg-white/[0.015]">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                              <label className="block text-micro font-medium text-slate-500 dark:text-slate-400 mb-1">
+                                内置预设模板
+                              </label>
+                              <div className="flex items-center gap-2">
+                                <select
+                                  data-lr-preset-select
+                                  value={fileNaming.preset}
+                                  onChange={(e) => {
+                                    const nextPreset = e.target.value as LightroomPresetId;
+                                    const found = LIGHTROOM_PRESETS.find((p) => p.id === nextPreset);
+                                    updateFileNaming({
+                                      preset: nextPreset,
+                                      ...(found && nextPreset !== 'custom_template'
+                                        ? { template: found.template }
+                                        : {}),
+                                    });
+                                    if (nextPreset === 'custom_template') {
+                                      setIsLrTemplateEditorOpen(true);
+                                    }
+                                  }}
+                                  className="w-full h-9 px-2.5 rounded-lg bg-white dark:bg-[#141620] border border-black/[0.08] dark:border-white/[0.1] text-caption text-slate-800 dark:text-slate-100 outline-none"
+                                >
+                                  {LIGHTROOM_PRESETS.map((preset) => (
+                                    <option key={preset.id} value={preset.id}>
+                                      {preset.label}（{preset.description}）
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-2">
+                              <div>
+                                <label className="block text-micro font-medium text-slate-500 dark:text-slate-400 mb-1">
+                                  自定义文字
+                                </label>
+                                <input
+                                  type="text"
+                                  data-lr-custom-text-input
+                                  value={fileNaming.customText}
+                                  onChange={(e) => updateFileNaming({ customText: e.target.value })}
+                                  placeholder="DSC"
+                                  className="w-full h-9 px-2.5 rounded-lg bg-white dark:bg-[#141620] border border-black/[0.08] dark:border-white/[0.1] text-caption font-mono text-slate-800 dark:text-slate-100 outline-none"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-micro font-medium text-slate-500 dark:text-slate-400 mb-1">
+                                  起始编号
+                                </label>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  max={999999}
+                                  data-lr-start-number-input
+                                  value={fileNaming.startNumber}
+                                  onChange={(e) =>
+                                    updateFileNaming({
+                                      startNumber: Math.max(0, Number.parseInt(e.target.value, 10) || 0),
+                                    })
+                                  }
+                                  className="w-full h-9 px-2.5 rounded-lg bg-white dark:bg-[#141620] border border-black/[0.08] dark:border-white/[0.1] text-caption font-mono text-slate-800 dark:text-slate-100 outline-none"
+                                />
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* 3. 冲突策略 */}
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <span className="text-caption font-medium text-slate-800 dark:text-slate-200">
+                            目标重名冲突策略
+                          </span>
+                          <span className="text-micro text-slate-400">
+                            {
+                              LIGHTROOM_CONFLICT_OPTIONS.find(
+                                (item) => item.id === fileNaming.conflictStrategy,
+                              )?.description
+                            }
+                          </span>
+                        </div>
+                        <div
+                          data-lr-conflict-options
+                          className="grid grid-cols-2 sm:grid-cols-4 gap-1.5"
+                        >
+                          {LIGHTROOM_CONFLICT_OPTIONS.map((option) => {
+                            const active = fileNaming.conflictStrategy === option.id;
+                            return (
+                              <button
+                                key={option.id}
+                                type="button"
+                                data-lr-conflict-option={option.id}
+                                onClick={() =>
+                                  updateFileNaming({
+                                    conflictStrategy: option.id as LightroomConflictStrategy,
+                                  })
+                                }
+                                className={`h-8 px-2.5 rounded-lg text-micro font-medium transition cursor-pointer border ${
+                                  active
+                                    ? 'bg-black text-white dark:bg-white dark:text-black border-black dark:border-white'
+                                    : 'bg-[#f3f4f8] dark:bg-white/[0.05] text-slate-700 dark:text-slate-300 border-transparent hover:border-black/15 dark:hover:border-white/15'
+                                }`}
+                              >
+                                {option.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+
                     <div className="flex items-center justify-between gap-4">
                       <div className="font-medium text-slate-800 dark:text-slate-200 text-caption">
                         任务完成、失败或下载完成时发送系统通知
@@ -3137,6 +3320,219 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   解析并填入
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* =========================================================================
+          LIGHTROOM CLASSIC (传统版) 文件名模板编辑器弹窗
+          ========================================================================= */}
+      {isLrTemplateEditorOpen && (
+        <div
+          onClick={() => setIsLrTemplateEditorOpen(false)}
+          className="fixed inset-0 z-60 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div
+            data-lr-template-editor
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[560px] max-h-[88dvh] overflow-y-auto rounded-2xl bg-white dark:bg-[#181b26] border border-black/10 dark:border-white/10 shadow-2xl p-5 space-y-4"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h4 className="text-body font-bold text-slate-900 dark:text-white">
+                  文件名模板编辑器（Lightroom Classic 传统版）
+                </h4>
+                <p className="text-micro text-slate-400 mt-0.5">
+                  自由拼接图像名称、序号、拍摄日期时间、相机/ISO 元数据与自定义文字
+                </p>
+              </div>
+              <button
+                type="button"
+                data-lr-template-editor-close
+                onClick={() => setIsLrTemplateEditorOpen(false)}
+                className="w-7 h-7 rounded-full hover:bg-black/5 dark:hover:bg-white/10 flex items-center justify-center text-slate-400 cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* 实时示例输出 */}
+            <div className="rounded-xl bg-[#f3f4f8] dark:bg-white/[0.05] px-3.5 py-2.5 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-micro text-slate-400">示例输出</div>
+                <div
+                  data-lr-editor-preview
+                  className="text-body-sm font-mono font-bold text-slate-900 dark:text-white truncate mt-0.5"
+                >
+                  {lrPreviewStem}.jpg
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  updateFileNaming({
+                    preset: 'custom_name_seq',
+                    template: '{custom_text}_{seq:0001}',
+                  })
+                }
+                className="h-7 px-2.5 rounded-full bg-white dark:bg-white/[0.08] text-micro font-medium text-slate-600 dark:text-slate-300 hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black transition cursor-pointer shrink-0"
+              >
+                重置公式
+              </button>
+            </div>
+
+            {/* 模板公式编辑框 */}
+            <div>
+              <label className="block text-micro font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                模板表达式（可直接输入或点击下方变量芯片插入）
+              </label>
+              <input
+                type="text"
+                data-lr-template-input
+                value={fileNaming.template}
+                onChange={(e) =>
+                  updateFileNaming({
+                    preset: 'custom_template',
+                    template: e.target.value,
+                  })
+                }
+                placeholder="{date:YYYYMMDD}_{custom_text}_{seq:0001}"
+                className="w-full h-9 px-3 rounded-xl bg-[#f8f9fc] dark:bg-[#10121a] border border-black/10 dark:border-white/10 font-mono text-caption text-slate-800 dark:text-slate-100 outline-none focus:border-black dark:focus:border-white"
+              />
+            </div>
+
+            {/* 变量分类插入面板 */}
+            <div className="space-y-3">
+              {[
+                { key: 'image', title: '图像名称（文件名 / 副本名称）' },
+                { key: 'sequence', title: '编号（序号格式）' },
+                { key: 'datetime', title: '拍摄日期与时间（多种格式）' },
+                { key: 'metadata', title: '元数据与自定义文字（标题 / 作者 / 相机 / ISO）' },
+              ].map((group) => (
+                <div key={group.key} className="space-y-1.5">
+                  <div className="text-micro font-semibold text-slate-500 dark:text-slate-400">
+                    {group.title}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {LIGHTROOM_TEMPLATE_TOKENS.filter((t) => t.category === group.key).map(
+                      (item) => (
+                        <button
+                          key={item.token}
+                          type="button"
+                          data-lr-insert-token={item.token}
+                          onClick={() => {
+                            const current = fileNaming.template.trim();
+                            const nextTemplate = current
+                              ? `${current}_${item.token}`
+                              : item.token;
+                            updateFileNaming({
+                              preset: 'custom_template',
+                              template: nextTemplate,
+                            });
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-[#f3f4f8] dark:bg-white/[0.06] hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black text-micro font-medium text-slate-700 dark:text-slate-200 transition cursor-pointer flex items-center gap-1"
+                        >
+                          <span>+ {item.label}</span>
+                          <span className="opacity-60 font-mono">{item.example}</span>
+                        </button>
+                      ),
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* 元数据默认值与编号设置 */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 pt-2 border-t border-black/[0.06] dark:border-white/[0.07]">
+              <div>
+                <label className="block text-micro text-slate-500 dark:text-slate-400 mb-1">
+                  自定义文字
+                </label>
+                <input
+                  type="text"
+                  value={fileNaming.customText}
+                  onChange={(e) => updateFileNaming({ customText: e.target.value })}
+                  placeholder="DSC"
+                  className="w-full h-8 px-2.5 rounded-lg bg-[#f8f9fc] dark:bg-[#10121a] border border-black/10 dark:border-white/10 text-micro font-mono text-slate-800 dark:text-slate-100 outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-micro text-slate-500 dark:text-slate-400 mb-1">
+                  副本名称
+                </label>
+                <input
+                  type="text"
+                  value={fileNaming.copyName}
+                  onChange={(e) => updateFileNaming({ copyName: e.target.value })}
+                  placeholder="副本"
+                  className="w-full h-8 px-2.5 rounded-lg bg-[#f8f9fc] dark:bg-[#10121a] border border-black/10 dark:border-white/10 text-micro font-mono text-slate-800 dark:text-slate-100 outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-micro text-slate-500 dark:text-slate-400 mb-1">
+                  起始编号
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={999999}
+                  value={fileNaming.startNumber}
+                  onChange={(e) =>
+                    updateFileNaming({
+                      startNumber: Math.max(0, Number.parseInt(e.target.value, 10) || 0),
+                    })
+                  }
+                  className="w-full h-8 px-2.5 rounded-lg bg-[#f8f9fc] dark:bg-[#10121a] border border-black/10 dark:border-white/10 text-micro font-mono text-slate-800 dark:text-slate-100 outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-micro text-slate-500 dark:text-slate-400 mb-1">
+                  元数据：作者
+                </label>
+                <input
+                  type="text"
+                  value={fileNaming.metaAuthor}
+                  onChange={(e) => updateFileNaming({ metaAuthor: e.target.value })}
+                  placeholder="Siluna"
+                  className="w-full h-8 px-2.5 rounded-lg bg-[#f8f9fc] dark:bg-[#10121a] border border-black/10 dark:border-white/10 text-micro font-mono text-slate-800 dark:text-slate-100 outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-micro text-slate-500 dark:text-slate-400 mb-1">
+                  元数据：相机型号
+                </label>
+                <input
+                  type="text"
+                  value={fileNaming.metaCamera}
+                  onChange={(e) => updateFileNaming({ metaCamera: e.target.value })}
+                  placeholder="ILCE-7RM5"
+                  className="w-full h-8 px-2.5 rounded-lg bg-[#f8f9fc] dark:bg-[#10121a] border border-black/10 dark:border-white/10 text-micro font-mono text-slate-800 dark:text-slate-100 outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-micro text-slate-500 dark:text-slate-400 mb-1">
+                  元数据：ISO
+                </label>
+                <input
+                  type="text"
+                  value={fileNaming.metaIso}
+                  onChange={(e) => updateFileNaming({ metaIso: e.target.value })}
+                  placeholder="ISO100"
+                  className="w-full h-8 px-2.5 rounded-lg bg-[#f8f9fc] dark:bg-[#10121a] border border-black/10 dark:border-white/10 text-micro font-mono text-slate-800 dark:text-slate-100 outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                data-lr-template-editor-done
+                onClick={() => setIsLrTemplateEditorOpen(false)}
+                className="h-8.5 px-5 rounded-full bg-black text-white dark:bg-white dark:text-black text-caption font-semibold cursor-pointer hover:opacity-90"
+              >
+                完成并应用模板
+              </button>
             </div>
           </div>
         </div>

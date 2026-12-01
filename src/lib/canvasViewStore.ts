@@ -37,6 +37,8 @@ interface CanvasViewState {
   setSize: (size: { width: number; height: number }) => void
   bottomInset: number
   setBottomInset: (value: number) => void
+  pendingFocusTaskId: string | null
+  requestFocusTask: (taskId: string | null) => void
 }
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null
@@ -66,6 +68,8 @@ export const useCanvasViewStore = create<CanvasViewState>((set) => ({  viewMode:
   setSize: (size) => set({ size }),
   bottomInset: 0,
   setBottomInset: (bottomInset) => set({ bottomInset }),
+  pendingFocusTaskId: null,
+  requestFocusTask: (pendingFocusTaskId) => set({ pendingFocusTaskId }),
 }))
 
 export function hasSavedViewport() {

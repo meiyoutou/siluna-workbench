@@ -1,10 +1,26 @@
 import { useEffect, useRef, useState } from 'react'
-import { AlertCircle, ArrowRight, ArrowUp, BookmarkPlus, Check, ChevronDown, Plus, Sparkles, Trash2, X } from 'lucide-react'
+import { AlertCircle, ArrowRight, ArrowUp, BookmarkPlus, Check, ChevronDown, Image as ImageIcon, Plus, RotateCcw, Sparkles, Trash2, Upload, X } from 'lucide-react'
 import { useCloseOnEscape } from '../../hooks/useCloseOnEscape'
+import { useViewportLayout } from '../../hooks/useViewportLayout'
 import type { GenerationParams } from '../types'
 import type { Skill, SkillSlotValue } from '../../types'
 import { useStore } from '../../store'
 import { isImageModelConfigured } from '../../lib/apiProfiles'
+import {
+  compressHomeBgImageFile,
+  DEFAULT_HOME_BG_BLUR,
+  DEFAULT_HOME_BG_PRESET,
+  getHomeBgPreset,
+  HOME_BG_PRESETS,
+  type HomeBgPresetId,
+  MAX_HOME_BG_BLUR,
+  MIN_HOME_BG_BLUR,
+  normalizeHomeBgBlur,
+  normalizeHomeBgPreset,
+  readCustomHomeBgDataUrl,
+  writeCustomHomeBgDataUrl,
+} from '../../lib/homeBackgrounds'
+import { isTouchDevice } from '../../lib/platform'
 import { Menu as PopMenu } from '../../ui'
 import SizePickerModal from '../../components/SizePickerModal'
 import { getAtImageQuery, imageMentionMatches } from '../../lib/promptImageMentions'
@@ -145,6 +161,74 @@ export function HomeHubView({
   }), activeSkillId)
   const customAppName = useStore((s) => s.settings.customAppName?.trim())
   const settings = useStore((s) => s.settings)
+  const setSettings = useStore((s) => s.setSettings)
+  const viewportLayout = useViewportLayout()
+  const scrollContainerRef = useRef<HTMLDivElement>(null)
+  const inputCardRef = useRef<HTMLDivElement>(null)
+  const bgUploadInputRef = useRef<HTMLInputElement>(null)
+  const bgPopoverRef = useRef<HTMLDivElement>(null)
+  const [showBgPopover, setShowBgPopover] = useState(false)
+  const [customBgUrl, setCustomBgUrl] = useState<string | null>(() => readCustomHomeBgDataUrl())
+  const homeBgPreset = normalizeHomeBgPreset(settings.homeBgPreset)
+  const homeBgBlur = normalizeHomeBgBlur(settings.homeBgBlur)
+  const activeBgPreset = getHomeBgPreset(homeBgPreset)
+  const hasActiveWallpaper =
+    (homeBgPreset === 'custom' && Boolean(customBgUrl)) ||
+    (homeBgPreset !== 'default' && homeBgPreset !== 'custom')
+
+  useEffect(() => {
+    const syncCustomBg = () => setCustomBgUrl(readCustomHomeBgDataUrl())
+    window.addEventListener('siluna:home-custom-bg-changed', syncCustomBg)
+    return () => window.removeEventListener('siluna:home-custom-bg-changed', syncCustomBg)
+  }, [])
+
+  useEffect(() => {
+    if (!showBgPopover) return
+    const handleOutside = (event: PointerEvent) => {
+      if (bgPopoverRef.current && !bgPopoverRef.current.contains(event.target as Node)) {
+        setShowBgPopover(false)
+      }
+    }
+    window.addEventListener('pointerdown', handleOutside)
+    return () => window.removeEventListener('pointerdown', handleOutside)
+  }, [showBgPopover])
+  useCloseOnEscape(showBgPopover, () => setShowBgPopover(false))
+
+  // 软键盘弹起或输入框聚焦时，确保输入框自动滚入键盘上方的可视区域
+  useEffect(() => {
+    if (!viewportLayout.keyboardOpen && !(focused && isTouchDevice)) return
+    const timer = window.setTimeout(() => {
+      inputCardRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    }, 60)
+    return () => window.clearTimeout(timer)
+  }, [viewportLayout.keyboardOpen, viewportLayout.keyboardInset, focused])
+
+  const handleSelectHomeBgPreset = (presetId: HomeBgPresetId) => {
+    setSettings({ homeBgPreset: presetId })
+  }
+
+  const handleChangeHomeBgBlur = (nextBlur: number) => {
+    setSettings({ homeBgBlur: normalizeHomeBgBlur(nextBlur) })
+  }
+
+  const handleUploadCustomHomeBg = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    try {
+      const compressed = await compressHomeBgImageFile(file)
+      if (!writeCustomHomeBgDataUrl(compressed)) {
+        useStore.getState().showToast('保存自定义背景图失败（存储空间不足）', 'error')
+        return
+      }
+      setCustomBgUrl(compressed)
+      setSettings({ homeBgPreset: 'custom' })
+      useStore.getState().showToast('已更换首页自定义背景图', 'success')
+    } catch {
+      useStore.getState().showToast('读取背景图片失败', 'error')
+    }
+  }
+
   const openModelConfigWithHighlight = useStore((s) => s.openModelConfigWithHighlight)
   const skillEntryGuideHighlight = useStore((s) => s.skillEntryGuideHighlight)
   const setSkillEntryGuideHighlight = useStore((s) => s.setSkillEntryGuideHighlight)
@@ -295,18 +379,269 @@ export function HomeHubView({
   }
 
   return (
-    <div className="relative flex h-full w-full select-none flex-col items-center overflow-y-auto overflow-x-hidden bg-[#f3f4f8] px-4 py-6 sm:px-6 transition-colors dark:bg-[#0c0e14]">
+    <div
+      ref={scrollContainerRef}
+      style={
+        viewportLayout.keyboardOpen
+          ? { paddingBottom: `${viewportLayout.keyboardInset + 24}px` }
+          : undefined
+      }
+      className="relative flex h-full w-full select-none flex-col items-center overflow-y-auto overflow-x-hidden bg-[#f3f4f8] px-4 py-6 sm:px-6 transition-colors dark:bg-[#0c0e14]"
+    >
+      {/* 首页自定义背景层与毛玻璃遮罩层 */}
+      {hasActiveWallpaper && (
+        <div
+          data-home-bg-layer
+          data-bg-preset={homeBgPreset}
+          className="pointer-events-none absolute inset-0 z-0 overflow-hidden transition-all duration-300"
+        >
+          {homeBgPreset === 'custom' && customBgUrl ? (
+            <img
+              src={customBgUrl}
+              alt=""
+              className="h-full w-full object-cover scale-[1.03] transition-transform duration-500"
+            />
+          ) : (
+            <div
+              className="h-full w-full"
+              style={{ background: activeBgPreset.sceneCss }}
+            />
+          )}
+          <div
+            data-home-bg-frosted
+            className="absolute inset-0 bg-white/28 dark:bg-[#0c0e14]/45 transition-all duration-200"
+            style={{
+              backdropFilter: `blur(${homeBgBlur}px)`,
+              WebkitBackdropFilter: `blur(${homeBgBlur}px)`,
+            }}
+          />
+        </div>
+      )}
+
       <div data-home-glow className="pointer-events-none absolute left-1/2 top-1/3 h-[340px] w-[720px] max-w-full -translate-x-1/2 -translate-y-1/2 rounded-full bg-gradient-to-tr from-slate-400/[0.07] via-slate-300/[0.04] to-transparent blur-3xl" />
 
-      <div data-home-stage className="relative z-10 my-auto flex w-full max-w-[780px] flex-col items-center gap-5 sm:gap-6">
-        <div className="flex flex-col items-center gap-2.5 text-center">
-          <h1 className="font-display text-balance bg-gradient-to-br from-slate-950 via-slate-800 to-slate-500 bg-clip-text text-[26px] font-black leading-[1.18] tracking-tight text-transparent drop-shadow-sm dark:from-white dark:via-slate-200 dark:to-slate-500 sm:text-[34px] lg:text-[42px]">
-            让每一个画面构想，在此精准呈现
-          </h1>
-          <p className="max-w-md text-[13.5px] leading-relaxed tracking-wide text-slate-600 dark:text-slate-400 sm:text-[14px]">
-            输入一段画面描述，秒级生成高保真图像
-          </p>
-        </div>
+      {/* 右上角：首页背景与毛玻璃设置入口 */}
+      <div
+        ref={bgPopoverRef}
+        className="absolute right-3.5 top-3 z-30 sm:right-5 sm:top-4"
+      >
+        <input
+          ref={bgUploadInputRef}
+          type="file"
+          accept="image/*"
+          onChange={(e) => { void handleUploadCustomHomeBg(e) }}
+          className="sr-only"
+        />
+        <button
+          type="button"
+          data-home-bg-trigger
+          onClick={() => setShowBgPopover((prev) => !prev)}
+          title="更换首页背景与调整玻璃模糊度"
+          aria-label="更换首页背景与调整玻璃模糊度"
+          aria-expanded={showBgPopover}
+          className={`inline-flex h-8.5 items-center gap-1.5 rounded-full border px-3 text-caption font-medium shadow-xs transition cursor-pointer ${
+            showBgPopover || hasActiveWallpaper
+              ? 'border-black/15 bg-white/85 text-slate-900 dark:border-white/20 dark:bg-[#181b26]/85 dark:text-white'
+              : 'border-black/[0.07] bg-white/70 text-slate-600 hover:bg-white/95 hover:text-slate-900 dark:border-white/[0.09] dark:bg-[#141620]/70 dark:text-slate-300 dark:hover:bg-[#181b26]/95 dark:hover:text-white'
+          }`}
+          style={{
+            backdropFilter: 'blur(12px)',
+            WebkitBackdropFilter: 'blur(12px)',
+          }}
+        >
+          <ImageIcon className="h-3.5 w-3.5 shrink-0" />
+          <span className="hidden sm:inline">首页背景</span>
+        </button>
+
+        {showBgPopover && (
+          <div
+            data-home-bg-popover
+            className="absolute right-0 top-full mt-2 w-[300px] sm:w-[328px] max-w-[calc(100vw-28px)] rounded-2xl border border-black/[0.08] bg-white/95 p-4 text-caption shadow-2xl backdrop-blur-2xl dark:border-white/[0.12] dark:bg-[#161925]/95 space-y-3.5"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <div className="font-bold text-slate-900 dark:text-white">
+                  首页背景与毛玻璃
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                  选择默认极简、意境壁纸或上传图片，自由调节磨砂玻璃程度
+                </div>
+              </div>
+              {(homeBgPreset !== DEFAULT_HOME_BG_PRESET || homeBgBlur !== DEFAULT_HOME_BG_BLUR) && (
+                <button
+                  type="button"
+                  data-home-bg-reset
+                  onClick={() => {
+                    setSettings({
+                      homeBgPreset: DEFAULT_HOME_BG_PRESET,
+                      homeBgBlur: DEFAULT_HOME_BG_BLUR,
+                    })
+                  }}
+                  className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full bg-black/[0.05] px-2.5 text-micro font-medium text-slate-600 hover:bg-black hover:text-white dark:bg-white/[0.08] dark:text-slate-300 dark:hover:bg-white dark:hover:text-black transition cursor-pointer"
+                  title="恢复默认极简背景与模糊度"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  <span>默认</span>
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-3 gap-2">
+              {HOME_BG_PRESETS.map((preset) => {
+                const selected = homeBgPreset === preset.id
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    data-home-bg-option={preset.id}
+                    data-home-bg-preset={preset.id}
+                    aria-pressed={selected}
+                    onClick={() => handleSelectHomeBgPreset(preset.id)}
+                    className={`group flex flex-col items-start gap-1.5 rounded-xl border p-2 text-left transition cursor-pointer ${
+                      selected
+                        ? 'border-black bg-black/[0.04] ring-1 ring-black dark:border-white dark:bg-white/[0.08] dark:ring-white'
+                        : 'border-black/[0.07] hover:border-black/25 dark:border-white/[0.08] dark:hover:border-white/25'
+                    }`}
+                  >
+                    <div
+                      className="h-10 w-full rounded-lg border border-black/10 dark:border-white/10"
+                      style={{ background: preset.previewCss }}
+                    />
+                    <div className="flex w-full items-center justify-between gap-1">
+                      <span className="truncate text-micro font-semibold text-slate-800 dark:text-slate-100">
+                        {preset.name}
+                      </span>
+                      {selected && <Check className="h-3 w-3 shrink-0 text-slate-900 dark:text-white" />}
+                    </div>
+                  </button>
+                )
+              })}
+
+              {/* 自定义上传卡片 */}
+              <button
+                type="button"
+                data-home-bg-upload
+                aria-pressed={homeBgPreset === 'custom'}
+                onClick={() => {
+                  if (customBgUrl && homeBgPreset !== 'custom') {
+                    handleSelectHomeBgPreset('custom')
+                  } else {
+                    bgUploadInputRef.current?.click()
+                  }
+                }}
+                className={`group flex flex-col items-start gap-1.5 rounded-xl border p-2 text-left transition cursor-pointer ${
+                  homeBgPreset === 'custom'
+                    ? 'border-black bg-black/[0.04] ring-1 ring-black dark:border-white dark:bg-white/[0.08] dark:ring-white'
+                    : 'border-dashed border-black/20 hover:border-black/40 dark:border-white/20 dark:hover:border-white/40'
+                }`}
+              >
+                {customBgUrl ? (
+                  <img
+                    src={customBgUrl}
+                    alt="自定义背景"
+                    className="h-10 w-full rounded-lg object-cover border border-black/10 dark:border-white/10"
+                  />
+                ) : (
+                  <div className="flex h-10 w-full items-center justify-center rounded-lg bg-black/[0.03] dark:bg-white/[0.04] text-slate-500 dark:text-slate-400">
+                    <Upload className="h-4 w-4" />
+                  </div>
+                )}
+                <div className="flex w-full items-center justify-between gap-1">
+                  <span className="truncate text-micro font-semibold text-slate-800 dark:text-slate-100">
+                    {customBgUrl ? '自定义图' : '上传图片'}
+                  </span>
+                  {homeBgPreset === 'custom' && <Check className="h-3 w-3 shrink-0 text-slate-900 dark:text-white" />}
+                </div>
+              </button>
+            </div>
+
+            {customBgUrl && (
+              <div className="flex items-center justify-between gap-2 pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => bgUploadInputRef.current?.click()}
+                  className="text-micro font-medium text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white underline cursor-pointer"
+                >
+                  重新选择本地图片…
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    writeCustomHomeBgDataUrl(null)
+                    setCustomBgUrl(null)
+                    if (homeBgPreset === 'custom') {
+                      setSettings({ homeBgPreset: DEFAULT_HOME_BG_PRESET })
+                    }
+                  }}
+                  className="text-micro font-medium text-rose-600 hover:text-rose-700 dark:text-rose-400 cursor-pointer"
+                >
+                  移除自定义图
+                </button>
+              </div>
+            )}
+
+            {/* 毛玻璃模糊程度滑块 */}
+            <div className="space-y-2 border-t border-black/[0.06] pt-3 dark:border-white/[0.08]">
+              <div className="flex items-center justify-between text-caption">
+                <span className="font-semibold text-slate-800 dark:text-slate-200">
+                  玻璃模糊程度
+                </span>
+                <span className="font-mono text-micro font-bold text-slate-700 dark:text-slate-200 tabular-nums">
+                  {homeBgBlur}px
+                </span>
+              </div>
+              <input
+                type="range"
+                data-home-bg-blur-slider
+                min={MIN_HOME_BG_BLUR}
+                max={MAX_HOME_BG_BLUR}
+                step={1}
+                value={homeBgBlur}
+                onChange={(e) => handleChangeHomeBgBlur(Number(e.target.value))}
+                className="w-full accent-black dark:accent-white cursor-pointer"
+              />
+              <div className="flex items-center justify-between gap-1.5">
+                {[
+                  { label: '清晰 0px', value: 0 },
+                  { label: '轻透 10px', value: 10 },
+                  { label: '柔雾 18px', value: 18 },
+                  { label: '深磨砂 32px', value: 32 },
+                ].map((item) => (
+                  <button
+                    key={item.value}
+                    type="button"
+                    onClick={() => handleChangeHomeBgBlur(item.value)}
+                    className={`flex-1 rounded-lg py-1 text-micro font-medium transition cursor-pointer ${
+                      homeBgBlur === item.value
+                        ? 'bg-black text-white dark:bg-white dark:text-black'
+                        : 'bg-black/[0.04] text-slate-600 hover:bg-black/[0.08] dark:bg-white/[0.07] dark:text-slate-300'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div
+        data-home-stage
+        className={`relative z-10 flex w-full max-w-[780px] flex-col items-center gap-4 sm:gap-6 ${
+          viewportLayout.keyboardOpen ? 'mt-2 mb-auto' : 'my-auto'
+        }`}
+      >
+        {!(viewportLayout.keyboardOpen && viewportLayout.isPhone) && (
+          <div className="flex flex-col items-center gap-2.5 text-center">
+            <h1 className="font-display text-balance bg-gradient-to-br from-slate-950 via-slate-800 to-slate-500 bg-clip-text text-[26px] font-black leading-[1.18] tracking-tight text-transparent drop-shadow-sm dark:from-white dark:via-slate-200 dark:to-slate-500 sm:text-[34px] lg:text-[42px]">
+              让每一个画面构想，在此精准呈现
+            </h1>
+            <p className="max-w-md text-[13.5px] leading-relaxed tracking-wide text-slate-600 dark:text-slate-400 sm:text-[14px]">
+              输入一段画面描述，秒级生成高保真图像
+            </p>
+          </div>
+        )}
 
         {!isModelConfigured && (
           <div
@@ -342,6 +677,8 @@ export function HomeHubView({
         />
 
         <div
+          ref={inputCardRef}
+          data-input-card
           onPaste={(e) => {
             const files = [
               ...Array.from(e.clipboardData?.files ?? []).filter((f) => f.type.startsWith('image/')),
@@ -378,7 +715,19 @@ export function HomeHubView({
               }
             })()
           }}
-          className={`flex w-full flex-col gap-3 sm:gap-4 rounded-[24px] border bg-white p-4 sm:p-6 transition-all duration-200 dark:bg-[#141620] ${
+          style={
+            hasActiveWallpaper || homeBgBlur !== DEFAULT_HOME_BG_BLUR
+              ? {
+                  backdropFilter: `blur(${Math.max(8, homeBgBlur)}px)`,
+                  WebkitBackdropFilter: `blur(${Math.max(8, homeBgBlur)}px)`,
+                }
+              : undefined
+          }
+          className={`flex w-full flex-col gap-3 sm:gap-4 rounded-[24px] border p-4 sm:p-6 transition-all duration-200 ${
+            hasActiveWallpaper
+              ? 'bg-white/82 dark:bg-[#141620]/82'
+              : 'bg-white dark:bg-[#141620]'
+          } ${
             focused
               ? 'scale-[1.006] border-black/15 shadow-[0_20px_48px_rgba(15,23,42,0.13)] ring-2 ring-black/[0.03] dark:border-white/20 dark:ring-white/[0.04]'
               : 'border-black/[0.05] shadow-[0_10px_30px_-4px_rgba(15,23,42,0.05),0_2px_6px_-1px_rgba(15,23,42,0.02)] dark:border-white/[0.06]'
@@ -782,10 +1131,10 @@ export function HomeHubView({
                   }
                 }
               }}
-              rows={3}
+              rows={viewportLayout.keyboardOpen && viewportLayout.isPhone ? 2 : 3}
               placeholder="描述你想要的画面，例如：清晨的玻璃中庭，斜射天光，极简建筑摄影，8K 细节…"
               className="relative w-full resize-none border-none bg-transparent p-1 text-[15px] leading-relaxed text-transparent caret-slate-900 outline-none placeholder-slate-400 no-scrollbar dark:caret-slate-100"
-              autoFocus
+              autoFocus={!isTouchDevice}
             />
             <PromptMentionOverlay
               prompt={prompt}

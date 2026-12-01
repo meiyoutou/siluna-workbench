@@ -34,6 +34,7 @@ import { useGlobalClickSuppression } from './lib/clickSuppression'
 import { takeDataDirNotice } from './lib/dbTauri'
 import { installCliBridge } from './lib/cliBridge'
 import { isMobile, isTauri, TITLEBAR_HEIGHT } from './lib/platform'
+import { setActiveFileNaming } from './lib/lightroomFileNaming'
 import { setSaveToDefaultDir } from './lib/saveFile'
 import { setTauriLogEnabled } from './lib/tauriLog'
 import { getSecretCleanupError, getTauriStorageLoadError } from './lib/tauriStorage'
@@ -54,6 +55,7 @@ export default function App() {
   const activeFavoriteCollectionId = useStore((s) => s.activeFavoriteCollectionId)
   const writeLogFile = useStore((s) => s.settings.writeLogFile)
   const saveLocationMode = useStore((s) => s.settings.saveLocationMode)
+  const fileNaming = useStore((s) => s.settings.fileNaming)
   const privacyModeEpoch = useStore((s) => s.privacyModeEpoch)
   const settingsModalEpoch = useStore((s) => s.settingsModalEpoch)
   // 设置页已移除传统布局出口，工作台恒为默认入口；旧布局代码保留待后续剥离
@@ -136,6 +138,10 @@ export default function App() {
     // 网页版始终由浏览器下载，移动端默认直接保存到下载目录
     setSaveToDefaultDir(isTauri && (isMobile || saveLocationMode === 'default'))
   }, [saveLocationMode])
+
+  useEffect(() => {
+    setActiveFileNaming(fileNaming)
+  }, [fileNaming])
 
   useEffect(() => {
     if (defaultConfigImportStarted) return

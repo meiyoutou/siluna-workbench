@@ -4,12 +4,18 @@ import { notifyDownloadCompletion } from './browserNotification'
 import { trackDataTransfer } from './dataOperations'
 import { buildImageFileName, getNumberedFileNameBase, getImageExtensionFromMime, sanitizeFileNamePart } from './exportFileName'
 import { ensureImageCached } from './imageCache'
+import {
+  formatLightroomFileStem,
+  getActiveFileNaming,
+  type LightroomNamingContext,
+} from './lightroomFileNaming'
 import { apiFetch, isTauri } from './platform'
 import { pickSaveDir, saveFile, saveFileToDir, type SaveDir } from './saveFile'
 
 export interface DownloadImagesResult {
   successCount: number
   failCount: number
+  skippedCount?: number
   /** 客户端中用户取消了保存对话框，调用方应静默返回 */
   canceled?: boolean
   /** 客户端中的保存位置：保存到目录时为目录，否则为文件路径 */
@@ -50,6 +56,8 @@ export function getDownloadErrorMessage(err: unknown) {
 export interface DownloadImagesOptions {
   /** 每处理完一张图片调用一次，done 从 1 开始 */
   onProgress?: (done: number, total: number) => void
+  /** Lightroom Classic 文件命名上下文（拍摄时间、标题、相机/模型、起始偏移等） */
+  namingContext?: Partial<LightroomNamingContext>
 }
 
 /** dir 为客户端中已选好的保存目录；未传入时，客户端下载多张会先弹出一次目录选择框，单张弹出保存对话框（“默认地址”模式下都直接写入默认保存地址） */
@@ -58,9 +66,11 @@ export async function downloadImageIds(imageIds: string[], fileNameBase = 'image
 
   let successCount = 0
   let failCount = 0
+  let skippedCount = 0
   let location: string | undefined
   let error: string | undefined
   const multiple = imageIds.length > 1
+  const activeNaming = getActiveFileNaming()
   let targetDir = dir
   if (isTauri && multiple && !targetDir) {
     try {
@@ -78,13 +88,33 @@ export async function downloadImageIds(imageIds: string[], fileNameBase = 'image
       try {
         const blob = await getImageBlob(imageIds[index])
         const order = String(index + 1).padStart(2, '0')
-        const base = multiple ? `${fileNameBase}-${order}` : fileNameBase
+        const base = activeNaming
+          ? formatLightroomFileStem(activeNaming, {
+              index: (opts?.namingContext?.index ?? 0) + index,
+              originalFileName: opts?.namingContext?.originalFileName,
+              timestamp: opts?.namingContext?.timestamp,
+              title: opts?.namingContext?.title ?? fileNameBase,
+              author: opts?.namingContext?.author,
+              camera: opts?.namingContext?.camera,
+              iso: opts?.namingContext?.iso,
+              dimensions: opts?.namingContext?.dimensions,
+              copyName: opts?.namingContext?.copyName,
+            })
+          : multiple
+            ? `${fileNameBase}-${order}`
+            : fileNameBase
         // 主名与扩展名分开清洗：长提示词不会把 .png/.jpg 截掉，未知 MIME 也只会回退 png
         const name = buildImageFileName(base, blob.type)
         const saved = targetDir ? await saveFileToDir(targetDir, blob, name) : await saveFile(blob, name)
         if (!saved) {
           opts?.onProgress?.(index + 1, imageIds.length)
-          return { successCount, failCount, canceled: true }
+          return { successCount, failCount, ...(skippedCount ? { skippedCount } : {}), canceled: true }
+        }
+        if (saved === '__SKIPPED__') {
+          skippedCount++
+          if (isTauri && targetDir) location = targetDir.path
+          opts?.onProgress?.(index + 1, imageIds.length)
+          continue
         }
         if (isTauri) location = targetDir?.path ?? saved
         successCount++
@@ -97,7 +127,13 @@ export async function downloadImageIds(imageIds: string[], fileNameBase = 'image
       opts?.onProgress?.(index + 1, imageIds.length)
     }
 
-    return { successCount, failCount, location, error }
+    return {
+      successCount,
+      failCount,
+      ...(skippedCount ? { skippedCount } : {}),
+      location,
+      error,
+    }
   })
 }
 

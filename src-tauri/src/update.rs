@@ -40,9 +40,13 @@ const PACKAGE_FILE: &str = "update.bin";
 /// 默认多源更新清单地址（并发竞速拉取，自动选最快且版本最高的源）
 const DEFAULT_MANIFEST_URLS: &[&str] = &[
     "https://siluna.meiyoutou.top/latest.json",
+    "https://ghfast.top/https://raw.githubusercontent.com/meiyoutou/siluna-workbench/main/public/latest.json",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/meiyoutou/siluna-workbench/main/public/latest.json",
+    "https://raw.githubusercontent.com/meiyoutou/siluna-workbench/main/public/latest.json",
     "https://ghfast.top/https://github.com/meiyoutou/siluna-workbench/releases/latest/download/latest.json",
     "https://gh-proxy.com/https://github.com/meiyoutou/siluna-workbench/releases/latest/download/latest.json",
     "https://github.com/meiyoutou/siluna-workbench/releases/latest/download/latest.json",
+    "https://api.github.com/repos/meiyoutou/siluna-workbench/releases/latest",
 ];
 
 /// GitHub Release 加速镜像前缀列表（用于并发竞速下载安装包）
@@ -95,6 +99,7 @@ struct RemotePlatform {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct RemoteManifest {
+    #[serde(alias = "tag_name")]
     version: String,
     #[serde(default, alias = "body")]
     notes: Option<String>,
@@ -398,19 +403,35 @@ async fn fetch_latest_manifest<R: Runtime>(
     let route = app.state::<Proxy>().route();
     let client = http::build_client(&route, Duration::from_secs(6))?;
     let endpoints = manifest_endpoints();
+    let cache_bust = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
 
     let mut set = JoinSet::new();
     for url in endpoints {
         let client = client.clone();
         set.spawn(async move {
+            let request_url = if url.starts_with("https://") && !url.contains("api.github.com") {
+                if url.contains('?') {
+                    format!("{url}&t={cache_bust}")
+                } else {
+                    format!("{url}?t={cache_bust}")
+                }
+            } else {
+                url.clone()
+            };
             let req = client
-                .get(&url)
+                .get(&request_url)
                 .timeout(Duration::from_secs(8))
-                .header("Cache-Control", "no-cache");
+                .header("Cache-Control", "no-cache, no-store, must-revalidate")
+                .header("Pragma", "no-cache")
+                .header("Accept", "application/json");
             match req.send().await {
                 Ok(res) if res.status().is_success() => match res.json::<RemoteManifest>().await {
-                    Ok(manifest) => {
+                    Ok(mut manifest) => {
                         if let Some(ver) = parse_version(&manifest.version) {
+                            manifest.version = ver.to_string();
                             Ok((ver, manifest))
                         } else {
                             Err("更新清单中的版本号格式无效".to_string())
@@ -436,12 +457,28 @@ async fn fetch_latest_manifest<R: Runtime>(
     let mut best: Option<(Version, RemoteManifest)> = None;
     let mut last_err = String::new();
 
+    let should_replace = |current: &Option<(Version, RemoteManifest)>,
+                          candidate_ver: &Version,
+                          candidate_manifest: &RemoteManifest| {
+        match current {
+            None => true,
+            Some((best_ver, best_manifest)) => {
+                if candidate_ver > best_ver {
+                    true
+                } else if candidate_ver == best_ver {
+                    best_manifest.platforms.is_empty() && !candidate_manifest.platforms.is_empty()
+                } else {
+                    false
+                }
+            }
+        }
+    };
+
     while let Some(joined) = set.join_next().await {
         if let Ok(result) = joined {
             match result {
                 Ok((ver, manifest)) => {
-                    let replace = best.as_ref().is_none_or(|(best_ver, _)| ver > *best_ver);
-                    if replace {
+                    if should_replace(&best, &ver, &manifest) {
                         best = Some((ver, manifest));
                     }
                     break;
@@ -451,13 +488,13 @@ async fn fetch_latest_manifest<R: Runtime>(
         }
     }
 
-    // 首个源成功后，再给其余并发请求最多 400ms 窗口以防某个源刚同步了更高版本，随后立即中断慢源
+    // 首个源成功后，再给其余并发请求最多 1200ms 窗口收集所有镜像与 GitHub 最新 Release，确保始终选中最高版本号
     if best.is_some() {
-        let grace_deadline = tokio::time::Instant::now() + Duration::from_millis(400);
+        let grace_deadline = tokio::time::Instant::now() + Duration::from_millis(1200);
         while !set.is_empty() {
             match tokio::time::timeout_at(grace_deadline, set.join_next()).await {
                 Ok(Some(Ok(Ok((ver, manifest))))) => {
-                    if best.as_ref().is_none_or(|(best_ver, _)| ver > *best_ver) {
+                    if should_replace(&best, &ver, &manifest) {
                         best = Some((ver, manifest));
                     }
                 }

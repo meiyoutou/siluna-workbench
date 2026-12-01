@@ -1,13 +1,17 @@
 import { invoke } from '@tauri-apps/api/core'
 import { ensureDiskSpace } from './diskSpace'
 import { ensureImageFileExtension, normalizeImageFileName } from './exportFileName'
+import { getActiveFileNaming, type LightroomConflictStrategy } from './lightroomFileNaming'
 import { isAndroid, isTauri, toIpcBinaryBody } from './platform'
 import { throwIfAborted } from './serverSentEvents'
+
+export type FileConflictDecision = 'suffix_dash' | 'overwrite' | 'skip' | 'cancel'
 
 /** 写入大文件时的取消信号与进度回调（已写入字节数、总字节数），仅客户端分块写入时生效 */
 export interface SaveOptions {
   signal?: AbortSignal
   onProgress?: (written: number, total: number) => void
+  conflict?: LightroomConflictStrategy
 }
 
 /** 客户端中用户选定的保存目录；token 对应 Rust 侧记下的目录，前端无法借此写入其他位置 */
@@ -28,6 +32,15 @@ let beforeSave: (() => Promise<boolean>) | null = null
 
 export function setBeforeSave(fn: (() => Promise<boolean>) | null) {
   beforeSave = fn
+}
+
+// 目标同名文件冲突询问回调（当冲突策略设为 ask 且目标目录已存在同名文件时触发）
+let conflictResolver: ((fileName: string, dirPath: string) => Promise<FileConflictDecision>) | null = null
+
+export function setConflictResolver(
+  fn: ((fileName: string, dirPath: string) => Promise<FileConflictDecision>) | null,
+) {
+  conflictResolver = fn
 }
 
 function triggerDownload(blob: Blob, fileName: string) {
@@ -103,11 +116,38 @@ export async function pickSaveDir() {
   return await invoke<SaveDir | null>(saveToDefaultDir ? 'download_dir_use' : 'save_dir_pick')
 }
 
-/** 仅客户端：写入 pickSaveDir 选定的目录，已有同名文件时自动加序号，返回实际写入的完整路径 */
+/** 仅客户端：写入 pickSaveDir 选定的目录，支持 Lightroom Classic 冲突策略（询问/加 -1 后缀/跳过/覆盖），返回实际写入路径或 '__SKIPPED__' */
 export async function saveFileToDir(dir: SaveDir, data: Blob | Uint8Array, fileName: string, opts?: SaveOptions) {
   await ensureDiskSpace('保存文件')
   const name = normalizeImageSaveName(fileName, data)
-  return await writeInChunks(await invoke<number>('save_dir_begin', { token: dir.token, name }), data, opts)
+  const activeConflict = opts?.conflict ?? getActiveFileNaming()?.conflictStrategy
+  const beginArgs = activeConflict
+    ? { token: dir.token, name, conflict: activeConflict }
+    : { token: dir.token, name }
+  let writeId: number
+  try {
+    writeId = await invoke<number>('save_dir_begin', beginArgs)
+  } catch (err) {
+    const msg = typeof err === 'string' ? err : err instanceof Error ? err.message : String(err)
+    if (msg.includes('CONFLICT_SKIP')) {
+      return '__SKIPPED__'
+    }
+    if (msg.includes('CONFLICT_EXISTS')) {
+      const decision: FileConflictDecision = conflictResolver
+        ? await conflictResolver(name, dir.path)
+        : 'suffix_dash'
+      if (decision === 'cancel') return null
+      if (decision === 'skip') return '__SKIPPED__'
+      writeId = await invoke<number>('save_dir_begin', {
+        token: dir.token,
+        name,
+        conflict: decision,
+      })
+    } else {
+      throw err
+    }
+  }
+  return await writeInChunks(writeId, data, opts)
 }
 
 /** 仅客户端：默认保存地址，用于在设置中显示 */

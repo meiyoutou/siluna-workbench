@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useCloseOnEscape } from '../../hooks/useCloseOnEscape';
 import { useVirtualGrid } from '../../hooks/useVirtualGrid';
+import { useCanvasViewStore } from '../../lib/canvasViewStore';
 import { copyCanvasImage } from '../../lib/canvasClipboard';
 import { downloadImage } from '../../lib/downloadImage';
 import { downloadTaskImages } from '../../lib/taskExport';
@@ -103,6 +104,24 @@ export const CardGridView: React.FC<CardGridViewProps> = ({
   const scrollRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const { startIndex, endIndex, paddingTop, paddingBottom } = useVirtualGrid(gridRef, artboards.length, { scrollerRef: scrollRef });
+  const pendingFocusTaskId = useCanvasViewStore((s) => s.pendingFocusTaskId);
+  const requestFocusTask = useCanvasViewStore((s) => s.requestFocusTask);
+
+  useEffect(() => {
+    if (!pendingFocusTaskId) return;
+    const idx = artboards.findIndex((item) => item.taskId === pendingFocusTaskId);
+    if (idx < 0) return;
+    const scroller = scrollRef.current;
+    if (scroller) {
+      if (idx === 0) {
+        scroller.scrollTo({ top: 0, behavior: 'smooth' });
+      } else {
+        const row = Math.floor(idx / Math.max(1, columnCount));
+        scroller.scrollTo({ top: Math.max(0, row * 280 - 40), behavior: 'smooth' });
+      }
+    }
+    requestFocusTask(null);
+  }, [pendingFocusTaskId, artboards, columnCount, requestFocusTask]);
 
   // Tauri 下持久化在 store 创建前已同步进内存，通常是 hydrated；浏览器/异常路径下兜一层骨架
   const [hydrated, setHydrated] = useState(() => useStore.persist.hasHydrated?.() ?? true)

@@ -2,7 +2,13 @@ import { useEffect } from 'react'
 import type { SaveLocationMode } from '../types'
 import { readLocal, writeLocal } from '../lib/localRecord'
 import { isMobile, isNonWindowsDesktop, isTauri } from '../lib/platform'
-import { getDefaultSaveDir, setBeforeSave, setSaveToDefaultDir } from '../lib/saveFile'
+import {
+  getDefaultSaveDir,
+  setBeforeSave,
+  setConflictResolver,
+  setSaveToDefaultDir,
+  type FileConflictDecision,
+} from '../lib/saveFile'
 import { useStore } from '../store'
 
 // 与默认保存地址一样只属于本机，不放进设置，不会随备份带到其他设备
@@ -55,13 +61,43 @@ async function askSaveLocation() {
   })
 }
 
-/** 仅客户端：首次保存文件前询问保存方式；已在设置中选择过“默认地址”的不再询问 */
+/** 仅客户端：首次保存文件前询问保存方式，并注册同名文件冲突询问弹窗 */
 export function useSaveLocationPrompt() {
   useEffect(() => {
     if (!isTauri) return
+    setConflictResolver(async (fileName: string, dirPath: string) => {
+      return await new Promise<FileConflictDecision>((resolve) => {
+        let settled = false
+        const choose = (decision: FileConflictDecision) => {
+          if (settled) return
+          settled = true
+          resolve(decision)
+        }
+        const dialog: ConfirmDialogState = {
+          title: '目标文件已存在',
+          message: `保存目录中已存在同名文件「${fileName}」，请选择冲突处理策略：`,
+          content: (
+            <div data-selectable-text className="break-all rounded-xl bg-black/[0.03] px-3 py-2 text-body-sm leading-relaxed text-gray-600 dark:bg-white/[0.04] dark:text-gray-300">
+              {dirPath}
+            </div>
+          ),
+          buttons: [
+            { label: '跳过', tone: 'secondary', action: () => choose('skip') },
+            { label: '直接覆盖', tone: 'danger', action: () => choose('overwrite') },
+            { label: '自动加 -1 后缀', tone: 'primary', action: () => choose('suffix_dash') },
+          ],
+        }
+        useStore.getState().setConfirmDialog(dialog)
+        const unsubscribe = useStore.subscribe((s) => {
+          if (s.confirmDialog === dialog) return
+          unsubscribe()
+          choose('cancel')
+        })
+      })
+    })
     if (isMobile || isNonWindowsDesktop) {
       setSaveToDefaultDir(true)
-      return
+      return () => setConflictResolver(null)
     }
     setBeforeSave(async () => {
       if (readLocal(ASKED_KEY) || useStore.getState().settings.saveLocationMode === 'default') return true
@@ -70,6 +106,9 @@ export function useSaveLocationPrompt() {
       })
       return await pending
     })
-    return () => setBeforeSave(null)
+    return () => {
+      setBeforeSave(null)
+      setConflictResolver(null)
+    }
   }, [])
 }
