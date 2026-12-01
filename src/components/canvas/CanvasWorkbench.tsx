@@ -1,6 +1,7 @@
 import { useStore } from '../../store'
 import { useCanvasViewStore } from '../../lib/canvasViewStore'
 import { SettingsIcon } from '../icons'
+import { AppLogo } from '../../studio/components/AppLogo'
 import CanvasBoard from '../CanvasBoard'
 import CanvasSidebar from './CanvasSidebar'
 
@@ -13,7 +14,7 @@ function CanvasTopBar() {
     <header className="shrink-0 border-b border-[#2c2c2c] bg-[#161616] pt-[var(--safe-area-top)]">
       <div className="flex h-12 items-center justify-between px-3">
         <div className="flex min-w-0 items-center gap-2">
-          <div className="grid h-6 w-6 place-items-center rounded-md bg-gray-100 text-body-sm font-black text-gray-900">月</div>
+          <AppLogo size={24} className="h-6 w-6" />
           <span className="truncate text-body font-semibold text-gray-100">月帛</span>
           <span className="hidden truncate text-body-sm text-gray-500 sm:inline">未命名项目</span>
         </div>

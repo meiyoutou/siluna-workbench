@@ -1,4 +1,4 @@
-const CACHE_NAME = 'siluna-workbench-v1.8.0'
+const CACHE_NAME = 'siluna-workbench-v1.8.8'
 const APP_SHELL = ['./', './index.html', './manifest.webmanifest', './pwa-192.png', './pwa-512.png', './pwa-maskable-512.png', './apple-touch-icon.png', './favicon-32.png', './pwa-icon.svg', './pwa-maskable-icon.svg', './color-mode.js']
 const APP_SHELL_URLS = new Set(APP_SHELL.map((path) => new URL(path, self.registration.scope).href))
 const ASSETS_PATH = new URL('./assets/', self.registration.scope).pathname

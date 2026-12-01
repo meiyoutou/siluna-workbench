@@ -1,30 +1,36 @@
 import React from 'react';
+import { isMobile } from '../../lib/platform';
 
 interface AppLogoProps {
   className?: string;
   size?: number;
+  variant?: 'auto' | 'mobile' | 'desktop';
 }
 
-/** C · 折角入口：黑底白 C，右上角折角；与安装包/PWA 图标同源 */
-export const AppLogo: React.FC<AppLogoProps> = ({ className = 'w-4 h-4', size = 16 }) => {
+/**
+ * 月帛 (Siluna) 品牌图标（甲骨文「月」）：
+ * - 手机端（mobile）：使用满幅版（apple-touch-icon.png）
+ * - 电脑平板 / 桌面端（desktop）：使用内收超椭圆版（pwa-192.png）
+ */
+export const AppLogo: React.FC<AppLogoProps> = ({
+  className = 'w-4 h-4',
+  size = 16,
+  variant = 'auto',
+}) => {
+  const useMobileFullBleed =
+    variant === 'mobile' ? true : variant === 'desktop' ? false : isMobile;
+  const src = useMobileFullBleed ? './apple-touch-icon.png' : './pwa-192.png';
   return (
-    <svg
+    <img
+      src={src}
       width={size}
       height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      className={className}
+      alt=""
       aria-hidden="true"
-    >
-      <rect width="24" height="24" rx="5.5" fill="#0A0A0B" />
-      <path
-        d="M17 7.2C15.9 6 14 5.2 12 5.2C7.6 5.2 4.2 8.6 4.2 12C4.2 15.4 7.6 18.8 12 18.8C14 18.8 15.9 18 17 16.8"
-        stroke="#FFFFFF"
-        strokeWidth="3.4"
-        strokeLinecap="square"
-      />
-      <path d="M17 7.2L20.6 3.6V7.2Z" fill="#FFFFFF" />
-    </svg>
+      draggable={false}
+      className={`select-none shrink-0 object-contain ${
+        useMobileFullBleed ? 'rounded-[22%]' : ''
+      } ${className}`}
+    />
   );
 };

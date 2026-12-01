@@ -2691,8 +2691,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   {/* 品牌名片卡 */}
                   <section className="rounded-2xl bg-white dark:bg-[#141620] border border-black/[0.06] dark:border-white/[0.07] soft-card-shadow p-5 flex items-center justify-between gap-4">
                     <div className="flex items-center gap-4">
-                      <div className="w-12 h-12 rounded-2xl bg-[#f3f4f8] dark:bg-white/[0.06] flex items-center justify-center shrink-0">
-                        <AppLogo size={26} className="text-black dark:text-white" />
+                      <div className="w-12 h-12 rounded-2xl bg-[#f3f4f8] dark:bg-white/[0.06] flex items-center justify-center shrink-0 overflow-hidden">
+                        <AppLogo
+                          size={isMobile ? 48 : 42}
+                          variant={isMobile ? 'mobile' : 'desktop'}
+                          className={isMobile ? 'w-12 h-12 rounded-2xl' : 'w-[42px] h-[42px]'}
+                        />
                       </div>
                       <div className="space-y-0.5">
                         <div className="flex items-center gap-2">

@@ -144,7 +144,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
       <aside data-app-rail className="z-20 flex h-full w-[68px] shrink-0 flex-col items-center border-r border-black/[0.05] bg-white py-5 dark:border-white/[0.06] dark:bg-[#10121a]">
         <div className="flex flex-col items-center gap-1 px-1 max-w-full" title={`${appName} · STUDIO`}>
           <div className="flex h-9 w-9 items-center justify-center text-slate-900 dark:text-white">
-            <AppLogo size={24} className="h-6 w-6" />
+            <AppLogo size={30} variant="desktop" className="h-[30px] w-[30px]" />
           </div>
           <span
             data-app-rail-title

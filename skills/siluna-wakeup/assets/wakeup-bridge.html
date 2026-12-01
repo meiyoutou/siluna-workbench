@@ -3,6 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+  <link rel="icon" href="../favicon-32.png" sizes="32x32" type="image/png" />
+  <link rel="apple-touch-icon" href="../apple-touch-icon.png" />
   <title>在月帛生成</title>
   <style>
     :root {
@@ -64,14 +66,9 @@
     .logo {
       width: 40px;
       height: 40px;
-      border-radius: 12px;
-      background: var(--primary-bg);
-      color: var(--primary-text);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-weight: 700;
-      font-size: 18px;
+      border-radius: 10px;
+      object-fit: cover;
+      display: block;
       flex-shrink: 0;
     }
     .title {
@@ -167,7 +164,7 @@
       💡 当前在 AI/社交应用内置浏览器中：若未自动拉起 App，请点击下方<strong>「直接在当前网页版生图」</strong>，或点<strong>「一键复制指令」</strong>后切回月帛 App（会自动读取剪贴板填入），也可点右上角 <strong>↗</strong> 用系统浏览器打开。
     </div>
     <div class="header">
-      <div class="logo">月</div>
+      <img class="logo" src="../apple-touch-icon.png" alt="月帛" />
       <div>
         <div class="title">月帛 · AI 联动生图</div>
         <div class="subtitle" id="subtitle">正在准备唤醒月帛…</div>
