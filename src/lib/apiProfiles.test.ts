@@ -137,6 +137,19 @@ describe('normalizeSettings', () => {
     expect(settings.monoFontName).toBe('')
     expect(normalizeSettings({ monoFont: 'builtin' }).monoFont).toBe('builtin')
   })
+
+  it('defaults appIcon to cinnabar and preserves calligraphy and historical icon ids', () => {
+    expect(normalizeSettings({}).appIcon).toBe('cinnabar')
+    expect(normalizeSettings({ appIcon: 'black' }).appIcon).toBe('black')
+    expect(normalizeSettings({ appIcon: 'ivory' }).appIcon).toBe('ivory')
+    expect(normalizeSettings({ appIcon: 'indigo' }).appIcon).toBe('indigo')
+    expect(normalizeSettings({ appIcon: 'cinnabar' }).appIcon).toBe('cinnabar')
+    expect(normalizeSettings({ appIcon: 'oracle-moon-macos' }).appIcon).toBe('oracle-moon-macos')
+    expect(normalizeSettings({ appIcon: 'oracle-moon-ios' }).appIcon).toBe('oracle-moon-ios')
+    expect(normalizeSettings({ appIcon: 'c-fold' }).appIcon).toBe('c-fold')
+    expect(normalizeSettings({ appIcon: 'legacy-panda' }).appIcon).toBe('legacy-panda')
+    expect(normalizeSettings({ appIcon: 'invalid-icon' as never }).appIcon).toBe('cinnabar')
+  })
 })
 
 describe('default API URL env', () => {

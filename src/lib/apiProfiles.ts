@@ -18,6 +18,7 @@ import type {
   RetryMode,
   UiScale,
 } from '../types'
+import { normalizeAppIconId } from './appIcons'
 import { DEFAULT_AGENT_MAX_TOOL_ROUNDS, DEFAULT_STREAM_PARTIAL_IMAGES, DEFAULT_ZIP_DOWNLOAD_ROUTES, ZIP_DOWNLOAD_ROUTE_VALUES } from '../types'
 import { customProviderSupportsNativeTransparentBackground } from './customProviderCapabilities'
 import { shouldUseApiProxy } from './devProxy'
@@ -818,6 +819,7 @@ export function normalizeSettings(input: Partial<AppSettings> | unknown): AppSet
     agentImageProfileId,
     studioShellEnabled: typeof record.studioShellEnabled === 'boolean' ? record.studioShellEnabled : true,
     customAppName: typeof record.customAppName === 'string' ? record.customAppName.slice(0, 32) : undefined,
+    appIcon: normalizeAppIconId(record.appIcon),
     aiLinkAutoSubmit: typeof record.aiLinkAutoSubmit === 'boolean' ? record.aiLinkAutoSubmit : false,
     uiScale: normalizeUiScale(record.uiScale),
     profiles,

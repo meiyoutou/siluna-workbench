@@ -6,6 +6,7 @@ import { useCanvasTasks } from '../hooks/useCanvasTasks'
 import { useCloseOnEscape } from '../hooks/useCloseOnEscape'
 import { useViewportLayout } from '../hooks/useViewportLayout'
 import { isMobile, isTauri, isTouchDevice } from '../lib/platform'
+import { getAppIconPreset } from '../lib/appIcons'
 import { getActiveApiProfile, resolveApiProfileModel, splitModelList } from '../lib/apiProfiles'
 import { ensureImageCached } from '../lib/imageCache'
 import { addInputImageFile, ensureInputImageOnCanvas } from '../lib/canvasImageInput'
@@ -33,6 +34,7 @@ import { MAX_INPUT_IMAGES } from '../types'
 import type { Skill, TaskSkillContext } from '../types'
 import type { ActiveActivity } from './types'
 import type { ProjectFolder, ProjectScheme } from './types'
+import { AppLogo } from './components/AppLogo'
 import { AppSidebar } from './components/AppSidebar'
 import { BeginnerGuideModal } from './components/BeginnerGuideModal'
 import { BillingEntry } from './components/BillingEntry'
@@ -991,6 +993,7 @@ export default function StudioShell() {
   )
 
   const appDisplayName = settings.customAppName?.trim() || '月帛'
+  const appIconPreset = useMemo(() => getAppIconPreset(settings.appIcon), [settings.appIcon])
 
   useEffect(() => {
     document.title = appDisplayName
@@ -1004,6 +1007,17 @@ export default function StudioShell() {
       // ignore
     }
   }, [appDisplayName])
+
+  useEffect(() => {
+    const iconLinks = document.head.querySelectorAll<HTMLLinkElement>('link[rel="icon"]')
+    iconLinks.forEach((link) => {
+      if (link.type === 'image/svg+xml' && appIconPreset.svgSrc) {
+        link.href = appIconPreset.svgSrc
+      } else {
+        link.href = appIconPreset.src
+      }
+    })
+  }, [appIconPreset])
 
   return (
     <div className={`studio-root ${isMobile || viewportLayout.isPhone || viewportLayout.isTablet ? 'studio-safe-top' : ''}`}>
@@ -1110,7 +1124,9 @@ export default function StudioShell() {
                   </svg>
                 </button>
               ) : (
-                <div className="h-10 w-10 shrink-0" aria-hidden="true" />
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center" aria-hidden="true">
+                  <AppLogo size={24} className="h-6 w-6" />
+                </div>
               )}
 
               {activeActivity === 'projects' && activeCanvas && !isFavoritesCanvas(activeCanvas.id) ? (

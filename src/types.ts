@@ -1,3 +1,5 @@
+import type { AppIconId } from './lib/appIcons'
+
 // ===== 设置 =====
 
 export type ApiMode = 'images' | 'responses'
@@ -197,6 +199,8 @@ export interface AppSettings {
   studioShellEnabled?: boolean
   /** 自定义软件显示名称（默认“月帛”，支持安卓/平板/iPhone/iPad/桌面端） */
   customAppName?: string
+  /** 自定义软件品牌图标（默认古印朱砂红 'cinnabar'，支持水墨四色与历史图标切换） */
+  appIcon?: AppIconId
   /** 外部 AI 唤醒链接打开后是否默认自动提交生图（默认 false：仅填入输入框） */
   aiLinkAutoSubmit?: boolean
   /** 界面缩放百分比：只缩放 UI 外壳，画布世界坐标不变 */

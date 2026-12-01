@@ -1,0 +1,169 @@
+export type AppIconId =
+  | 'cinnabar'
+  | 'black'
+  | 'ivory'
+  | 'indigo'
+  | 'oracle-moon-macos'
+  | 'oracle-moon-ios'
+  | 'c-fold'
+  | 'legacy-panda'
+  | 'legacy-frame'
+  | 'legacy-scroll'
+  | 'legacy-p'
+
+export interface AppIconPreset {
+  id: AppIconId
+  name: string
+  subtitle: string
+  badge?: string
+  group: 'calligraphy' | 'history'
+  src: string
+  svgSrc?: string
+  /** 图标本体是否为透明底飞白字纹 */
+  isTransparentGlyph?: boolean
+  /** 预览底座色（用于保证浅色/深色字纹在任意主题下清晰可见） */
+  previewBgClass: string
+  accentHex: string
+}
+
+export const DEFAULT_APP_ICON_ID: AppIconId = 'cinnabar'
+
+export const APP_ICON_PRESETS: readonly AppIconPreset[] = [
+  {
+    id: 'cinnabar',
+    name: '古印朱砂红',
+    subtitle: '品牌印章 · 默认主图标',
+    badge: '默认',
+    group: 'calligraphy',
+    src: './brand-icons/siluna-logo-cinnabar.png',
+    svgSrc: './brand-icons/siluna-logo-cinnabar.svg',
+    isTransparentGlyph: true,
+    previewBgClass: 'bg-[#FAF6EE] dark:bg-[#181414] ring-1 ring-[#C23828]/20',
+    accentHex: '#C23828',
+  },
+  {
+    id: 'black',
+    name: '松烟焦墨黑',
+    subtitle: '浅色 UI 主力 · 浓墨枯笔',
+    badge: '浅色主力',
+    group: 'calligraphy',
+    src: './brand-icons/siluna-logo-black.png',
+    svgSrc: './brand-icons/siluna-logo-black.svg',
+    isTransparentGlyph: true,
+    previewBgClass: 'bg-[#F6F5F1] dark:bg-[#ECE8DF] ring-1 ring-black/10',
+    accentHex: '#1A1E26',
+  },
+  {
+    id: 'ivory',
+    name: '宣纸象牙白',
+    subtitle: '深色模式 · 温润宣纸白',
+    badge: '深色模式',
+    group: 'calligraphy',
+    src: './brand-icons/siluna-logo-ivory.png',
+    svgSrc: './brand-icons/siluna-logo-ivory.svg',
+    isTransparentGlyph: true,
+    previewBgClass: 'bg-[#12151E] dark:bg-[#0D1017] ring-1 ring-white/15',
+    accentHex: '#EAE0CC',
+  },
+  {
+    id: 'indigo',
+    name: '徽墨青黛',
+    subtitle: '科技水墨 · 沉稳青黛墨',
+    badge: '科技水墨',
+    group: 'calligraphy',
+    src: './brand-icons/siluna-logo-indigo.png',
+    svgSrc: './brand-icons/siluna-logo-indigo.svg',
+    isTransparentGlyph: true,
+    previewBgClass: 'bg-[#F2F6FA] dark:bg-[#131C2B] ring-1 ring-[#335882]/25',
+    accentHex: '#254467',
+  },
+  {
+    id: 'oracle-moon-macos',
+    name: '甲骨玄月 · 桌面内收版',
+    subtitle: '玄墨方印 · 金芯甲骨月',
+    badge: 'v1.8.8',
+    group: 'history',
+    src: './brand-icons/siluna-oracle-moon-macos.png',
+    previewBgClass: 'bg-slate-100/80 dark:bg-white/[0.05] ring-1 ring-black/5 dark:ring-white/10',
+    accentHex: '#E09F5A',
+  },
+  {
+    id: 'oracle-moon-ios',
+    name: '甲骨玄月 · 手机满幅版',
+    subtitle: '满幅玄墨 · 移动端主屏版',
+    badge: 'v1.8.8',
+    group: 'history',
+    src: './brand-icons/siluna-oracle-moon-ios.png',
+    previewBgClass: 'bg-slate-100/80 dark:bg-white/[0.05] ring-1 ring-black/5 dark:ring-white/10',
+    accentHex: '#D8893E',
+  },
+  {
+    id: 'c-fold',
+    name: '折角画卷 · C-Fold',
+    subtitle: '极简黑底折角画卷',
+    badge: 'v1.8.0',
+    group: 'history',
+    src: './brand-icons/history-c-fold.svg',
+    svgSrc: './brand-icons/history-c-fold.svg',
+    previewBgClass: 'bg-slate-100/80 dark:bg-white/[0.05] ring-1 ring-black/5 dark:ring-white/10',
+    accentHex: '#18181B',
+  },
+  {
+    id: 'legacy-panda',
+    name: '星芒灵熊 · 初代经典',
+    subtitle: '初代黑白星芒熊猫图标',
+    badge: 'v1.0',
+    group: 'history',
+    src: './brand-icons/history-panda.svg',
+    svgSrc: './brand-icons/history-panda.svg',
+    previewBgClass: 'bg-slate-100/80 dark:bg-white/[0.05] ring-1 ring-black/5 dark:ring-white/10',
+    accentHex: '#27272A',
+  },
+  {
+    id: 'legacy-frame',
+    name: '双叠画框 · 星芒画板',
+    subtitle: '历史上传候选图标 B',
+    badge: '历史方案',
+    group: 'history',
+    src: './brand-icons/history-option-b.svg',
+    svgSrc: './brand-icons/history-option-b.svg',
+    previewBgClass: 'bg-slate-100/80 dark:bg-white/[0.05] ring-1 ring-black/5 dark:ring-white/10',
+    accentHex: '#18181B',
+  },
+  {
+    id: 'legacy-scroll',
+    name: '折页画板 · 灵感圆点',
+    subtitle: '历史上传候选图标 C',
+    badge: '历史方案',
+    group: 'history',
+    src: './brand-icons/history-option-c.svg',
+    svgSrc: './brand-icons/history-option-c.svg',
+    previewBgClass: 'bg-slate-100/80 dark:bg-white/[0.05] ring-1 ring-black/5 dark:ring-white/10',
+    accentHex: '#18181B',
+  },
+  {
+    id: 'legacy-p',
+    name: '灵动光标 · P 标',
+    subtitle: '历史上传候选图标 A',
+    badge: '历史方案',
+    group: 'history',
+    src: './brand-icons/history-option-a.svg',
+    svgSrc: './brand-icons/history-option-a.svg',
+    previewBgClass: 'bg-slate-100/80 dark:bg-white/[0.05] ring-1 ring-black/5 dark:ring-white/10',
+    accentHex: '#18181B',
+  },
+] as const
+
+const VALID_APP_ICON_IDS = new Set<AppIconId>(APP_ICON_PRESETS.map((item) => item.id))
+
+export function normalizeAppIconId(value: unknown): AppIconId {
+  if (typeof value === 'string' && VALID_APP_ICON_IDS.has(value as AppIconId)) {
+    return value as AppIconId
+  }
+  return DEFAULT_APP_ICON_ID
+}
+
+export function getAppIconPreset(id?: string | null): AppIconPreset {
+  const normalized = normalizeAppIconId(id)
+  return APP_ICON_PRESETS.find((item) => item.id === normalized) ?? APP_ICON_PRESETS[0]
+}

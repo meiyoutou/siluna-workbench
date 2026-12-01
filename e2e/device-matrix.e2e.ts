@@ -442,6 +442,15 @@ for (const device of DEVICE_PROFILES) {
       await interact(settingsDialog.getByRole('button', { name: 'API 配置' }), device.hasTouch)
       await expect(settingsDialog.locator('[data-model-config-highlight-banner]')).toHaveCount(0)
       await expect(settingsDialog.locator('[data-model-config-box][data-highlighted="false"]')).toBeVisible()
+      // 切换到外观页签，验证水墨四色与历史图标切换器（默认古印朱砂红）
+      await interact(settingsDialog.getByRole('button', { name: '外观' }), device.hasTouch)
+      const appIconSection = settingsDialog.locator('[data-app-icon-section]')
+      await expect(appIconSection).toBeVisible()
+      await expect(appIconSection.locator('[data-active-app-icon-badge]')).toContainText('古印朱砂红')
+      await interact(appIconSection.locator('[data-app-icon-option="indigo"]'), device.hasTouch)
+      await expect(appIconSection.locator('[data-active-app-icon-badge]')).toContainText('徽墨青黛')
+      await interact(appIconSection.locator('[data-reset-app-icon]'), device.hasTouch)
+      await expect(appIconSection.locator('[data-active-app-icon-badge]')).toContainText('古印朱砂红')
       const settingsOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
       expect(settingsOverflow).toBeLessThanOrEqual(1)
 

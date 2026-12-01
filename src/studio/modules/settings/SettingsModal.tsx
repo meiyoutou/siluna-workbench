@@ -33,6 +33,12 @@ import {
   Wallet,
 } from 'lucide-react';
 import { AppLogo } from '../../components/AppLogo';
+import {
+  APP_ICON_PRESETS,
+  DEFAULT_APP_ICON_ID,
+  getAppIconPreset,
+  normalizeAppIconId,
+} from '../../../lib/appIcons';
 import { BillingSettingsSection } from './BillingSettingsSection';
 import { useCloseOnEscape } from '../../../hooks/useCloseOnEscape';
 import { invoke } from '@tauri-apps/api/core';
@@ -2568,6 +2574,135 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       />
                     </div>
                   </section>
+
+                  <section
+                    data-app-icon-section
+                    className="rounded-2xl bg-white dark:bg-[#141620] border border-black/[0.06] dark:border-white/[0.07] soft-card-shadow p-5 space-y-4"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <h4 className="text-body font-bold text-slate-900 dark:text-white">
+                          软件图标
+                        </h4>
+                        <span
+                          data-active-app-icon-badge
+                          className="px-2.5 py-0.5 rounded-full text-micro font-medium bg-[#f3f4f8] dark:bg-white/[0.07] text-slate-600 dark:text-slate-300"
+                        >
+                          当前：{getAppIconPreset(settings.appIcon).name}
+                        </span>
+                      </div>
+                      {normalizeAppIconId(settings.appIcon) !== DEFAULT_APP_ICON_ID && (
+                        <button
+                          type="button"
+                          data-reset-app-icon
+                          onClick={() => setSettings({ appIcon: DEFAULT_APP_ICON_ID })}
+                          className="shrink-0 h-8 px-3 rounded-full bg-[#f3f4f8] dark:bg-white/[0.08] hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black text-caption font-medium transition cursor-pointer"
+                        >
+                          恢复默认（古印朱砂红）
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="space-y-2.5">
+                      <div className="text-caption font-semibold text-slate-500 dark:text-slate-400">
+                        东方水墨甲骨系列（默认古印朱砂红）
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                        {APP_ICON_PRESETS.filter((item) => item.group === 'calligraphy').map((item) => {
+                          const active = normalizeAppIconId(settings.appIcon) === item.id;
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              data-app-icon-option={item.id}
+                              aria-pressed={active}
+                              onClick={() => setSettings({ appIcon: item.id })}
+                              className={`group relative p-3 rounded-2xl border flex flex-col items-center text-center gap-2 transition-all cursor-pointer ${
+                                active
+                                  ? 'border-black dark:border-white bg-black/[0.03] dark:bg-white/[0.07] shadow-sm ring-1 ring-black/15 dark:ring-white/25'
+                                  : 'border-black/[0.08] dark:border-white/[0.1] bg-[#f8f9fc] dark:bg-white/[0.03] hover:border-black/25 dark:hover:border-white/25'
+                              }`}
+                            >
+                              {active && (
+                                <span className="absolute top-2 right-2 w-4 h-4 rounded-full bg-black text-white dark:bg-white dark:text-black flex items-center justify-center">
+                                  <Check className="w-2.5 h-2.5 stroke-[2.6]" />
+                                </span>
+                              )}
+                              <div
+                                className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 overflow-hidden transition-transform group-hover:scale-105 ${item.previewBgClass}`}
+                              >
+                                <img
+                                  src={item.src}
+                                  alt={item.name}
+                                  draggable={false}
+                                  className="w-9 h-9 object-contain select-none"
+                                />
+                              </div>
+                              <div className="space-y-0.5 min-w-0 w-full">
+                                <div className="text-caption font-semibold text-slate-900 dark:text-white truncate">
+                                  {item.name}
+                                </div>
+                                <div className="text-micro text-slate-500 dark:text-slate-400 truncate">
+                                  {item.subtitle}
+                                </div>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="space-y-2.5 pt-2 border-t border-black/[0.05] dark:border-white/[0.06]">
+                      <div className="text-caption font-semibold text-slate-500 dark:text-slate-400">
+                        软件历史图标
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                        {APP_ICON_PRESETS.filter((item) => item.group === 'history').map((item) => {
+                          const active = normalizeAppIconId(settings.appIcon) === item.id;
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              data-app-icon-option={item.id}
+                              aria-pressed={active}
+                              onClick={() => setSettings({ appIcon: item.id })}
+                              className={`group relative p-2.5 rounded-2xl border flex items-center gap-2.5 text-left transition-all cursor-pointer ${
+                                active
+                                  ? 'border-black dark:border-white bg-black/[0.03] dark:bg-white/[0.07] shadow-sm ring-1 ring-black/15 dark:ring-white/25'
+                                  : 'border-black/[0.08] dark:border-white/[0.1] bg-[#f8f9fc] dark:bg-white/[0.03] hover:border-black/25 dark:hover:border-white/25'
+                              }`}
+                            >
+                              <div
+                                className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 overflow-hidden ${item.previewBgClass}`}
+                              >
+                                <img
+                                  src={item.src}
+                                  alt={item.name}
+                                  draggable={false}
+                                  className={`w-8 h-8 object-contain select-none ${
+                                    item.id === 'oracle-moon-ios' ? 'rounded-[22%]' : ''
+                                  }`}
+                                />
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="text-caption font-semibold text-slate-900 dark:text-white truncate">
+                                    {item.name}
+                                  </span>
+                                  {active && (
+                                    <Check className="w-3.5 h-3.5 shrink-0 text-slate-900 dark:text-white stroke-[2.4]" />
+                                  )}
+                                </div>
+                                <div className="text-micro text-slate-500 dark:text-slate-400 truncate">
+                                  {item.subtitle}
+                                </div>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </section>
                 </div>
               )}
 
@@ -2691,11 +2826,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   {/* 品牌名片卡 */}
                   <section className="rounded-2xl bg-white dark:bg-[#141620] border border-black/[0.06] dark:border-white/[0.07] soft-card-shadow p-5 flex items-center justify-between gap-4">
                     <div className="flex items-center gap-4">
-                      <div className="w-12 h-12 rounded-2xl bg-[#f3f4f8] dark:bg-white/[0.06] flex items-center justify-center shrink-0 overflow-hidden">
+                      <div
+                        className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 overflow-hidden ${getAppIconPreset(settings.appIcon).previewBgClass}`}
+                      >
                         <AppLogo
-                          size={isMobile ? 48 : 42}
+                          size={isMobile ? 42 : 40}
                           variant={isMobile ? 'mobile' : 'desktop'}
-                          className={isMobile ? 'w-12 h-12 rounded-2xl' : 'w-[42px] h-[42px]'}
+                          className={isMobile ? 'w-[42px] h-[42px]' : 'w-10 h-10'}
                         />
                       </div>
                       <div className="space-y-0.5">
