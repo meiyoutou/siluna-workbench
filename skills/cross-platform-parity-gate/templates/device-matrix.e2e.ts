@@ -255,6 +255,27 @@ for (const device of DEVICE_PROFILES) {
           () => document.documentElement.scrollWidth - window.innerWidth,
         )
         expect(homeOverflow).toBeLessThanOrEqual(1)
+
+        // 触控端验证：首页与工作区弹出 280px 软键盘时均不遮挡输入框 [data-input-card]
+        if (device.hasTouch) {
+          const homeInputCard = page.locator('[data-input-card]').first()
+          if (await homeInputCard.isVisible()) {
+            const SIMULATED_KB_HEIGHT = 280
+            await interact(homeInputCard.locator('textarea'), device.hasTouch)
+            await page.evaluate((kb) => {
+              ;(window as unknown as { __setSimulatedKeyboardHeight: (n: number) => void }).__setSimulatedKeyboardHeight(kb)
+            }, SIMULATED_KB_HEIGHT)
+            await expect
+              .poll(async () => {
+                const box = await homeInputCard.boundingBox()
+                return box ? Math.round(box.y + box.height) : 9999
+              })
+              .toBeLessThanOrEqual(device.viewport.height - SIMULATED_KB_HEIGHT + 4)
+            await page.evaluate(() => {
+              ;(window as unknown as { __setSimulatedKeyboardHeight: (n: number) => void }).__setSimulatedKeyboardHeight(0)
+            })
+          }
+        }
       } finally {
         await context.close()
       }

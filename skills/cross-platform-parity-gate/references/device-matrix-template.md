@@ -97,9 +97,15 @@ const workspaceNavBtn = page.getByRole('button', { name: '工作区' }).first()
 device.hasTouch ? await workspaceNavBtn.tap() : await workspaceNavBtn.click()
 await expect(page.locator('[data-canvas-root]')).toBeVisible()
 
-// 3. 断言底部输入栏完整落在设备视口内
-const cardBox = await page.locator('[data-input-card]').boundingBox()
-expect(cardBox!.x).toBeGreaterThanOrEqual(0)
-expect(cardBox!.x + cardBox!.width).toBeLessThanOrEqual(device.viewport.width + 1)
+// 3. 断言首页与工作区输入栏在 280px 软键盘弹起后下缘均高于软键盘顶边（绝不遮挡输入框）
+if (device.hasTouch) {
+  const inputCard = page.locator('[data-input-card]')
+  await inputCard.locator('textarea').tap()
+  await page.evaluate(() => (window as any).__setSimulatedKeyboardHeight(280))
+  await expect.poll(async () => {
+    const box = await inputCard.boundingBox()
+    return box ? Math.round(box.y + box.height) : 9999
+  }).toBeLessThanOrEqual(device.viewport.height - 280 + 4)
+}
 ```
 

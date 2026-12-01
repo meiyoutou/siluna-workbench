@@ -10,7 +10,7 @@
 - **定位**：「一端测试、六端保底」的跨端质量门禁与多端实时同屏预览技能（覆盖 iOS / Android 手机 / Android 平板 / iPadOS / macOS / Windows）。
 - **技能包结构与通用配套产物**：
   - `SKILL.md`：三层全端保底工作流规范（静态跨端雷区扫描 + 6 端双内核仿真门禁 + 单屏 6 端实时同屏预览台）。
-  - `scripts/audit_cross_platform.py`：零依赖 Python 静态跨端雷区扫描器（拦截 `XP01~XP14` 跨端隐患，如 `100vh` 视口截断、Hover-only 触屏盲区、固定像素宽度溢出、安全区漏配、IPC 大包阻塞等）。
+  - `scripts/audit_cross_platform.py`：零依赖 Python 静态跨端雷区扫描器（拦截 `XP01~XP15` 跨端隐患，如 `100vh` 视口截断、Hover-only 触屏盲区、固定像素宽度溢出、安全区漏配、IPC 大包阻塞、**软键盘遮挡输入框 `XP14`**、**跨端更新检测始终提示最新版 `XP15`** 等）。
   - `assets/device-preview.html`：**通用单屏 6 端实时同屏预览台**（开箱即用，含 iPhone 15 Pro 灵动岛、Pixel 8 挖孔屏、iPad Air、Android 平板、MacBook Air 红黄绿灯、Windows 显示器拟真硬件外壳，`pointerType='touch'` + `44px` 电容触点环、一键 280px 软键盘弹出，以及**一处点击/输入/滚动、其余 5 端实时镜像同步**）。
   - `templates/device-matrix.e2e.ts`：**通用 Playwright 6 端双内核（WebKit + Chromium）自动化门禁模板**（含安全区物理阻断层 `__xp_hw_blockers__` 与软键盘仿真 `__setSimulatedKeyboardHeight`）。
   - `templates/platform-early-bind.ts`：**通用 `?device=` 早绑定与安全区 CSS 变量桥接模块**（在首帧渲染前同步注入设备特征与 `--safe-area-inset-*`）。

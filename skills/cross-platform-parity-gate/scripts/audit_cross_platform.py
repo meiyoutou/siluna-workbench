@@ -151,6 +151,44 @@ def scan_project(root: pathlib.Path) -> dict[str, Any]:
                 "line": 1,
                 "message": "AndroidManifest.xml 未注入 siluna:// 自定义协议或 android:autoVerify=\"true\" App Links intent-filter，外部 AI 唤醒链接在安卓端无法拉起 App",
             })
+        if (
+            "WindowInsetsCompat.Type.ime()" not in wf_text
+            or "--keyboard-inset" not in wf_text
+            or "adjustResize" not in wf_text
+        ):
+            findings.append({
+                "id": "XP14",
+                "severity": "error",
+                "file": ".github/workflows/android.yml",
+                "line": 1,
+                "message": "Android MainActivity / AndroidManifest 缺少 WindowInsetsCompat.Type.ime() (--keyboard-inset) 或 adjustResize 软键盘高度桥接，安卓真机弹出软键盘时容易遮挡输入框",
+            })
+
+    viewport_hook = root / "src" / "hooks" / "useViewportLayout.ts"
+    if viewport_hook.is_file():
+        checked_files += 1
+        vh_text = viewport_hook.read_text(encoding="utf-8", errors="ignore")
+        if "--keyboard-inset" not in vh_text or "__SILUNA_KEYBOARD_INSET__" not in vh_text:
+            findings.append({
+                "id": "XP14",
+                "severity": "error",
+                "file": "src/hooks/useViewportLayout.ts",
+                "line": 1,
+                "message": "useViewportLayout.ts 未读取原生注入的 --keyboard-inset / __SILUNA_KEYBOARD_INSET__，在 Android adjustResize 或 Edge-to-Edge 下无法感知软键盘高度",
+            })
+
+    home_hub = root / "src" / "studio" / "components" / "HomeHubView.tsx"
+    if home_hub.is_file():
+        checked_files += 1
+        hh_text = home_hub.read_text(encoding="utf-8", errors="ignore")
+        if "viewportLayout.keyboardOpen" not in hh_text or "viewportLayout.keyboardInset" not in hh_text:
+            findings.append({
+                "id": "XP14",
+                "severity": "error",
+                "file": "src/studio/components/HomeHubView.tsx",
+                "line": 1,
+                "message": "首页 HomeHubView 未接入 viewportLayout.keyboardOpen / keyboardInset 避让，触屏设备在首页弹出软键盘时会遮挡主输入框",
+            })
 
     open_bridge = root / "public" / "open" / "index.html"
     if open_bridge.is_file():
@@ -186,6 +224,56 @@ def scan_project(root: pathlib.Path) -> dict[str, Any]:
                 "file": "src-tauri/src/update.rs",
                 "line": 1,
                 "message": "跨端更新模块未启用全平台（含 Android）应用内多源流式更新（必须支持 siluna.meiyoutou.top/latest.json + 国内镜像自动回退，禁止屏蔽移动端或跳转外部浏览器）",
+            })
+        if (
+            "releases/latest" not in update_text
+            or "tag_name" not in update_text
+            or "cache_bust" not in update_text
+            or "parse_version" not in update_text
+        ):
+            findings.append({
+                "id": "XP15",
+                "severity": "error",
+                "file": "src-tauri/src/update.rs",
+                "line": 1,
+                "message": "update.rs 未接入 GitHub Releases API (releases/latest + tag_name)、防缓存参数或最高版本号优选逻辑，可能因 CDN 缓存滞后提示旧版而非最新版",
+            })
+
+    pkg_json = root / "package.json"
+    latest_json = root / "public" / "latest.json"
+    if pkg_json.is_file() and latest_json.is_file():
+        checked_files += 1
+        try:
+            pkg_ver = str(json.loads(pkg_json.read_text(encoding="utf-8")).get("version", "")).strip()
+            latest_ver = str(json.loads(latest_json.read_text(encoding="utf-8")).get("version", "")).strip()
+            if pkg_ver and latest_ver and pkg_ver != latest_ver:
+                findings.append({
+                    "id": "XP15",
+                    "severity": "error",
+                    "file": "public/latest.json",
+                    "line": 1,
+                    "message": f"public/latest.json 版本号 ({latest_ver}) 与 package.json ({pkg_ver}) 不一致，会导致在线更新检测提示旧版本",
+                })
+        except Exception as exc:
+            findings.append({
+                "id": "XP15",
+                "severity": "error",
+                "file": "public/latest.json",
+                "line": 1,
+                "message": f"解析 package.json 或 public/latest.json 失败: {exc}",
+            })
+
+    update_entry = root / "src" / "studio" / "components" / "UpdateEntry.tsx"
+    if update_entry.is_file():
+        checked_files += 1
+        ue_text = update_entry.read_text(encoding="utf-8", errors="ignore")
+        if "compareSemver(readyVer, remoteVer)" not in ue_text:
+            findings.append({
+                "id": "XP15",
+                "severity": "error",
+                "file": "src/studio/components/UpdateEntry.tsx",
+                "line": 1,
+                "message": "UpdateEntry.tsx 未将远端 remoteVer 与本地缓存 readyVer 做版本比对，当远端发布更新版本时可能继续提示旧缓存版本",
             })
 
     if android_wf.is_file():
