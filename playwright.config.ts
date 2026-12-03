@@ -1,5 +1,12 @@
 import { defineConfig } from '@playwright/test'
 
+const DEV_PORT = process.env.PLAYWRIGHT_PORT || '5173'
+const BASE_URL = `http://127.0.0.1:${DEV_PORT}`
+const SERVER_CMD =
+  process.env.PLAYWRIGHT_PREVIEW === '1'
+    ? `node node_modules/vite/bin/vite.js preview --port ${DEV_PORT} --strictPort --host 127.0.0.1`
+    : `node node_modules/vite/bin/vite.js --port ${DEV_PORT} --strictPort --host 127.0.0.1`
+
 export default defineConfig({
   testDir: './e2e',
   testMatch: ['**/*.e2e.ts', '**/controls.sweep.ts'],
@@ -14,7 +21,7 @@ export default defineConfig({
   ],
   outputDir: 'artifacts/e2e-results',
   use: {
-    baseURL: 'http://127.0.0.1:5173',
+    baseURL: BASE_URL,
     channel: 'msedge',
     viewport: { width: 1440, height: 900 },
     locale: 'zh-CN',
@@ -25,14 +32,14 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: 'npm run mock:api',
+      command: 'node scripts/mock-image-api.mjs',
       url: 'http://127.0.0.1:8787/__stats',
       reuseExistingServer: !process.env.CI,
       timeout: 30_000,
     },
     {
-      command: 'npm run dev -- --port 5173 --strictPort',
-      url: 'http://127.0.0.1:5173',
+      command: SERVER_CMD,
+      url: BASE_URL,
       reuseExistingServer: !process.env.CI,
       timeout: 60_000,
     },

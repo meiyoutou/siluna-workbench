@@ -58,6 +58,7 @@ import StorageInfoSection from '../../../components/settings/StorageInfoSection'
 import FontLicensesModal from '../../../components/settings/FontLicensesModal';
 import { getCachedProxySetting, getProxySetting, setProxySetting, type ProxyMode } from '../../../lib/networkProxy';
 import { normalizeBatchPromptConcurrency } from '../../../lib/batchPrompts';
+import { setManualTaskConcurrency } from '../../../lib/manualTaskQueue';
 import { requestBrowserNotificationPermission } from '../../../lib/browserNotification';
 import {
   formatLightroomFileStem,
@@ -334,8 +335,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const setUiScale = (value: '100%' | '110%' | '125%' | '150%') =>
     setSettings({ uiScale: Number(value.replace('%', '')) as UiScale });
   const concurrency = normalizeBatchPromptConcurrency(settings.batchPromptConcurrency);
-  const setConcurrency = (value: number) =>
-    setSettings({ batchPromptConcurrency: normalizeBatchPromptConcurrency(value), batchPromptConcurrencyLimited: true });
+  const [concurrencyInputText, setConcurrencyInputText] = useState(String(concurrency));
+  useEffect(() => {
+    setConcurrencyInputText(String(concurrency));
+  }, [concurrency]);
+  const setConcurrency = (value: number) => {
+    const clamped = Math.max(1, Math.min(50, normalizeBatchPromptConcurrency(value)));
+    setManualTaskConcurrency(clamped);
+    setSettings({ batchPromptConcurrency: clamped, batchPromptConcurrencyLimited: true });
+  };
+  const concurrencyMode = settings.concurrencyMode === 'subtask' ? 'subtask' : 'multiple';
+  const setConcurrencyMode = (mode: 'multiple' | 'subtask') => {
+    setSettings({ concurrencyMode: mode });
+  };
   const themePreference = (settings.colorMode ?? 'system') as 'light' | 'dark' | 'system';
   const uiFontMode = settings.uiFont === 'system' ? 'system' : 'builtin';
   const setUiFontMode = (value: 'builtin' | 'system') => setSettings({ uiFont: value });
@@ -2511,6 +2523,95 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         onChange={() => void handleToggleFinishNotify()}
                       />
                     </div>
+
+                    <div className="pt-3 border-t border-black/[0.06] dark:border-white/[0.07] space-y-3">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div>
+                          <div className="font-medium text-slate-800 dark:text-slate-200 text-caption">
+                            并发生成默认模式
+                          </div>
+                          <div className="text-micro text-slate-500 dark:text-slate-400">
+                            选择并发多张时默认是单纯生成多张，还是按子任务逐张注入单图锁定指令（防止多图合并成拼图）
+                          </div>
+                        </div>
+                        <div
+                          data-settings-concurrency-mode-group
+                          className="inline-flex p-0.5 rounded-xl bg-[#f3f4f8] dark:bg-white/[0.06] border border-black/[0.06] dark:border-white/[0.08] shrink-0"
+                        >
+                          <button
+                            type="button"
+                            data-concurrency-mode="multiple"
+                            onClick={() => setConcurrencyMode('multiple')}
+                            className={`px-3 py-1.5 rounded-lg text-micro font-medium transition cursor-pointer ${
+                              concurrencyMode === 'multiple'
+                                ? 'bg-black text-white dark:bg-white dark:text-black shadow-sm'
+                                : 'text-slate-600 dark:text-slate-300 hover:text-black dark:hover:text-white'
+                            }`}
+                          >
+                            单纯多生成多张
+                          </button>
+                          <button
+                            type="button"
+                            data-concurrency-mode="subtask"
+                            onClick={() => setConcurrencyMode('subtask')}
+                            className={`px-3 py-1.5 rounded-lg text-micro font-medium transition cursor-pointer ${
+                              concurrencyMode === 'subtask'
+                                ? 'bg-black text-white dark:bg-white dark:text-black shadow-sm'
+                                : 'text-slate-600 dark:text-slate-300 hover:text-black dark:hover:text-white'
+                            }`}
+                          >
+                            默认子任务（单图锁定）
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-4">
+                        <div>
+                          <div className="font-medium text-slate-800 dark:text-slate-200 text-caption">
+                            连续提交并发数（自定义输入）
+                          </div>
+                          <div className="text-micro text-slate-500 dark:text-slate-400">
+                            控制连续提交与批量任务的并行执行上限（1 ~ 50）
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="number"
+                            min={1}
+                            max={50}
+                            inputMode="numeric"
+                            data-settings-concurrency-input
+                            value={concurrencyInputText}
+                            onChange={(e) => {
+                              const raw = e.target.value;
+                              setConcurrencyInputText(raw);
+                              const parsed = Number.parseInt(raw, 10);
+                              if (Number.isFinite(parsed) && parsed >= 1) {
+                                setConcurrency(parsed);
+                              }
+                            }}
+                            onBlur={() => {
+                              const parsed = Number.parseInt(concurrencyInputText, 10);
+                              const valid = Number.isFinite(parsed) && parsed >= 1 ? Math.min(50, parsed) : concurrency;
+                              setConcurrency(valid);
+                              setConcurrencyInputText(String(valid));
+                            }}
+                            className="w-20 h-8 px-2.5 rounded-xl border border-black/[0.1] dark:border-white/[0.12] bg-[#f8f9fc] dark:bg-[#1a1d2a] text-center font-mono text-caption text-slate-800 dark:text-slate-100 outline-none focus:border-black dark:focus:border-white"
+                          />
+                          <span className="text-micro text-slate-500 dark:text-slate-400">并发</span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-4">
+                        <div className="font-medium text-slate-800 dark:text-slate-200 text-caption">
+                          提交任务后自动清空提示词与参考图
+                        </div>
+                        <MonoSwitch
+                          checked={settings.clearInputAfterSubmit !== false}
+                          onChange={(value) => setSettings({ clearInputAfterSubmit: value })}
+                        />
+                      </div>
+                    </div>
                   </section>
 
                   {/* Collapsible: 更多运行与隐私设置 */}
@@ -2536,22 +2637,30 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           <div className="font-medium text-slate-800 dark:text-slate-200">
                             连续提交并发数
                           </div>
-                          <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-[#f3f4f8] dark:bg-white/[0.08] font-mono tabular-nums">
-                            <button
-                              type="button"
-                              onClick={() => setConcurrency(Math.max(1, concurrency - 1))}
-                              className="px-1 text-slate-500 hover:text-black dark:hover:text-white cursor-pointer"
-                            >
-                              -
-                            </button>
-                            <span>{concurrency}</span>
-                            <button
-                              type="button"
-                              onClick={() => setConcurrency(Math.min(10, concurrency + 1))}
-                              className="px-1 text-slate-500 hover:text-black dark:hover:text-white cursor-pointer"
-                            >
-                              +
-                            </button>
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="number"
+                              min={1}
+                              max={50}
+                              inputMode="numeric"
+                              value={concurrencyInputText}
+                              onChange={(e) => {
+                                const raw = e.target.value;
+                                setConcurrencyInputText(raw);
+                                const parsed = Number.parseInt(raw, 10);
+                                if (Number.isFinite(parsed) && parsed >= 1) {
+                                  setConcurrency(parsed);
+                                }
+                              }}
+                              onBlur={() => {
+                                const parsed = Number.parseInt(concurrencyInputText, 10);
+                                const valid = Number.isFinite(parsed) && parsed >= 1 ? Math.min(50, parsed) : concurrency;
+                                setConcurrency(valid);
+                                setConcurrencyInputText(String(valid));
+                              }}
+                              className="w-20 h-8 px-2.5 rounded-xl border border-black/[0.1] dark:border-white/[0.12] bg-[#f8f9fc] dark:bg-[#1a1d2a] text-center font-mono text-caption text-slate-800 dark:text-slate-100 outline-none focus:border-black dark:focus:border-white"
+                            />
+                            <span className="text-micro text-slate-500 dark:text-slate-400">并发</span>
                           </div>
                         </div>
 

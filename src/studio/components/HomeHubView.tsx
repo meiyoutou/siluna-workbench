@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { AlertCircle, ArrowRight, ArrowUp, BookmarkPlus, Check, ChevronDown, Image as ImageIcon, Plus, RotateCcw, Sparkles, Trash2, Upload, X } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { AlertCircle, ArrowRight, ArrowUp, BookmarkPlus, Check, ChevronDown, Image as ImageIcon, Layers, Lock, Plus, RotateCcw, Sparkles, Trash2, Upload, X } from 'lucide-react'
 import { useCloseOnEscape } from '../../hooks/useCloseOnEscape'
 import { useViewportLayout } from '../../hooks/useViewportLayout'
 import type { GenerationParams } from '../types'
@@ -7,9 +7,13 @@ import type { Skill, SkillSlotValue } from '../../types'
 import { useStore } from '../../store'
 import { isImageModelConfigured } from '../../lib/apiProfiles'
 import {
-  compressHomeBgImageFile,
+  addCustomHomeBgItem,
+  compressHomeBgImageFileWithMeta,
+  type CustomHomeBgItem,
   DEFAULT_HOME_BG_BLUR,
   DEFAULT_HOME_BG_PRESET,
+  deleteCustomHomeBgItems,
+  getEffectiveHomeBgTone,
   getHomeBgPreset,
   HOME_BG_PRESETS,
   type HomeBgPresetId,
@@ -17,8 +21,11 @@ import {
   MIN_HOME_BG_BLUR,
   normalizeHomeBgBlur,
   normalizeHomeBgPreset,
+  readActiveCustomHomeBg,
+  readActiveCustomHomeBgId,
   readCustomHomeBgDataUrl,
-  writeCustomHomeBgDataUrl,
+  readCustomHomeBgList,
+  selectCustomHomeBgItem,
 } from '../../lib/homeBackgrounds'
 import { isTouchDevice } from '../../lib/platform'
 import { Menu as PopMenu } from '../../ui'
@@ -61,7 +68,7 @@ export function HomeHubView({
   modelOptions,
   params,
   sizeOptions,
-  countOptions,
+  countOptions: _countOptions,
   onParamsChange,
   onGenerate,
   onAddReferenceFile,
@@ -72,8 +79,13 @@ export function HomeHubView({
   const setPrompt = useStore((s) => s.setPrompt)
   const enterSubmit = useStore((s) => s.settings.enterSubmit)
   const isComposingRef = useRef(false)
+  const [isComposing, setIsComposing] = useState(false)
   const [focused, setFocused] = useState(false)
   const [promptScrollTop, setPromptScrollTop] = useState(0)
+  const [countInputText, setCountInputText] = useState(String(params.count || 1))
+  useEffect(() => {
+    setCountInputText(String(params.count || 1))
+  }, [params.count])
   const [showSkillPicker, setShowSkillPicker] = useState(false)
   const [showSizePicker, setShowSizePicker] = useState(false)
   const [atMenuOpen, setAtMenuOpen] = useState(false)
@@ -169,21 +181,61 @@ export function HomeHubView({
   const bgPopoverRef = useRef<HTMLDivElement>(null)
   const [showBgPopover, setShowBgPopover] = useState(false)
   const [customBgUrl, setCustomBgUrl] = useState<string | null>(() => readCustomHomeBgDataUrl())
+  const [customBgList, setCustomBgList] = useState<CustomHomeBgItem[]>(() => readCustomHomeBgList())
+  const [activeCustomBgId, setActiveCustomBgId] = useState<string | null>(() => readActiveCustomHomeBgId())
+  const [customBgManageMode, setCustomBgManageMode] = useState(false)
+  const [selectedCustomBgIds, setSelectedCustomBgIds] = useState<string[]>([])
+  const customBgLongPressRef = useRef<{ timer: number | null; startX: number; startY: number; triggered: boolean }>({
+    timer: null,
+    startX: 0,
+    startY: 0,
+    triggered: false,
+  })
+  const clearCustomBgLongPress = () => {
+    if (customBgLongPressRef.current.timer !== null) {
+      window.clearTimeout(customBgLongPressRef.current.timer)
+      customBgLongPressRef.current.timer = null
+    }
+  }
+  const touchDragTimerRef = useRef<number | null>(null)
+  const clearTouchDragTimer = () => {
+    if (touchDragTimerRef.current !== null) {
+      window.clearTimeout(touchDragTimerRef.current)
+      touchDragTimerRef.current = null
+    }
+  }
   const homeBgPreset = normalizeHomeBgPreset(settings.homeBgPreset)
   const homeBgBlur = normalizeHomeBgBlur(settings.homeBgBlur)
   const activeBgPreset = getHomeBgPreset(homeBgPreset)
+  const activeCustomBgItem = customBgList.find((item) => item.id === activeCustomBgId) ?? customBgList[0] ?? readActiveCustomHomeBg()
+  const effectiveBgTone = getEffectiveHomeBgTone(homeBgPreset, activeCustomBgItem)
   const hasActiveWallpaper =
     (homeBgPreset === 'custom' && Boolean(customBgUrl)) ||
     (homeBgPreset !== 'default' && homeBgPreset !== 'custom')
+  const showMentionOverlay = !isComposing && /@图\d+/.test(prompt)
 
   useEffect(() => {
-    const syncCustomBg = () => setCustomBgUrl(readCustomHomeBgDataUrl())
+    const syncCustomBg = () => {
+      setCustomBgUrl(readCustomHomeBgDataUrl())
+      setCustomBgList(readCustomHomeBgList())
+      setActiveCustomBgId(readActiveCustomHomeBgId())
+    }
     window.addEventListener('siluna:home-custom-bg-changed', syncCustomBg)
     return () => window.removeEventListener('siluna:home-custom-bg-changed', syncCustomBg)
   }, [])
 
   useEffect(() => {
-    if (!showBgPopover) return
+    const handleToggleBgPopover = () => setShowBgPopover((prev) => !prev)
+    window.addEventListener('siluna:toggle-home-bg-popover', handleToggleBgPopover)
+    return () => window.removeEventListener('siluna:toggle-home-bg-popover', handleToggleBgPopover)
+  }, [])
+
+  useEffect(() => {
+    if (!showBgPopover) {
+      setCustomBgManageMode(false)
+      setSelectedCustomBgIds([])
+      return
+    }
     const handleOutside = (event: PointerEvent) => {
       if (bgPopoverRef.current && !bgPopoverRef.current.contains(event.target as Node)) {
         setShowBgPopover(false)
@@ -194,14 +246,37 @@ export function HomeHubView({
   }, [showBgPopover])
   useCloseOnEscape(showBgPopover, () => setShowBgPopover(false))
 
-  // 软键盘弹起或输入框聚焦时，确保输入框自动滚入键盘上方的可视区域
+  // 动态计算输入框高度，并在软键盘弹出或聚焦时确保输入框位于键盘上方可视区域
+  useLayoutEffect(() => {
+    const el = textareaRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    const minH = viewportLayout.keyboardOpen && viewportLayout.isPhone ? 54 : 74
+    const maxH = viewportLayout.keyboardOpen && viewportLayout.isPhone ? 112 : 168
+    const nextH = Math.max(minH, Math.min(el.scrollHeight, maxH))
+    el.style.height = `${nextH}px`
+    setPromptScrollTop(el.scrollTop)
+  }, [prompt, viewportLayout.keyboardOpen, viewportLayout.isPhone])
+
   useEffect(() => {
     if (!viewportLayout.keyboardOpen && !(focused && isTouchDevice)) return
-    const timer = window.setTimeout(() => {
-      inputCardRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-    }, 60)
+    const alignAboveKeyboard = () => {
+      const container = scrollContainerRef.current
+      const card = inputCardRef.current
+      if (!container || !card) return
+      const kbInset = viewportLayout.keyboardInset
+      const visibleBottom = window.innerHeight - kbInset - 12
+      const rect = card.getBoundingClientRect()
+      if (rect.bottom > visibleBottom) {
+        container.scrollTop += rect.bottom - visibleBottom
+      } else if (rect.top < 12) {
+        container.scrollTop = Math.max(0, container.scrollTop - (12 - rect.top))
+      }
+    }
+    alignAboveKeyboard()
+    const timer = window.setTimeout(alignAboveKeyboard, 60)
     return () => window.clearTimeout(timer)
-  }, [viewportLayout.keyboardOpen, viewportLayout.keyboardInset, focused])
+  }, [viewportLayout.keyboardOpen, viewportLayout.keyboardInset, focused, prompt, inputImages.length])
 
   const handleSelectHomeBgPreset = (presetId: HomeBgPresetId) => {
     setSettings({ homeBgPreset: presetId })
@@ -212,21 +287,61 @@ export function HomeHubView({
   }
 
   const handleUploadCustomHomeBg = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0]
+    const files = event.target.files ? Array.from(event.target.files) : []
     event.target.value = ''
-    if (!file) return
-    try {
-      const compressed = await compressHomeBgImageFile(file)
-      if (!writeCustomHomeBgDataUrl(compressed)) {
-        useStore.getState().showToast('保存自定义背景图失败（存储空间不足）', 'error')
-        return
+    if (!files.length) return
+    let addedCount = 0
+    for (const file of files) {
+      try {
+        const compressed = await compressHomeBgImageFileWithMeta(file)
+        const item = addCustomHomeBgItem(compressed.dataUrl, compressed.tone)
+        if (item) {
+          addedCount += 1
+        }
+      } catch {
+        // ignore single file failure
       }
-      setCustomBgUrl(compressed)
-      setSettings({ homeBgPreset: 'custom' })
-      useStore.getState().showToast('已更换首页自定义背景图', 'success')
-    } catch {
-      useStore.getState().showToast('读取背景图片失败', 'error')
     }
+    if (addedCount === 0) {
+      useStore.getState().showToast('保存自定义背景图失败（存储空间不足或图片无效）', 'error')
+      return
+    }
+    setCustomBgUrl(readCustomHomeBgDataUrl())
+    setCustomBgList(readCustomHomeBgList())
+    setActiveCustomBgId(readActiveCustomHomeBgId())
+    setSettings({ homeBgPreset: 'custom' })
+    useStore.getState().showToast(
+      addedCount > 1 ? `已上传 ${addedCount} 张背景图并切换至最新背景` : '已上传并切换至自定义背景图',
+      'success',
+    )
+  }
+
+  const handleDeleteSelectedCustomBgs = (idsToRemove: string[]) => {
+    if (!idsToRemove.length) return
+    const remaining = deleteCustomHomeBgItems(idsToRemove)
+    setCustomBgList(remaining)
+    setCustomBgUrl(readCustomHomeBgDataUrl())
+    setActiveCustomBgId(readActiveCustomHomeBgId())
+    setSelectedCustomBgIds((prev) => prev.filter((id) => !idsToRemove.includes(id)))
+    if (remaining.length === 0) {
+      setCustomBgManageMode(false)
+      if (homeBgPreset === 'custom') {
+        setSettings({ homeBgPreset: DEFAULT_HOME_BG_PRESET })
+      }
+    }
+    useStore.getState().showToast(`已删除 ${idsToRemove.length} 张背景图`, 'info')
+  }
+
+  const clearMaskDraft = useStore((s) => s.clearMaskDraft)
+  const hasAnyDraftInput = Boolean(prompt.trim() || inputImages.length > 0 || activeSkillId)
+  const handleClearAllInput = () => {
+    setPrompt('')
+    clearInputImages()
+    clearMaskDraft()
+    clearSkillChip()
+    setAtMenuOpen(false)
+    setAtMenuIndex(0)
+    useStore.getState().showToast('已一键清空提示词与参考图', 'info')
   }
 
   const openModelConfigWithHighlight = useStore((s) => s.openModelConfigWithHighlight)
@@ -386,14 +501,20 @@ export function HomeHubView({
           ? { paddingBottom: `${viewportLayout.keyboardInset + 24}px` }
           : undefined
       }
-      className="relative flex h-full w-full select-none flex-col items-center overflow-y-auto overflow-x-hidden bg-[#f3f4f8] px-4 py-6 sm:px-6 transition-colors dark:bg-[#0c0e14]"
+      className={`relative flex h-full w-full select-none flex-col items-center overflow-y-auto overflow-x-hidden px-4 py-6 sm:px-6 transition-colors ${
+        hasActiveWallpaper && settings.homeBgTransparentBars
+          ? 'bg-transparent'
+          : 'bg-[#f3f4f8] dark:bg-[#0c0e14]'
+      }`}
     >
       {/* 首页自定义背景层与毛玻璃遮罩层 */}
       {hasActiveWallpaper && (
         <div
           data-home-bg-layer
           data-bg-preset={homeBgPreset}
-          className="pointer-events-none absolute inset-0 z-0 overflow-hidden transition-all duration-300"
+          className={`pointer-events-none ${
+            settings.homeBgTransparentBars ? 'fixed inset-0' : 'absolute inset-0'
+          } z-0 overflow-hidden transition-all duration-300`}
         >
           {homeBgPreset === 'custom' && customBgUrl ? (
             <img
@@ -409,7 +530,13 @@ export function HomeHubView({
           )}
           <div
             data-home-bg-frosted
-            className="absolute inset-0 bg-white/28 dark:bg-[#0c0e14]/45 transition-all duration-200"
+            className={`absolute inset-0 transition-all duration-200 ${
+              effectiveBgTone === 'dark'
+                ? 'bg-slate-950/40'
+                : effectiveBgTone === 'light'
+                  ? 'bg-white/40'
+                  : 'bg-white/30 dark:bg-[#0c0e14]/45'
+            }`}
             style={{
               backdropFilter: `blur(${homeBgBlur}px)`,
               WebkitBackdropFilter: `blur(${homeBgBlur}px)`,
@@ -420,7 +547,7 @@ export function HomeHubView({
 
       <div data-home-glow className="pointer-events-none absolute left-1/2 top-1/3 h-[340px] w-[720px] max-w-full -translate-x-1/2 -translate-y-1/2 rounded-full bg-gradient-to-tr from-slate-400/[0.07] via-slate-300/[0.04] to-transparent blur-3xl" />
 
-      {/* 右上角：首页背景与毛玻璃设置入口 */}
+      {/* 右上角：首页背景与毛玻璃设置入口（纯图标按钮，横竖屏均不显示文字） */}
       <div
         ref={bgPopoverRef}
         className="absolute right-3.5 top-3 z-30 sm:right-5 sm:top-4"
@@ -429,6 +556,7 @@ export function HomeHubView({
           ref={bgUploadInputRef}
           type="file"
           accept="image/*"
+          multiple
           onChange={(e) => { void handleUploadCustomHomeBg(e) }}
           className="sr-only"
         />
@@ -439,24 +567,23 @@ export function HomeHubView({
           title="更换首页背景与调整玻璃模糊度"
           aria-label="更换首页背景与调整玻璃模糊度"
           aria-expanded={showBgPopover}
-          className={`inline-flex h-8.5 items-center gap-1.5 rounded-full border px-3 text-caption font-medium shadow-xs transition cursor-pointer ${
+          className={`inline-flex h-8.5 w-8.5 items-center justify-center rounded-full border shadow-xs transition cursor-pointer ${
             showBgPopover || hasActiveWallpaper
-              ? 'border-black/15 bg-white/85 text-slate-900 dark:border-white/20 dark:bg-[#181b26]/85 dark:text-white'
-              : 'border-black/[0.07] bg-white/70 text-slate-600 hover:bg-white/95 hover:text-slate-900 dark:border-white/[0.09] dark:bg-[#141620]/70 dark:text-slate-300 dark:hover:bg-[#181b26]/95 dark:hover:text-white'
+              ? 'border-black/15 bg-white/90 text-slate-900 dark:border-white/20 dark:bg-[#181b26]/90 dark:text-white'
+              : 'border-black/[0.07] bg-white/75 text-slate-600 hover:bg-white/95 hover:text-slate-900 dark:border-white/[0.09] dark:bg-[#141620]/75 dark:text-slate-300 dark:hover:bg-[#181b26]/95 dark:hover:text-white'
           }`}
           style={{
             backdropFilter: 'blur(12px)',
             WebkitBackdropFilter: 'blur(12px)',
           }}
         >
-          <ImageIcon className="h-3.5 w-3.5 shrink-0" />
-          <span className="hidden sm:inline">首页背景</span>
+          <ImageIcon className="h-4 w-4 shrink-0" />
         </button>
 
         {showBgPopover && (
           <div
             data-home-bg-popover
-            className="absolute right-0 top-full mt-2 w-[300px] sm:w-[328px] max-w-[calc(100vw-28px)] rounded-2xl border border-black/[0.08] bg-white/95 p-4 text-caption shadow-2xl backdrop-blur-2xl dark:border-white/[0.12] dark:bg-[#161925]/95 space-y-3.5"
+            className="absolute right-0 top-full mt-2 w-[312px] sm:w-[344px] max-w-[calc(100vw-28px)] max-h-[82vh] overflow-y-auto rounded-2xl border border-black/[0.08] bg-white/95 p-4 text-caption shadow-2xl backdrop-blur-2xl dark:border-white/[0.12] dark:bg-[#161925]/95 space-y-3.5"
           >
             <div className="flex items-center justify-between gap-2">
               <div>
@@ -464,10 +591,10 @@ export function HomeHubView({
                   首页背景与毛玻璃
                 </div>
                 <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                  选择默认极简、意境壁纸或上传图片，自由调节磨砂玻璃程度
+                  支持持续上传多张背景图，长按自定义图可批量勾选删除
                 </div>
               </div>
-              {(homeBgPreset !== DEFAULT_HOME_BG_PRESET || homeBgBlur !== DEFAULT_HOME_BG_BLUR) && (
+              {(homeBgPreset !== DEFAULT_HOME_BG_PRESET || homeBgBlur !== DEFAULT_HOME_BG_BLUR || settings.homeBgTransparentBars) && (
                 <button
                   type="button"
                   data-home-bg-reset
@@ -475,6 +602,7 @@ export function HomeHubView({
                     setSettings({
                       homeBgPreset: DEFAULT_HOME_BG_PRESET,
                       homeBgBlur: DEFAULT_HOME_BG_BLUR,
+                      homeBgTransparentBars: false,
                     })
                   }}
                   className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full bg-black/[0.05] px-2.5 text-micro font-medium text-slate-600 hover:bg-black hover:text-white dark:bg-white/[0.08] dark:text-slate-300 dark:hover:bg-white dark:hover:text-black transition cursor-pointer"
@@ -517,68 +645,185 @@ export function HomeHubView({
                 )
               })}
 
-              {/* 自定义上传卡片 */}
+              {/* 已上传的多张自定义背景图卡片 */}
+              {customBgList.map((item, index) => {
+                const isActiveCustom = homeBgPreset === 'custom' && activeCustomBgItem?.id === item.id
+                const isCheckedForDelete = selectedCustomBgIds.includes(item.id)
+                return (
+                  <div
+                    key={item.id}
+                    data-home-bg-custom-item={index}
+                    onPointerDown={(e) => {
+                      clearCustomBgLongPress()
+                      customBgLongPressRef.current.triggered = false
+                      customBgLongPressRef.current.startX = e.clientX
+                      customBgLongPressRef.current.startY = e.clientY
+                      customBgLongPressRef.current.timer = window.setTimeout(() => {
+                        customBgLongPressRef.current.timer = null
+                        customBgLongPressRef.current.triggered = true
+                        setCustomBgManageMode(true)
+                        setSelectedCustomBgIds((prev) =>
+                          prev.includes(item.id) ? prev : [...prev, item.id],
+                        )
+                      }, 380)
+                    }}
+                    onPointerMove={(e) => {
+                      if (
+                        customBgLongPressRef.current.timer !== null &&
+                        Math.hypot(
+                          e.clientX - customBgLongPressRef.current.startX,
+                          e.clientY - customBgLongPressRef.current.startY,
+                        ) > 8
+                      ) {
+                        clearCustomBgLongPress()
+                      }
+                    }}
+                    onPointerUp={() => clearCustomBgLongPress()}
+                    onPointerCancel={() => clearCustomBgLongPress()}
+                    onContextMenu={(e) => {
+                      e.preventDefault()
+                      e.stopPropagation()
+                      clearCustomBgLongPress()
+                      setCustomBgManageMode(true)
+                      setSelectedCustomBgIds((prev) =>
+                        prev.includes(item.id) ? prev : [...prev, item.id],
+                      )
+                    }}
+                    onClick={() => {
+                      if (customBgLongPressRef.current.triggered) {
+                        customBgLongPressRef.current.triggered = false
+                        return
+                      }
+                      if (customBgManageMode) {
+                        setSelectedCustomBgIds((prev) =>
+                          prev.includes(item.id)
+                            ? prev.filter((id) => id !== item.id)
+                            : [...prev, item.id],
+                        )
+                        return
+                      }
+                      selectCustomHomeBgItem(item.id)
+                      setActiveCustomBgId(item.id)
+                      setCustomBgUrl(item.dataUrl)
+                      setSettings({ homeBgPreset: 'custom' })
+                    }}
+                    className={`group relative flex flex-col items-start gap-1.5 rounded-xl border p-2 text-left transition cursor-pointer select-none ${
+                      customBgManageMode && isCheckedForDelete
+                        ? 'border-rose-500 bg-rose-500/10 ring-1 ring-rose-500'
+                        : isActiveCustom
+                          ? 'border-black bg-black/[0.04] ring-1 ring-black dark:border-white dark:bg-white/[0.08] dark:ring-white'
+                          : 'border-black/[0.07] hover:border-black/25 dark:border-white/[0.08] dark:hover:border-white/25'
+                    }`}
+                  >
+                    <img
+                      src={item.dataUrl}
+                      alt={`自定义图 ${index + 1}`}
+                      className="h-10 w-full rounded-lg object-cover border border-black/10 dark:border-white/10 pointer-events-none"
+                    />
+                    <div className="flex w-full items-center justify-between gap-1">
+                      <span className="truncate text-micro font-semibold text-slate-800 dark:text-slate-100">
+                        {`自定义 ${index + 1}`}
+                      </span>
+                      {customBgManageMode ? (
+                        <span
+                          className={`inline-flex h-3.5 w-3.5 items-center justify-center rounded border text-[9px] font-bold ${
+                            isCheckedForDelete
+                              ? 'border-rose-600 bg-rose-600 text-white'
+                              : 'border-slate-400 bg-white dark:bg-slate-800'
+                          }`}
+                        >
+                          {isCheckedForDelete ? '✓' : ''}
+                        </span>
+                      ) : (
+                        isActiveCustom && <Check className="h-3 w-3 shrink-0 text-slate-900 dark:text-white" />
+                      )}
+                    </div>
+                  </div>
+                )
+              })}
+
+              {/* 持续上传新背景图卡片 */}
               <button
                 type="button"
                 data-home-bg-upload
-                aria-pressed={homeBgPreset === 'custom'}
-                onClick={() => {
-                  if (customBgUrl && homeBgPreset !== 'custom') {
-                    handleSelectHomeBgPreset('custom')
-                  } else {
-                    bgUploadInputRef.current?.click()
-                  }
-                }}
-                className={`group flex flex-col items-start gap-1.5 rounded-xl border p-2 text-left transition cursor-pointer ${
-                  homeBgPreset === 'custom'
-                    ? 'border-black bg-black/[0.04] ring-1 ring-black dark:border-white dark:bg-white/[0.08] dark:ring-white'
-                    : 'border-dashed border-black/20 hover:border-black/40 dark:border-white/20 dark:hover:border-white/40'
-                }`}
+                onClick={() => bgUploadInputRef.current?.click()}
+                className="group flex flex-col items-start gap-1.5 rounded-xl border border-dashed border-black/20 p-2 text-left transition hover:border-black/45 dark:border-white/20 dark:hover:border-white/45 cursor-pointer"
               >
-                {customBgUrl ? (
-                  <img
-                    src={customBgUrl}
-                    alt="自定义背景"
-                    className="h-10 w-full rounded-lg object-cover border border-black/10 dark:border-white/10"
-                  />
-                ) : (
-                  <div className="flex h-10 w-full items-center justify-center rounded-lg bg-black/[0.03] dark:bg-white/[0.04] text-slate-500 dark:text-slate-400">
-                    <Upload className="h-4 w-4" />
-                  </div>
-                )}
+                <div className="flex h-10 w-full items-center justify-center rounded-lg bg-black/[0.03] dark:bg-white/[0.04] text-slate-500 dark:text-slate-400">
+                  <Upload className="h-4 w-4" />
+                </div>
                 <div className="flex w-full items-center justify-between gap-1">
                   <span className="truncate text-micro font-semibold text-slate-800 dark:text-slate-100">
-                    {customBgUrl ? '自定义图' : '上传图片'}
+                    + 上传图片
                   </span>
-                  {homeBgPreset === 'custom' && <Check className="h-3 w-3 shrink-0 text-slate-900 dark:text-white" />}
                 </div>
               </button>
             </div>
 
-            {customBgUrl && (
-              <div className="flex items-center justify-between gap-2 pt-0.5">
-                <button
-                  type="button"
-                  onClick={() => bgUploadInputRef.current?.click()}
-                  className="text-micro font-medium text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white underline cursor-pointer"
-                >
-                  重新选择本地图片…
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    writeCustomHomeBgDataUrl(null)
-                    setCustomBgUrl(null)
-                    if (homeBgPreset === 'custom') {
-                      setSettings({ homeBgPreset: DEFAULT_HOME_BG_PRESET })
-                    }
-                  }}
-                  className="text-micro font-medium text-rose-600 hover:text-rose-700 dark:text-rose-400 cursor-pointer"
-                >
-                  移除自定义图
-                </button>
+            {customBgList.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-black/[0.03] px-2.5 py-1.5 dark:bg-white/[0.04]">
+                <span className="text-micro text-slate-500 dark:text-slate-400">
+                  {customBgManageMode
+                    ? `已选 ${selectedCustomBgIds.length} 张自定义图`
+                    : `共 ${customBgList.length} 张自定义图 · 长按可多选删除`}
+                </span>
+                <div className="flex items-center gap-2">
+                  {customBgManageMode && selectedCustomBgIds.length > 0 && (
+                    <button
+                      type="button"
+                      data-home-bg-delete-selected
+                      onClick={() => handleDeleteSelectedCustomBgs(selectedCustomBgIds)}
+                      className="rounded-lg bg-rose-600 px-2 py-0.5 text-micro font-semibold text-white hover:bg-rose-700 transition cursor-pointer"
+                    >
+                      删除({selectedCustomBgIds.length})
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    data-home-bg-manage-toggle
+                    onClick={() => {
+                      setCustomBgManageMode((prev) => {
+                        if (prev) setSelectedCustomBgIds([])
+                        return !prev
+                      })
+                    }}
+                    className="text-micro font-semibold text-slate-700 hover:text-slate-950 dark:text-slate-200 dark:hover:text-white underline cursor-pointer"
+                  >
+                    {customBgManageMode ? '完成' : '批量管理'}
+                  </button>
+                </div>
               </div>
             )}
+
+            {/* 顶栏与底栏透明开关 */}
+            <div className="flex items-center justify-between gap-3 border-t border-black/[0.06] pt-3 dark:border-white/[0.08]">
+              <div className="min-w-0">
+                <div className="font-semibold text-slate-800 dark:text-slate-200">
+                  顶栏与底栏透明
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                  开启后应用上栏与下栏变为沉浸透明毛玻璃
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                data-home-bg-transparent-bars
+                aria-checked={Boolean(settings.homeBgTransparentBars)}
+                onClick={() => setSettings({ homeBgTransparentBars: !settings.homeBgTransparentBars })}
+                className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full p-0.5 transition-colors ${
+                  settings.homeBgTransparentBars
+                    ? 'bg-black dark:bg-white'
+                    : 'bg-slate-300 dark:bg-slate-700'
+                }`}
+              >
+                <span
+                  className={`h-4 w-4 rounded-full bg-white transition-transform dark:bg-slate-950 ${
+                    settings.homeBgTransparentBars ? 'translate-x-4' : 'translate-x-0'
+                  }`}
+                />
+              </button>
+            </div>
 
             {/* 毛玻璃模糊程度滑块 */}
             <div className="space-y-2 border-t border-black/[0.06] pt-3 dark:border-white/[0.08]">
@@ -634,10 +879,26 @@ export function HomeHubView({
       >
         {!(viewportLayout.keyboardOpen && viewportLayout.isPhone) && (
           <div className="flex flex-col items-center gap-2.5 text-center">
-            <h1 className="font-display text-balance bg-gradient-to-br from-slate-950 via-slate-800 to-slate-500 bg-clip-text text-[26px] font-black leading-[1.18] tracking-tight text-transparent drop-shadow-sm dark:from-white dark:via-slate-200 dark:to-slate-500 sm:text-[34px] lg:text-[42px]">
+            <h1
+              className={`font-display text-balance text-[26px] font-black leading-[1.18] tracking-tight sm:text-[34px] lg:text-[42px] ${
+                effectiveBgTone === 'dark'
+                  ? 'text-white drop-shadow-[0_2px_14px_rgba(0,0,0,0.78)]'
+                  : effectiveBgTone === 'light'
+                    ? 'text-slate-900 drop-shadow-[0_1px_12px_rgba(255,255,255,0.92)]'
+                    : 'bg-gradient-to-br from-slate-950 via-slate-800 to-slate-500 bg-clip-text text-transparent drop-shadow-sm dark:from-white dark:via-slate-200 dark:to-slate-500'
+              }`}
+            >
               让每一个画面构想，在此精准呈现
             </h1>
-            <p className="max-w-md text-[13.5px] leading-relaxed tracking-wide text-slate-600 dark:text-slate-400 sm:text-[14px]">
+            <p
+              className={`max-w-md text-[13.5px] leading-relaxed tracking-wide sm:text-[14px] ${
+                effectiveBgTone === 'dark'
+                  ? 'font-medium text-slate-100/95 drop-shadow-[0_1px_8px_rgba(0,0,0,0.72)]'
+                  : effectiveBgTone === 'light'
+                    ? 'font-medium text-slate-700 drop-shadow-[0_1px_8px_rgba(255,255,255,0.85)]'
+                    : 'text-slate-600 dark:text-slate-400'
+              }`}
+            >
               输入一段画面描述，秒级生成高保真图像
             </p>
           </div>
@@ -646,7 +907,7 @@ export function HomeHubView({
         {!isModelConfigured && (
           <div
             data-unconfigured-model-reminder
-            className="flex w-full flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-amber-500/35 bg-amber-500/[0.09] px-4 py-2.5 text-caption text-amber-900 shadow-xs dark:border-amber-400/30 dark:bg-amber-500/[0.12] dark:text-amber-200"
+            className="flex w-full flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-amber-500/40 bg-amber-50/95 px-4 py-2.5 text-caption text-amber-950 shadow-sm backdrop-blur-md dark:border-amber-400/40 dark:bg-[#231d10]/90 dark:text-amber-100"
           >
             <div className="flex min-w-0 items-center gap-2">
               <AlertCircle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-300" />
@@ -725,7 +986,7 @@ export function HomeHubView({
           }
           className={`flex w-full flex-col gap-3 sm:gap-4 rounded-[24px] border p-4 sm:p-6 transition-all duration-200 ${
             hasActiveWallpaper
-              ? 'bg-white/82 dark:bg-[#141620]/82'
+              ? 'bg-white/90 dark:bg-[#141620]/90'
               : 'bg-white dark:bg-[#141620]'
           } ${
             focused
@@ -740,7 +1001,7 @@ export function HomeHubView({
             >
               <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
                 <span className="truncate font-medium">
-                  已添加 {inputImages.length} 张参考图 · 点击插入 @图N{inputImages.length > 1 ? '，拖动可调整顺序' : ''}
+                  已添加 {inputImages.length} 张参考图 · 左右滑动浏览 · 点击插入 @图N{inputImages.length > 1 ? ' · 长按拖动排序' : ''}
                 </span>
                 <button
                   type="button"
@@ -749,10 +1010,17 @@ export function HomeHubView({
                   title="清空全部参考图"
                 >
                   <Trash2 className="w-3 h-3 stroke-[1.5]" />
-                  <span>清空</span>
+                  <span>清空参考图</span>
                 </button>
               </div>
-              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pt-0.5 pb-0.5">
+              <div
+                onWheel={(e) => {
+                  if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+                    e.currentTarget.scrollLeft += e.deltaY
+                  }
+                }}
+                className="flex items-center gap-2 overflow-x-auto overscroll-x-contain touch-pan-x no-scrollbar pt-0.5 pb-0.5"
+              >
                 {inputImages.map((img, idx) => (
                   <div
                     key={img.id}
@@ -781,7 +1049,10 @@ export function HomeHubView({
                     onPointerDown={(e) => {
                       if ((e.target as HTMLElement | null)?.closest('button')) return
                       clearRefLongPress()
+                      clearTouchDragTimer()
                       refLongPressRef.current.triggered = false
+                      const stripEl = e.currentTarget.parentElement
+                      const isStripOverflowing = stripEl ? stripEl.scrollWidth > stripEl.clientWidth + 4 : false
                       if (e.pointerType === 'touch') {
                         const { clientX, clientY } = e
                         refLongPressRef.current.startX = clientX
@@ -789,14 +1060,26 @@ export function HomeHubView({
                         refLongPressRef.current.timer = window.setTimeout(() => {
                           refLongPressRef.current.timer = null
                           refLongPressRef.current.triggered = true
+                          clearTouchDragTimer()
                           touchRefDragRef.current.pointerId = -1
                           touchRefDragRef.current.dragging = false
                           setDraggedRefIndex(null)
                           setDragOverIndex(null)
                           setRefContextMenu({ x: clientX, y: clientY, index: idx })
-                        }, 450)
+                        }, 520)
                       }
-                      if (inputImages.length <= 1) return
+                      if (inputImages.length <= 1) {
+                        touchRefDragRef.current = {
+                          pointerId: e.pointerId,
+                          startX: e.clientX,
+                          startY: e.clientY,
+                          fromIndex: -1,
+                          overIndex: -1,
+                          dragging: false,
+                          suppressClick: false,
+                        }
+                        return
+                      }
                       touchRefDragRef.current = {
                         pointerId: e.pointerId,
                         startX: e.clientX,
@@ -806,15 +1089,42 @@ export function HomeHubView({
                         dragging: false,
                         suppressClick: false,
                       }
-                      try {
-                        e.currentTarget.setPointerCapture?.(e.pointerId)
-                      } catch {
-                        // ignore in synthetic test environments
+                      if (e.pointerType === 'touch' && isStripOverflowing) {
+                        const targetEl = e.currentTarget
+                        const pointerId = e.pointerId
+                        touchDragTimerRef.current = window.setTimeout(() => {
+                          touchDragTimerRef.current = null
+                          const st = touchRefDragRef.current
+                          if (st.pointerId === pointerId && st.fromIndex === idx && !st.suppressClick) {
+                            st.dragging = true
+                            setDraggedRefIndex(idx)
+                            setDragOverIndex(idx)
+                            try {
+                              navigator.vibrate?.(12)
+                              targetEl.setPointerCapture?.(pointerId)
+                            } catch {
+                              // ignore
+                            }
+                          }
+                        }, 220)
+                      } else {
+                        try {
+                          e.currentTarget.setPointerCapture?.(e.pointerId)
+                        } catch {
+                          // ignore in synthetic test environments
+                        }
                       }
                     }}
                     onPointerMove={(e) => {
+                      const movedDist = Math.hypot(
+                        e.clientX - touchRefDragRef.current.startX,
+                        e.clientY - touchRefDragRef.current.startY,
+                      )
+                      if (movedDist > 8) {
+                        touchRefDragRef.current.suppressClick = true
+                      }
                       if (refLongPressRef.current.timer !== null) {
-                        if (Math.hypot(e.clientX - refLongPressRef.current.startX, e.clientY - refLongPressRef.current.startY) > 6) {
+                        if (Math.hypot(e.clientX - refLongPressRef.current.startX, e.clientY - refLongPressRef.current.startY) > 8) {
                           clearRefLongPress()
                         }
                       }
@@ -823,6 +1133,14 @@ export function HomeHubView({
                       const dx = Math.abs(e.clientX - state.startX)
                       const dy = Math.abs(e.clientY - state.startY)
                       if (!state.dragging) {
+                        if (touchDragTimerRef.current !== null) {
+                          if (movedDist > 8) {
+                            clearTouchDragTimer()
+                            state.pointerId = -1
+                            state.fromIndex = -1
+                          }
+                          return
+                        }
                         if (dx < 6 || dy > dx) return
                         clearRefLongPress()
                         state.dragging = true
@@ -851,8 +1169,9 @@ export function HomeHubView({
                     }}
                     onPointerUp={(e) => {
                       clearRefLongPress()
+                      clearTouchDragTimer()
                       const state = touchRefDragRef.current
-                      if (state.pointerId !== e.pointerId) return
+                      if (state.pointerId !== e.pointerId && !state.dragging) return
                       if (state.dragging) {
                         state.suppressClick = true
                         if (state.fromIndex !== state.overIndex) {
@@ -868,6 +1187,7 @@ export function HomeHubView({
                     }}
                     onPointerCancel={() => {
                       clearRefLongPress()
+                      clearTouchDragTimer()
                       touchRefDragRef.current.pointerId = -1
                       touchRefDragRef.current.fromIndex = -1
                       touchRefDragRef.current.overIndex = -1
@@ -879,10 +1199,11 @@ export function HomeHubView({
                       e.preventDefault()
                       e.stopPropagation()
                       clearRefLongPress()
+                      clearTouchDragTimer()
                       setRefContextMenu({ x: e.clientX, y: e.clientY, index: idx })
                     }}
                     className={`relative group shrink-0 select-none transition-all duration-150 ${
-                      inputImages.length > 1 ? 'touch-none' : ''
+                      draggedRefIndex !== null ? 'touch-none' : 'touch-pan-x'
                     } ${
                       draggedRefIndex === idx ? 'opacity-30 scale-95' : ''
                     } ${
@@ -922,7 +1243,9 @@ export function HomeHubView({
                         e.stopPropagation()
                         removeInputImage(idx)
                       }}
-                      className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-black/85 text-white hover:bg-red-600 flex items-center justify-center opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity cursor-pointer shadow-xs text-caption"
+                      className={`absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-black/85 text-white hover:bg-red-600 flex items-center justify-center transition-opacity cursor-pointer shadow-xs text-caption ${
+                        isTouchDevice ? 'opacity-95' : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100'
+                      }`}
                       title="移除该参考图"
                     >
                       ×
@@ -1060,12 +1383,26 @@ export function HomeHubView({
                 </div>
               </div>
             )}
+            {showMentionOverlay && (
+              <PromptMentionOverlay
+                prompt={prompt}
+                scrollTop={promptScrollTop}
+                className="p-1 text-[15px] leading-relaxed text-slate-900 dark:text-slate-100"
+              />
+            )}
             <textarea
               ref={textareaRef}
               value={prompt}
               maxLength={MAX_PROMPT_LENGTH}
-              onCompositionStart={() => { isComposingRef.current = true }}
-              onCompositionEnd={() => { isComposingRef.current = false }}
+              onCompositionStart={() => {
+                isComposingRef.current = true
+                setIsComposing(true)
+              }}
+              onCompositionEnd={(event) => {
+                isComposingRef.current = false
+                setIsComposing(false)
+                setPromptScrollTop(event.currentTarget.scrollTop)
+              }}
               onChange={(event) => {
                 const rawVal = event.target.value
                 if (/(?:siluna(?:-workbench)?:\/\/|\/open\/?\?[^\s]*prompt=)/i.test(rawVal)) {
@@ -1091,11 +1428,16 @@ export function HomeHubView({
                 }
                 const next = clampPrompt(rawVal)
                 setPrompt(next)
+                setPromptScrollTop(event.currentTarget.scrollTop)
                 refreshAtMenu(next, event.target.selectionStart ?? next.length)
               }}
               onScroll={(event) => setPromptScrollTop(event.currentTarget.scrollTop)}
               onFocus={() => setFocused(true)}
-              onBlur={() => setFocused(false)}
+              onBlur={() => {
+                setFocused(false)
+                isComposingRef.current = false
+                setIsComposing(false)
+              }}
               onKeyDown={(event) => {
                 if (event.key === 'Enter' && (isComposingRef.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)) {
                   return
@@ -1133,13 +1475,10 @@ export function HomeHubView({
               }}
               rows={viewportLayout.keyboardOpen && viewportLayout.isPhone ? 2 : 3}
               placeholder="描述你想要的画面，例如：清晨的玻璃中庭，斜射天光，极简建筑摄影，8K 细节…"
-              className="relative w-full resize-none border-none bg-transparent p-1 text-[15px] leading-relaxed text-transparent caret-slate-900 outline-none placeholder-slate-400 no-scrollbar dark:caret-slate-100"
+              className={`relative z-10 w-full resize-none overflow-y-auto border-none bg-transparent p-1 text-[15px] leading-relaxed caret-slate-900 outline-none placeholder-slate-400 no-scrollbar dark:caret-slate-100 ${
+                showMentionOverlay ? 'text-transparent' : 'text-slate-900 dark:text-slate-100'
+              }`}
               autoFocus={!isTouchDevice}
-            />
-            <PromptMentionOverlay
-              prompt={prompt}
-              scrollTop={promptScrollTop}
-              className="p-1 text-[15px] leading-relaxed text-slate-900 dark:text-slate-100"
             />
           </div>
 
@@ -1226,26 +1565,108 @@ export function HomeHubView({
                 >
                   <span className="text-slate-400">数量</span>
                   <span>{params.count}</span>
+                  {params.subtaskLock && (
+                    <span
+                      data-count-subtask-badge
+                      className="rounded-full bg-black/10 px-1.5 py-0.2 text-[10px] font-semibold text-slate-800 dark:bg-white/15 dark:text-slate-100"
+                    >
+                      子任务
+                    </span>
+                  )}
                   <ChevronDown className="h-3 w-3 text-slate-400" />
                 </button>
-                <PopMenu open={activeMenu === 'count'} anchorRef={countRef} width={96} onClose={() => setActiveMenu(null)}>
-                  {countOptions.map((count) => (
-                    <button
-                      key={count}
-                      type="button"
-                      onClick={() => {
-                        onParamsChange({ ...params, count })
-                        setActiveMenu(null)
-                      }}
-                      className={`w-full rounded-md px-2 py-1 text-left text-caption transition ${
-                        params.count === count
-                          ? 'bg-black/[0.08] font-medium text-slate-900 dark:bg-white/[0.12] dark:text-white'
-                          : 'text-slate-700 hover:bg-black/5 dark:text-slate-200 dark:hover:bg-white/10'
-                      }`}
-                    >
-                      {count} 张
-                    </button>
-                  ))}
+                <PopMenu open={activeMenu === 'count'} anchorRef={countRef} width={236} onClose={() => setActiveMenu(null)}>
+                  <div className="space-y-2.5 p-1.5" onPointerDown={(e) => e.stopPropagation()}>
+                    <div>
+                      <div className="text-caption font-semibold text-slate-800 dark:text-slate-100">
+                        自定义并发 / 生成数量
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                        手动输入本次并发生成的图片张数 (1–50)
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="number"
+                        min={1}
+                        max={50}
+                        step={1}
+                        inputMode="numeric"
+                        data-count-input
+                        aria-label="自定义并发生成数量"
+                        value={countInputText}
+                        onChange={(e) => {
+                          const raw = e.target.value
+                          setCountInputText(raw)
+                          const parsed = Number.parseInt(raw, 10)
+                          if (Number.isFinite(parsed) && parsed >= 1) {
+                            const clamped = Math.max(1, Math.min(50, parsed))
+                            onParamsChange({ ...params, count: clamped })
+                          }
+                        }}
+                        onBlur={() => {
+                          const parsed = Number.parseInt(countInputText, 10)
+                          const clamped = Number.isFinite(parsed) ? Math.max(1, Math.min(50, parsed)) : Math.max(1, params.count || 1)
+                          setCountInputText(String(clamped))
+                          if (clamped !== params.count) {
+                            onParamsChange({ ...params, count: clamped })
+                          }
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault()
+                            const parsed = Number.parseInt(countInputText, 10)
+                            const clamped = Number.isFinite(parsed) ? Math.max(1, Math.min(50, parsed)) : Math.max(1, params.count || 1)
+                            setCountInputText(String(clamped))
+                            onParamsChange({ ...params, count: clamped })
+                            setActiveMenu(null)
+                          }
+                        }}
+                        className="h-8 w-full rounded-lg border border-black/15 bg-white px-2.5 text-center font-mono text-caption font-bold text-slate-900 outline-none focus:border-black dark:border-white/15 dark:bg-black/30 dark:text-white dark:focus:border-white"
+                      />
+                      <span className="shrink-0 text-caption font-medium text-slate-500 dark:text-slate-400">张</span>
+                    </div>
+
+                    <div className="border-t border-black/[0.06] pt-2 dark:border-white/[0.08]">
+                      <div className="mb-1.5 text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                        并发执行模式（可选单图锁定）
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <button
+                          type="button"
+                          data-subtask-lock-option="multiple"
+                          onClick={() => onParamsChange({ ...params, subtaskLock: false })}
+                          className={`flex items-center justify-center gap-1 rounded-lg border px-2 py-1.5 text-[11px] font-medium transition cursor-pointer ${
+                            !params.subtaskLock
+                              ? 'border-black bg-black text-white dark:border-white dark:bg-white dark:text-black'
+                              : 'border-black/10 bg-black/[0.03] text-slate-700 hover:bg-black/[0.06] dark:border-white/10 dark:bg-white/[0.05] dark:text-slate-200'
+                          }`}
+                        >
+                          <Layers className="h-3 w-3 shrink-0" />
+                          <span>单纯多生成</span>
+                        </button>
+                        <button
+                          type="button"
+                          data-subtask-lock-option="subtask"
+                          data-subtask-lock-toggle
+                          onClick={() => onParamsChange({ ...params, subtaskLock: !params.subtaskLock })}
+                          className={`flex items-center justify-center gap-1 rounded-lg border px-2 py-1.5 text-[11px] font-medium transition cursor-pointer ${
+                            params.subtaskLock
+                              ? 'border-black bg-black text-white dark:border-white dark:bg-white dark:text-black'
+                              : 'border-black/10 bg-black/[0.03] text-slate-700 hover:bg-black/[0.06] dark:border-white/10 dark:bg-white/[0.05] dark:text-slate-200'
+                          }`}
+                        >
+                          <Lock className="h-3 w-3 shrink-0" />
+                          <span>子任务单图锁定</span>
+                        </button>
+                      </div>
+                      <p className="mt-1.5 text-[10.5px] leading-relaxed text-slate-500 dark:text-slate-400">
+                        {params.subtaskLock
+                          ? '已开启：每个并发子任务传入全部参考图，并注入专属「第 i 张单图锁定指令」，严禁输出四宫格/拼图。'
+                          : '当前为单纯并发多生成多张；如需多参考图逐张独立输出，请切换为「子任务单图锁定」。'}
+                      </p>
+                    </div>
+                  </div>
                 </PopMenu>
               </div>
 
@@ -1337,6 +1758,19 @@ export function HomeHubView({
             </div>
 
             <div className="flex shrink-0 items-center justify-end gap-2">
+            {hasAnyDraftInput && (
+              <button
+                type="button"
+                data-clear-all-input
+                onClick={handleClearAllInput}
+                className="flex h-9 shrink-0 cursor-pointer items-center gap-1 rounded-full bg-rose-500/[0.08] px-3 text-caption font-medium text-rose-600 transition hover:bg-rose-500/[0.15] dark:bg-rose-500/[0.14] dark:text-rose-300 dark:hover:bg-rose-500/[0.22]"
+                title="一键清空当前提示词、参考图与选定技能"
+                aria-label="一键清空"
+              >
+                <Trash2 className="h-3.5 w-3.5 stroke-[1.8]" />
+                <span>一键清空</span>
+              </button>
+            )}
             <label
               htmlFor="home-prompt-ref-upload"
               role="button"

@@ -17,7 +17,7 @@ description: 外部 AI（ChatGPT / Claude / DeepSeek / 豆包 / Kimi / 元宝 / 
 ## 一、URL 编码与参数前置校验（防止 AI Markdown 截断链接）
 
 生成链接前必须先做参数校验（validation），非法输入需修正或拒绝：
-- `prompt`（必填）：非空字符串（长度范围 `1`–`4000`），必须经过完整 `encodeURIComponent` URL 编码——**特别注意将空格编码为 `%20`、换行编码为 `%0A`、圆括号 `()` 编码为 `%28%29`、方括号 `[]` 编码为 `%5B%5D`**，防止 DeepSeek / 豆包 / ChatGPT 等 Markdown 渲染器因空格或括号截断超链接。
+- `prompt`（必填）：非空字符串（支持超长提示词，推荐长度 `1`–`32000`，支持 `?prompt=` 或 `#prompt=` Hash 载荷零服务端长度限制），必须经过完整 `encodeURIComponent` URL 编码——**特别注意将空格编码为 `%20`、换行编码为 `%0A`、圆括号 `()` 编码为 `%28%29`、方括号 `[]` 编码为 `%5B%5D`**，防止 DeepSeek / 豆包 / ChatGPT 等 Markdown 渲染器因空格或括号截断超链接。
 - `size` / `ratio`（选填）：仅允许 `1024x1024`、`1536x1024`、`1024x1536`、`auto` 或比例 `1:1`、`16:9`、`9:16`、`3:2`、`2:3`。
 - `quality`（选填）：仅允许 `auto`、`low`、`medium`、`high`。
 - `model`（选填）：指定目标生图模型 ID（如 `gpt-image-1.5`）。

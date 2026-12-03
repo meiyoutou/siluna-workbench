@@ -728,6 +728,7 @@ fn download_dir(storage: &Storage) -> Result<PathBuf, String> {
         #[cfg(target_os = "android")]
         {
             let is_legacy_private_fallback = dir.contains("/Android/data/")
+                || dir.contains("/Android/media/")
                 || dir.starts_with("/data/");
             if !is_legacy_private_fallback
                 && !in_data_dir(&path, storage.root())
@@ -806,14 +807,16 @@ fn notify_android_media_scanner(path: &Path) {
         .map(|s| s.to_ascii_lowercase())
         .unwrap_or_default();
     let is_image = matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp" | "gif");
-    let mut scan_paths = vec![path.to_path_buf()];
-
-    // 若保存目录不在公共 Pictures / DCIM 下，同步写入一份到公共相册目录以保证系统相册可见
     let path_str = path.to_string_lossy();
-    if is_image
-        && !path_str.starts_with("/storage/emulated/0/Pictures/")
-        && !path_str.starts_with("/storage/emulated/0/DCIM/")
-    {
+
+    // 仅当保存路径落入应用私有沙箱目录（如 /data/... 或 /storage/emulated/0/Android/data/...）时，
+    // 才镜像一份到公共相册目录；若已在 /storage/emulated/0/ 公共目录（Pictures/DCIM/Download/Android/media）下，
+    // 严禁二次复制，否则系统相册会同时扫描两个目录产生双份图片！
+    let is_private_sandbox = !path_str.starts_with("/storage/emulated/0/")
+        || path_str.starts_with("/storage/emulated/0/Android/data/");
+
+    let mut scan_target = path.to_path_buf();
+    if is_image && is_private_sandbox {
         if let Some(file_name) = path.file_name() {
             for pub_dir in [
                 PathBuf::from("/storage/emulated/0/Pictures/Siluna"),
@@ -830,7 +833,7 @@ fn notify_android_media_scanner(path: &Path) {
                             .open(&pub_target),
                     ) {
                         if io::copy(&mut src, &mut dst).is_ok() && dst.sync_all().is_ok() {
-                            scan_paths.push(pub_target);
+                            scan_target = pub_target;
                             break;
                         }
                     }
@@ -839,9 +842,14 @@ fn notify_android_media_scanner(path: &Path) {
         }
     }
 
-    std::thread::spawn(move || {
-        for p in scan_paths {
-            let uri = format!("file://{}", p.display());
+    // MainActivity.kt 中的 FileObserver 已监听 Pictures/Siluna 与 DCIM/Siluna 的写入并调用 MediaScannerConnection.scanFile；
+    // 仅针对非监听目录触发一次广播，避免同一文件被重复扫描入库。
+    let scan_str = scan_target.to_string_lossy().to_string();
+    if !scan_str.starts_with("/storage/emulated/0/Pictures/Siluna/")
+        && !scan_str.starts_with("/storage/emulated/0/DCIM/Siluna/")
+    {
+        std::thread::spawn(move || {
+            let uri = format!("file://{}", scan_target.display());
             let _ = std::process::Command::new("am")
                 .args([
                     "broadcast",
@@ -851,8 +859,8 @@ fn notify_android_media_scanner(path: &Path) {
                     &uri,
                 ])
                 .output();
-        }
-    });
+        });
+    }
 }
 
 #[tauri::command]

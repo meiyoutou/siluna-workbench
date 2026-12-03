@@ -261,3 +261,29 @@ export function mergeActualParams(...sources: Array<Partial<TaskParams> | undefi
   const merged = Object.assign({}, ...sources.filter((source) => source && Object.keys(source).length))
   return Object.keys(merged).length ? merged : undefined
 }
+
+/**
+ * 为并发子任务（第 subtaskIndex / totalSubtasks 项）注入专属「单图锁定指令」：
+ * 所有子请求均携带完整参考图列表用于全局视觉与风格参考，但锁定当前子请求仅处理对应参考图并输出单张完整画面，禁止多宫格拼图。
+ */
+export function buildSubtaskLockedPrompt(
+  basePrompt: string,
+  subtaskIndex: number,
+  totalSubtasks: number,
+  totalRefImages: number,
+): string {
+  const trimmed = basePrompt.trim()
+  if (totalRefImages > 0) {
+    const targetRef = ((subtaskIndex - 1) % totalRefImages) + 1
+    const lockDirective =
+      `【子任务单图锁定指令（第 ${subtaskIndex}/${totalSubtasks} 项 · 锁定目标：第 ${targetRef} 张参考图 @图${targetRef}）】\n` +
+      `1. 你可以综合参考全部 ${totalRefImages} 张输入参考图的整体风格、光影与构图特征；\n` +
+      `2. 本次子任务仅针对「第 ${targetRef} 张参考图（@图${targetRef}）」进行独立处理与调整，仅输出该图对应的单张完整画面；\n` +
+      `3. 严禁将多张参考图合并成四宫格、多宫格拼图、分屏对比图或组图。`
+    return trimmed ? `${trimmed}\n\n${lockDirective}` : lockDirective
+  }
+  const singleFrameDirective =
+    `【子任务单图锁定指令（第 ${subtaskIndex}/${totalSubtasks} 项）】\n` +
+    `本次仅输出第 ${subtaskIndex} 张独立完整的单幅画面，严禁生成多宫格拼图、分屏对比图或组图。`
+  return trimmed ? `${trimmed}\n\n${singleFrameDirective}` : singleFrameDirective
+}

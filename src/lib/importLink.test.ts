@@ -76,6 +76,16 @@ describe('parseImportLink', () => {
       quality: 'high',
       auto: false,
     })
+    const longPrompt = '星河画卷'.repeat(2500)
+    expect(
+      parseGenerateDeepLink(
+        `[在月帛生成](https://siluna.meiyoutou.top/open/#prompt=${encodeURIComponent(longPrompt)}&size=1536x1024&auto=1)`,
+      ),
+    ).toEqual({
+      prompt: longPrompt,
+      size: '1536x1024',
+      auto: true,
+    })
     expect(normalizeDeepLinkDimension('9:16')).toBe('1024x1536')
     expect(normalizeDeepLinkDimension('16:9')).toBe('1536x1024')
     expect(normalizeDeepLinkDimension('1536x1024')).toBe('1536x1024')

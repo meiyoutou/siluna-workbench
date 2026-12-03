@@ -190,8 +190,15 @@
   <script>
     (function () {
       var params = new URLSearchParams(window.location.search);
-      if (!params.get('prompt') && window.location.hash.indexOf('?') !== -1) {
-        params = new URLSearchParams(window.location.hash.slice(window.location.hash.indexOf('?')));
+      if (window.location.hash && window.location.hash.length > 1) {
+        var rawHash = window.location.hash.slice(1);
+        var hashQuery = rawHash.indexOf('?') !== -1 ? rawHash.slice(rawHash.indexOf('?') + 1) : rawHash.replace(/^\/+/, '');
+        if (hashQuery.indexOf('=') !== -1) {
+          var hashParams = new URLSearchParams(hashQuery);
+          hashParams.forEach(function (val, key) {
+            if (!params.get(key)) params.set(key, val);
+          });
+        }
       }
       var prompt = (params.get('prompt') || '').trim();
       var size = (params.get('size') || params.get('ratio') || '1024x1024').trim();
@@ -208,8 +215,9 @@
         if (quality) query.set('quality', quality);
         query.set('auto', forceAuto ? '1' : '0');
         var qs = query.toString();
-        var deepLink = 'siluna://generate' + (qs ? '?' + qs : '');
-        var webWorkbenchUrl = '../' + (qs ? '?' + qs : '');
+        var useHash = qs.length > 4000;
+        var deepLink = 'siluna://generate' + (qs ? (useHash ? '#' + qs : '?' + qs) : '');
+        var webWorkbenchUrl = '../' + (qs ? (useHash ? '#' + qs : '?' + qs) : '');
         return { deepLink: deepLink, webWorkbenchUrl: webWorkbenchUrl };
       };
 

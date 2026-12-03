@@ -44,7 +44,8 @@
 
 /* Studio 壳子根节点；所有全局尺寸/背景/滚动条都限制在这里，避免污染旧布局 */
 .studio-root {
-  height: 100dvh;
+  height: var(--app-layout-height, 100dvh);
+  max-height: 100dvh;
   width: 100%;
   overflow: hidden;
   display: flex;

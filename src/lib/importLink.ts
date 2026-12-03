@@ -75,16 +75,35 @@ export function normalizeDeepLinkQuality(quality?: string): 'auto' | 'low' | 'me
   return undefined
 }
 
+function extractMergedUrlParams(url: URL): URLSearchParams {
+  const merged = new URLSearchParams(url.search)
+  const rawHash = url.hash ? url.hash.slice(1).trim() : ''
+  if (rawHash) {
+    const queryPart = rawHash.includes('?')
+      ? rawHash.slice(rawHash.indexOf('?') + 1)
+      : rawHash.replace(/^\/+/, '')
+    if (queryPart.includes('=')) {
+      const hashParams = new URLSearchParams(queryPart)
+      hashParams.forEach((value, key) => {
+        if (!merged.has(key)) {
+          merged.set(key, value)
+        }
+      })
+    }
+  }
+  return merged
+}
+
 /**
- * 解析外部 AI 唤醒生图链接（如 siluna://generate?prompt=... 或 https://siluna.meiyoutou.top/open/?prompt=...）。
- * 同时支持独立链接或包含在对话文本/Markdown 中的唤醒链接。
+ * 解析外部 AI 唤醒生图链接（如 siluna://generate?prompt=...、https://siluna.meiyoutou.top/open/?prompt=... 或 #prompt=...）。
+ * 同时支持独立链接或包含在对话文本/Markdown 中的唤醒链接，无短长度截断限制。
  */
 export function parseGenerateDeepLink(input: string): GenerateDeepLinkPayload | null {
   const raw = input.trim()
-  if (!raw || raw.length > 32768) return null
+  if (!raw || raw.length > 262144) return null
 
   const embeddedMatch = raw.match(
-    /(?:(?:siluna(?:-workbench)?:\/\/|https?:\/\/[^\s)>\]"']*\/(?:siluna-workbench\/)?open\/?\?[^\s)>\]"']*prompt=)[^\s)>\]"']+)/i,
+    /(?:(?:siluna(?:-workbench)?:\/\/|https?:\/\/[^\s)>\]"']*\/(?:siluna-workbench\/)?open\/?(?:\?|#)[^\s)>\]"']*prompt=)[^\s)>\]"']+)/i,
   )
   const candidate = embeddedMatch ? embeddedMatch[0] : (/\s/.test(raw) ? '' : raw)
   if (!candidate) return null
@@ -100,8 +119,8 @@ export function parseGenerateDeepLink(input: string): GenerateDeepLinkPayload | 
   const isCustomProto = proto === SHORT_DEEP_LINK_PROTOCOL || proto === DEEP_LINK_PROTOCOL
   if (!isCustomProto && proto !== 'http:' && proto !== 'https:') return null
 
-  // 若是多行文本中未命中 embeddedMatch 的普通网址，仅当带 prompt 参数时视为生图唤醒链接
-  const params = url.searchParams
+  // 同时支持 query (?prompt=...) 与 hash (#prompt=... / #?prompt=...) 承载超长提示词
+  const params = extractMergedUrlParams(url)
   const prompt = params.get('prompt')?.trim() ?? ''
   if (!prompt) return null
 
@@ -147,7 +166,7 @@ function isHttpUrl(value: string | null) {
 export function parseImportLink(text: string): URLSearchParams | null {
   const value = text.trim()
   // 剪贴板里可能是大段文本，只识别单独的一条链接
-  if (!value || value.length > 32768 || /\s/.test(value)) return null
+  if (!value || value.length > 262144 || /\s/.test(value)) return null
 
   let url: URL
   try {
@@ -156,7 +175,7 @@ export function parseImportLink(text: string): URLSearchParams | null {
     return null
   }
 
-  const params = url.searchParams
+  const params = extractMergedUrlParams(url)
   const proto = url.protocol.toLowerCase()
   if (proto === DEEP_LINK_PROTOCOL || proto === SHORT_DEEP_LINK_PROTOCOL) {
     return hasUrlSettingParams(params) ? params : null

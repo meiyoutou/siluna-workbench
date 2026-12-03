@@ -6,7 +6,7 @@ import { useCanvasTasks } from '../hooks/useCanvasTasks'
 import { useCloseOnEscape } from '../hooks/useCloseOnEscape'
 import { useViewportLayout } from '../hooks/useViewportLayout'
 import { isMobile, isTauri, isTouchDevice } from '../lib/platform'
-import { getAppIconPreset } from '../lib/appIcons'
+import { getAppIconPreset, renderAppIconPngBytes } from '../lib/appIcons'
 import { getActiveApiProfile, resolveApiProfileModel, splitModelList } from '../lib/apiProfiles'
 import { ensureImageCached } from '../lib/imageCache'
 import { addInputImageFile, ensureInputImageOnCanvas } from '../lib/canvasImageInput'
@@ -676,28 +676,35 @@ export default function StudioShell() {
           }
         },
         onTaskDispatched: (taskId, targetCanvasId) => {
-          useStore.getState().setSelectedTaskIds([taskId])
-          useCanvasViewStore.getState().requestFocusTask(taskId)
-          useStore.getState().clearInputImages()
-          if (skill) {
-            const cur = useStore.getState()
-            if (cur.activeSkillId) {
-              cur.setSkillSlotValues(pruneDetachedSkillImages(skill, cur.skillSlotValues, []))
-            }
+          setSubmitting(false)
+          const currentState = useStore.getState()
+          const hadOtherRunningOnCanvas = currentState.tasks.some(
+            (t) => t.canvasId === targetCanvasId && t.status === 'running' && t.id !== taskId,
+          )
+          if (!hadOtherRunningOnCanvas) {
+            currentState.setSelectedTaskIds([taskId])
+            useCanvasViewStore.getState().requestFocusTask(taskId)
           }
-          if (targetCanvasId && !isFavoritesCanvas(targetCanvasId)) {
-            useWorkspaceStore.getState().updateCanvas(targetCanvasId, {
-              referenceImageIds: [],
-              maskDraft: null,
-              maskEditorImageId: null,
-            })
+          if (currentState.settings.clearInputAfterSubmit !== false) {
+            currentState.clearInputImages()
+            currentState.clearMaskDraft()
+            setPrompt('')
+            clearSkillChip()
+            if (targetCanvasId && !isFavoritesCanvas(targetCanvasId)) {
+              useWorkspaceStore.getState().updateCanvas(targetCanvasId, {
+                referenceImageIds: [],
+                maskDraft: null,
+                maskEditorImageId: null,
+              })
+            }
           }
         },
       })
       const taskIds = await pending
       if (taskIds.length) {
-        useStore.getState().clearInputImages()
-        if (useStore.getState().settings.clearInputAfterSubmit) {
+        if (useStore.getState().settings.clearInputAfterSubmit !== false) {
+          useStore.getState().clearInputImages()
+          useStore.getState().clearMaskDraft()
           setPrompt('')
           clearSkillChip()
         }
@@ -1011,6 +1018,18 @@ export default function StudioShell() {
   }, [appDisplayName])
 
   useEffect(() => {
+    try {
+      const MIGRATION_KEY = 'siluna_clear_input_default_v2'
+      if (!localStorage.getItem(MIGRATION_KEY)) {
+        localStorage.setItem(MIGRATION_KEY, '1')
+        useStore.getState().setSettings({ clearInputAfterSubmit: true })
+      }
+    } catch {
+      // ignore
+    }
+  }, [])
+
+  useEffect(() => {
     const iconLinks = document.head.querySelectorAll<HTMLLinkElement>('link[rel="icon"]')
     iconLinks.forEach((link) => {
       if (link.type === 'image/svg+xml' && appIconPreset.svgSrc) {
@@ -1019,10 +1038,29 @@ export default function StudioShell() {
         link.href = appIconPreset.src
       }
     })
+    if (isTauri && !isMobile) {
+      void renderAppIconPngBytes(appIconPreset)
+        .then((bytes) => {
+          if (bytes) {
+            void getCurrentWindow().setIcon(bytes).catch(() => {})
+          }
+        })
+        .catch(() => {})
+    }
   }, [appIconPreset])
 
+  const useTransparentChrome = Boolean(
+    settings.homeBgTransparentBars &&
+    activeActivity === 'home' &&
+    (settings.homeBgPreset && settings.homeBgPreset !== 'default'),
+  )
+
   return (
-    <div className={`studio-root ${isMobile || viewportLayout.isPhone || viewportLayout.isTablet ? 'studio-safe-top' : ''}`}>
+    <div
+      className={`studio-root ${isMobile || viewportLayout.isPhone || viewportLayout.isTablet ? 'studio-safe-top' : ''} ${
+        useTransparentChrome ? '!bg-transparent' : ''
+      }`}
+    >
       <div className="relative flex-1 w-full flex overflow-hidden">
         {canvasPickMode && (
           <div className={`absolute left-1/2 ${viewportLayout.isPhone ? 'top-14' : 'top-2'} z-40 flex max-w-[92vw] -translate-x-1/2 items-center gap-2 rounded-full border border-black/10 bg-white/95 px-3 py-1.5 text-caption text-slate-600 shadow-lg backdrop-blur dark:border-white/10 dark:bg-[#161822]/95 dark:text-slate-300`}>
@@ -1064,6 +1102,7 @@ export default function StudioShell() {
           hideRail={viewportLayout.isPhone}
           overlayDrawer={isOverlaySidebar}
           appName={appDisplayName}
+          transparentRail={useTransparentChrome}
         />
 
         <div className="relative flex flex-1 overflow-hidden">
@@ -1111,7 +1150,11 @@ export default function StudioShell() {
           {viewportLayout.isPhone && (
             <header
               data-mobile-topbar
-              className="relative z-30 flex h-12 shrink-0 items-center justify-between gap-2 border-b border-black/[0.06] bg-white/95 px-2.5 backdrop-blur-xl dark:border-white/[0.08] dark:bg-[#10121a]/95"
+              className={`relative z-30 flex h-12 shrink-0 items-center justify-between gap-2 border-b px-2.5 backdrop-blur-xl transition-colors ${
+                useTransparentChrome
+                  ? 'border-black/[0.06] bg-white/65 dark:border-white/[0.08] dark:bg-[#10121a]/65'
+                  : 'border-black/[0.06] bg-white/95 dark:border-white/[0.08] dark:bg-[#10121a]/95'
+              }`}
             >
               {activeActivity === 'projects' ? (
                 <button
@@ -1446,7 +1489,11 @@ export default function StudioShell() {
             <nav
               data-mobile-tabbar
               aria-label="主导航"
-              className="studio-safe-bottom z-30 flex shrink-0 items-center justify-around border-t border-black/[0.06] bg-white/95 px-2 pt-1.5 backdrop-blur-xl dark:border-white/[0.08] dark:bg-[#10121a]/95"
+              className={`studio-safe-bottom z-30 flex shrink-0 items-center justify-around border-t px-2 pt-1.5 backdrop-blur-xl transition-colors ${
+                useTransparentChrome
+                  ? 'border-black/[0.06] bg-white/65 dark:border-white/[0.08] dark:bg-[#10121a]/65'
+                  : 'border-black/[0.06] bg-white/95 dark:border-white/[0.08] dark:bg-[#10121a]/95'
+              }`}
             >
               {(
                 [

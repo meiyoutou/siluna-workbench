@@ -1002,8 +1002,12 @@ export const useStore = create<AppState>()(
           dismissedPresetProviderIds: effectiveDismissedPresetProviderIds,
         }))
         const shouldClearReusedProfile = st.reusedTaskApiProfileId && settings.activeProfileId === st.reusedTaskApiProfileId
+        const shouldSyncSubtaskLock = incoming.concurrencyMode !== undefined
         return {
           settings,
+          ...(shouldSyncSubtaskLock
+            ? { params: { ...st.params, subtask_lock: settings.concurrencyMode === 'subtask' } }
+            : {}),
           ...(shouldClearReusedProfile
             ? { reusedTaskApiProfileId: null, reusedTaskApiProfileName: null, reusedTaskApiProfileMissing: false, reusedTaskApiModel: null }
             : {}),
@@ -2584,8 +2588,11 @@ export async function submitTask(options: SubmitTaskOptions = {}): Promise<strin
       ...(canvasPosition ? { canvas: canvasPosition } : {}),
     }
 
+    const hadOtherRunningOnCanvas = useStore.getState().tasks.some(
+      (item) => item.canvasId === targetCanvasId && item.status === 'running',
+    )
     useStore.getState().setTasks([task, ...useStore.getState().tasks])
-    if (taskIds.length === 0) {
+    if (taskIds.length === 0 && !hadOtherRunningOnCanvas) {
       useStore.getState().setSelectedTaskIds([task.id])
       useCanvasViewStore.getState().requestFocusTask(task.id)
       if (task.canvas) {

@@ -36,7 +36,25 @@ function isEditableElementFocused(): boolean {
 
 function readNativeImeInset(): number {
   if (typeof window === 'undefined') return 0
-  const raw = (window as unknown as { __SILUNA_KEYBOARD_INSET__?: unknown }).__SILUNA_KEYBOARD_INSET__
+  const bridge = (window as unknown as {
+    __SILUNA_ANDROID__?: { getSafeAreaInsetsJson?: () => string }
+    __SILUNA_KEYBOARD_INSET__?: unknown
+  })
+  if (typeof bridge.__SILUNA_ANDROID__?.getSafeAreaInsetsJson === 'function') {
+    try {
+      const rawJson = bridge.__SILUNA_ANDROID__.getSafeAreaInsetsJson()
+      if (rawJson) {
+        const parsed = JSON.parse(rawJson) as { ime?: number }
+        if (typeof parsed.ime === 'number' && Number.isFinite(parsed.ime) && parsed.ime >= 0) {
+          bridge.__SILUNA_KEYBOARD_INSET__ = Math.round(parsed.ime)
+          return Math.round(parsed.ime)
+        }
+      }
+    } catch {
+      // fall through
+    }
+  }
+  const raw = bridge.__SILUNA_KEYBOARD_INSET__
   if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) {
     return Math.round(raw)
   }
@@ -80,18 +98,18 @@ function readViewportLayout(): ViewportLayout {
   const nativeImeInset = readNativeImeInset()
   const touchOrMobile = isTouchDevice || width < 1080
 
-  // 1) visualViewport 覆盖型软键盘（iOS / WebKit / Android overlay / 预览台仿真）
-  // 2) Android edge-to-edge WindowInsets IME（WebView 未收缩时由原生桥注入 nativeImeInset）
-  // 3) Android adjustResize（layoutHeight 已随软键盘收缩，此时隐藏底栏但不再重复叠加 bottom 偏移）
-  const overlayInset = vvInset > 100
-    ? vvInset
-    : (layoutShrink <= 100 && nativeImeInset > 100 ? nativeImeInset : 0)
-  const resizedByKeyboard = touchOrMobile && layoutShrink > 120 && (isEditableElementFocused() || nativeImeInset > 100)
-  const keyboardOpen = touchOrMobile && (overlayInset > 100 || resizedByKeyboard)
+  // 统一计算软键盘覆盖高度：
+  // 1) visualViewport 收缩差值 vvInset（iOS / Chrome 108+ visual 模式 / E2E 仿真）
+  // 2) Android 原生桥注入的 nativeImeInset 扣除 layoutHeight 已收缩部分 layoutShrink（兼容 edge-to-edge、adjustResize 及混合收缩）
+  const remainingNativeInset = Math.max(0, nativeImeInset - layoutShrink)
+  const overlayInset = Math.max(vvInset > 80 ? vvInset : 0, remainingNativeInset > 80 ? remainingNativeInset : 0)
+  const resizedByKeyboard = touchOrMobile && layoutShrink > 100 && (isEditableElementFocused() || nativeImeInset > 80)
+  const keyboardOpen = touchOrMobile && (overlayInset > 80 || resizedByKeyboard)
   const keyboardInset = keyboardOpen ? overlayInset : 0
 
   if (typeof document !== 'undefined') {
     document.documentElement.style.setProperty('--keyboard-inset', `${keyboardInset}px`)
+    document.documentElement.style.setProperty('--app-layout-height', `${layoutHeight}px`)
   }
 
   const tier = classifyLayoutTier(width)
@@ -111,7 +129,13 @@ export function useViewportLayout(): ViewportLayout {
   const [layout, setLayout] = useState<ViewportLayout>(() => readViewportLayout())
 
   useEffect(() => {
-    let timerId: number | null = null
+    const timerIds: number[] = []
+    const clearTimers = () => {
+      while (timerIds.length > 0) {
+        const id = timerIds.pop()
+        if (id !== undefined) window.clearTimeout(id)
+      }
+    }
     const sync = () => {
       const next = readViewportLayout()
       setLayout((prev) => (
@@ -126,8 +150,10 @@ export function useViewportLayout(): ViewportLayout {
     }
     const scheduleSync = () => {
       sync()
-      if (timerId !== null) window.clearTimeout(timerId)
-      timerId = window.setTimeout(sync, 120)
+      clearTimers()
+      for (const delay of [80, 180, 320, 500]) {
+        timerIds.push(window.setTimeout(sync, delay))
+      }
     }
     window.addEventListener('resize', scheduleSync)
     window.addEventListener('orientationchange', scheduleSync)
@@ -139,7 +165,7 @@ export function useViewportLayout(): ViewportLayout {
     vv?.addEventListener('scroll', scheduleSync)
     sync()
     return () => {
-      if (timerId !== null) window.clearTimeout(timerId)
+      clearTimers()
       window.removeEventListener('resize', scheduleSync)
       window.removeEventListener('orientationchange', scheduleSync)
       window.removeEventListener('focusin', scheduleSync)

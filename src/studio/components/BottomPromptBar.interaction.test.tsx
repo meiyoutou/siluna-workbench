@@ -109,7 +109,7 @@ describe('BottomPromptBar 下拉交互（防 BUG-01 回归）', () => {
     expect(onParamsChange.mock.calls[0][0]).toMatchObject({ quality: 'high' })
   })
 
-  it('尺寸 / 数量 / 更多面板的选项也都能被真实鼠标选中', () => {
+  it('尺寸 / 数量（自定义数字输入与子任务单图锁定） / 更多面板的选项都能正常生效', () => {
     act(() => mouse(capsule('尺寸'), 'click'))
     const ratio = menuItems().find((el) => el.textContent?.trim() === '1:1')
     expect(ratio).toBeTruthy()
@@ -123,15 +123,25 @@ describe('BottomPromptBar 下拉交互（防 BUG-01 回归）', () => {
     expect(onParamsChange.mock.calls[onParamsChange.mock.calls.length - 1]?.[0]).toMatchObject({ dimension: '1024x1024' })
 
     act(() => mouse(capsule('数量'), 'click'))
-    const four = menuItems().find((el) => el.textContent?.trim() === '4 张')
-    expect(four).toBeTruthy()
+    const countInput = openMenu().querySelector<HTMLInputElement>('[data-count-input]')
+    expect(countInput).toBeTruthy()
     act(() => {
-      mouse(four!, 'pointerdown')
-      mouse(four!, 'mousedown')
-      mouse(four!, 'mouseup')
-      mouse(four!, 'click')
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set
+      setter?.call(countInput!, '4')
+      countInput!.dispatchEvent(new Event('input', { bubbles: true }))
+      countInput!.dispatchEvent(new Event('change', { bubbles: true }))
     })
     expect(onParamsChange.mock.calls[onParamsChange.mock.calls.length - 1]?.[0]).toMatchObject({ count: 4 })
+
+    const subtaskToggle = openMenu().querySelector<HTMLButtonElement>('[data-subtask-lock-toggle]')
+    expect(subtaskToggle).toBeTruthy()
+    act(() => {
+      mouse(subtaskToggle!, 'pointerdown')
+      mouse(subtaskToggle!, 'mousedown')
+      mouse(subtaskToggle!, 'mouseup')
+      mouse(subtaskToggle!, 'click')
+    })
+    expect(onParamsChange.mock.calls[onParamsChange.mock.calls.length - 1]?.[0]).toMatchObject({ subtaskLock: true })
 
     act(() => mouse(capsule('更多'), 'click'))
     const webp = menuItems().find((el) => el.textContent?.trim() === 'WebP')
@@ -143,6 +153,34 @@ describe('BottomPromptBar 下拉交互（防 BUG-01 回归）', () => {
       mouse(webp!, 'click')
     })
     expect(onParamsChange.mock.calls[onParamsChange.mock.calls.length - 1]?.[0]).toMatchObject({ format: 'WebP' })
+  })
+
+  it('有提示词或参考图时显示「一键清空」按钮，点击后一键清空提示词与参考图', () => {
+    const onPromptChange = vi.fn()
+    const onClearReferenceImages = vi.fn()
+    act(() => {
+      root.render(
+        <BottomPromptBar
+          prompt="待清空提示词"
+          onPromptChange={onPromptChange}
+          onGenerate={() => {}}
+          isGenerating={false}
+          referenceImages={[
+            { id: 'r1', url: 'data:image/png;base64,AAA', name: '图一', tagNumber: 1, weight: 0.8, role: 'ref' },
+          ]}
+          onClearReferenceImages={onClearReferenceImages}
+          params={BASE_PARAMS}
+          onParamsChange={onParamsChange}
+        />,
+      )
+    })
+    const clearBtn = container.querySelector<HTMLButtonElement>('[data-clear-all-input]')
+    expect(clearBtn).toBeTruthy()
+    act(() => {
+      clearBtn!.click()
+    })
+    expect(onPromptChange).toHaveBeenCalledWith('')
+    expect(onClearReferenceImages).toHaveBeenCalledTimes(1)
   })
 
   it('键盘 ↑↓ / Enter 能激活选项（BUG-06）', () => {

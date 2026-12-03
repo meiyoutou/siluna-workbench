@@ -60,81 +60,98 @@ export interface DownloadImagesOptions {
   namingContext?: Partial<LightroomNamingContext>
 }
 
+const inFlightDownloads = new Map<string, Promise<DownloadImagesResult>>()
+
 /** dir 为客户端中已选好的保存目录；未传入时，客户端下载多张会先弹出一次目录选择框，单张弹出保存对话框（“默认地址”模式下都直接写入默认保存地址） */
 export async function downloadImageIds(imageIds: string[], fileNameBase = 'images', dir?: SaveDir | null, opts?: DownloadImagesOptions): Promise<DownloadImagesResult> {
   if (imageIds.length === 0) return { successCount: 0, failCount: 0 }
 
-  let successCount = 0
-  let failCount = 0
-  let skippedCount = 0
-  let location: string | undefined
-  let error: string | undefined
-  const multiple = imageIds.length > 1
-  const activeNaming = getActiveFileNaming()
-  let targetDir = dir
-  if (isTauri && multiple && !targetDir) {
-    try {
-      targetDir = await pickSaveDir()
-    } catch (err) {
-      console.error(err)
-      return { successCount, failCount, error: typeof err === 'string' ? err : undefined }
-    }
-    if (!targetDir) return { successCount, failCount, canceled: true }
+  const dedupKey = `${imageIds.join('|')}::${fileNameBase}::${dir?.path ?? ''}`
+  const existing = inFlightDownloads.get(dedupKey)
+  if (existing) {
+    return existing
   }
 
-  // 逐张写入期间计入进行中的数据操作，客户端关闭窗口时会先确认
-  return trackDataTransfer(async () => {
-    for (let index = 0; index < imageIds.length; index++) {
+  const runPromise = (async (): Promise<DownloadImagesResult> => {
+    let successCount = 0
+    let failCount = 0
+    let skippedCount = 0
+    let location: string | undefined
+    let error: string | undefined
+    const multiple = imageIds.length > 1
+    const activeNaming = getActiveFileNaming()
+    let targetDir = dir
+    if (isTauri && multiple && !targetDir) {
       try {
-        const blob = await getImageBlob(imageIds[index])
-        const order = String(index + 1).padStart(2, '0')
-        const base = activeNaming
-          ? formatLightroomFileStem(activeNaming, {
-              index: (opts?.namingContext?.index ?? 0) + index,
-              originalFileName: opts?.namingContext?.originalFileName,
-              timestamp: opts?.namingContext?.timestamp,
-              title: opts?.namingContext?.title ?? fileNameBase,
-              author: opts?.namingContext?.author,
-              camera: opts?.namingContext?.camera,
-              iso: opts?.namingContext?.iso,
-              dimensions: opts?.namingContext?.dimensions,
-              copyName: opts?.namingContext?.copyName,
-            })
-          : multiple
-            ? `${fileNameBase}-${order}`
-            : fileNameBase
-        // 主名与扩展名分开清洗：长提示词不会把 .png/.jpg 截掉，未知 MIME 也只会回退 png
-        const name = buildImageFileName(base, blob.type)
-        const saved = targetDir ? await saveFileToDir(targetDir, blob, name) : await saveFile(blob, name)
-        if (!saved) {
-          opts?.onProgress?.(index + 1, imageIds.length)
-          return { successCount, failCount, ...(skippedCount ? { skippedCount } : {}), canceled: true }
-        }
-        if (saved === '__SKIPPED__') {
-          skippedCount++
-          if (isTauri && targetDir) location = targetDir.path
-          opts?.onProgress?.(index + 1, imageIds.length)
-          continue
-        }
-        if (isTauri) location = targetDir?.path ?? saved
-        successCount++
-        if (multiple && !targetDir) await delay(100)
+        targetDir = await pickSaveDir()
       } catch (err) {
         console.error(err)
-        error = errorReason(err)
-        failCount++
+        return { successCount, failCount, error: typeof err === 'string' ? err : undefined }
       }
-      opts?.onProgress?.(index + 1, imageIds.length)
+      if (!targetDir) return { successCount, failCount, canceled: true }
     }
 
-    return {
-      successCount,
-      failCount,
-      ...(skippedCount ? { skippedCount } : {}),
-      location,
-      error,
-    }
-  })
+    // 逐张写入期间计入进行中的数据操作，客户端关闭窗口时会先确认
+    return trackDataTransfer(async () => {
+      for (let index = 0; index < imageIds.length; index++) {
+        try {
+          const blob = await getImageBlob(imageIds[index])
+          const order = String(index + 1).padStart(2, '0')
+          const base = activeNaming
+            ? formatLightroomFileStem(activeNaming, {
+                index: (opts?.namingContext?.index ?? 0) + index,
+                originalFileName: opts?.namingContext?.originalFileName,
+                timestamp: opts?.namingContext?.timestamp,
+                title: opts?.namingContext?.title ?? fileNameBase,
+                author: opts?.namingContext?.author,
+                camera: opts?.namingContext?.camera,
+                iso: opts?.namingContext?.iso,
+                dimensions: opts?.namingContext?.dimensions,
+                copyName: opts?.namingContext?.copyName,
+              })
+            : multiple
+              ? `${fileNameBase}-${order}`
+              : fileNameBase
+          // 主名与扩展名分开清洗：长提示词不会把 .png/.jpg 截掉，未知 MIME 也只会回退 png
+          const name = buildImageFileName(base, blob.type)
+          const saved = targetDir ? await saveFileToDir(targetDir, blob, name) : await saveFile(blob, name)
+          if (!saved) {
+            opts?.onProgress?.(index + 1, imageIds.length)
+            return { successCount, failCount, ...(skippedCount ? { skippedCount } : {}), canceled: true }
+          }
+          if (saved === '__SKIPPED__') {
+            skippedCount++
+            if (isTauri && targetDir) location = targetDir.path
+            opts?.onProgress?.(index + 1, imageIds.length)
+            continue
+          }
+          if (isTauri) location = targetDir?.path ?? saved
+          successCount++
+          if (multiple && !targetDir) await delay(100)
+        } catch (err) {
+          console.error(err)
+          error = errorReason(err)
+          failCount++
+        }
+        opts?.onProgress?.(index + 1, imageIds.length)
+      }
+
+      return {
+        successCount,
+        failCount,
+        ...(skippedCount ? { skippedCount } : {}),
+        location,
+        error,
+      }
+    })
+  })()
+
+  inFlightDownloads.set(dedupKey, runPromise)
+  try {
+    return await runPromise
+  } finally {
+    inFlightDownloads.delete(dedupKey)
+  }
 }
 
 /** dir 为客户端中已选好的保存目录；未传入时客户端弹出保存对话框 */

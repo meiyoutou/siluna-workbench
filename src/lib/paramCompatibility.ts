@@ -7,6 +7,7 @@ import { normalizeCodexCliImageSize, normalizeImageSize } from './size'
 export const DEFAULT_FAL_IMAGE_SIZE = '1360x1024'
 export const MAX_FAL_OUTPUT_IMAGES = 4
 export const MAX_OPENAI_OUTPUT_IMAGES = 10
+export const MAX_SUBTASK_OUTPUT_IMAGES = 50
 
 export function getOutputImageLimitForSettings(settings: AppSettings) {
   return getActiveApiProfile(settings).provider === 'fal' ? MAX_FAL_OUTPUT_IMAGES : MAX_OPENAI_OUTPUT_IMAGES
@@ -18,7 +19,8 @@ export function normalizeParamsForSettings(
   options: { hasInputImages?: boolean } = {},
 ): TaskParams {
   const activeProfile = getActiveApiProfile(settings)
-  const outputImageLimit = getOutputImageLimitForSettings(settings)
+  const isSubtaskLock = Boolean(params.subtask_lock ?? (settings.concurrencyMode === 'subtask'))
+  const outputImageLimit = isSubtaskLock ? MAX_SUBTASK_OUTPUT_IMAGES : getOutputImageLimitForSettings(settings)
   const nextParams: TaskParams = {
     ...params,
     size: normalizeImageSize(params.size) || DEFAULT_PARAMS.size,

@@ -1,6 +1,7 @@
 import type { ApiProfile, TaskParams } from '../types'
 import { DEFAULT_GEMINI_BASE_URL, DEFAULT_GEMINI_MODEL } from './apiProfiles'
 import {
+  buildSubtaskLockedPrompt,
   createRequestTimeoutError,
   getApiErrorMessage,
   linkAbortSignal,
@@ -146,9 +147,23 @@ export async function callGeminiImageApi(options: CallApiOptions, profile: ApiPr
   const unlink = linkAbortSignal(controller, options.signal)
 
   try {
-    const count = Math.max(1, Math.min(4, options.params.n || 1))
+    const count = Math.max(1, Math.min(50, options.params.n || 1))
+    const shouldLockSubtasks = Boolean(options.params.subtask_lock) && count > 1
     const results = await Promise.all(
-      Array.from({ length: count }, () => requestOnce(profile, options, controller.signal)),
+      Array.from({ length: count }, (_, idx) => {
+        const subOptions = shouldLockSubtasks
+          ? {
+              ...options,
+              prompt: buildSubtaskLockedPrompt(
+                options.prompt,
+                idx + 1,
+                count,
+                options.inputImageDataUrls.length,
+              ),
+            }
+          : options
+        return requestOnce(profile, subOptions, controller.signal)
+      }),
     )
     return {
       images: results.flatMap((result) => result.images),

@@ -58,6 +58,8 @@ interface AppSidebarProps {
   overlayDrawer?: boolean;
   /** 自定义软件显示名称 */
   appName?: string;
+  /** 开启首页透明栏位时，左侧导航轨使用半透明毛玻璃 */
+  transparentRail?: boolean;
 }
 
 export const AppSidebar: React.FC<AppSidebarProps> = ({
@@ -77,6 +79,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
   hideRail = false,
   overlayDrawer = false,
   appName = '月帛',
+  transparentRail = false,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearching, setIsSearching] = useState(false);
@@ -141,7 +144,14 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
   return (
     <div className="ui-scale-chrome relative z-30 flex h-full shrink-0 select-none text-slate-800 dark:text-slate-200">
       {!hideRail && (
-      <aside data-app-rail className="z-20 flex h-full w-[68px] shrink-0 flex-col items-center border-r border-black/[0.05] bg-white py-5 dark:border-white/[0.06] dark:bg-[#10121a]">
+      <aside
+        data-app-rail
+        className={`z-20 flex h-full w-[68px] shrink-0 flex-col items-center border-r py-5 transition-colors ${
+          transparentRail
+            ? 'border-black/[0.04] bg-white/40 backdrop-blur-xl dark:border-white/[0.08] dark:bg-[#10121a]/45'
+            : 'border-black/[0.05] bg-white dark:border-white/[0.06] dark:bg-[#10121a]'
+        }`}
+      >
         <div className="flex flex-col items-center gap-1 px-1 max-w-full" title={`${appName} · STUDIO`}>
           <div className="flex h-9 w-9 items-center justify-center text-slate-900 dark:text-white">
             <AppLogo size={30} variant="desktop" className="h-[30px] w-[30px]" />

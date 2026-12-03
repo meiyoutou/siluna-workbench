@@ -22,6 +22,20 @@ export interface SaveDir {
 
 // “文件保存位置”为“默认地址”时直接写入默认保存地址，由 App 按设置同步
 let saveToDefaultDir = false
+let androidGalleryDirChecked = false
+
+async function ensureAndroidGalleryDefaultDir() {
+  if (!isTauri || !isAndroid || androidGalleryDirChecked) return
+  androidGalleryDirChecked = true
+  try {
+    const current = await invoke<string>('download_dir_get')
+    if (current.replace(/\/+$/, '') === '/storage/emulated/0/Download') {
+      await invoke('download_dir_reset')
+    }
+  } catch {
+    // ignore
+  }
+}
 
 export function setSaveToDefaultDir(enabled: boolean) {
   saveToDefaultDir = enabled
@@ -100,6 +114,7 @@ export async function saveFile(data: Blob | Uint8Array, fileName: string, opts?:
     return name
   }
   if (beforeSave && !(await beforeSave())) return null
+  await ensureAndroidGalleryDefaultDir()
   if (saveToDefaultDir) return await saveFileToDir(await invoke<SaveDir>('download_dir_use'), data, name, opts)
   await ensureDiskSpace('保存文件')
   const id = await invoke<number | null>('save_file', { name })
@@ -113,6 +128,7 @@ export async function saveFile(data: Blob | Uint8Array, fileName: string, opts?:
  */
 export async function pickSaveDir() {
   if (beforeSave && !(await beforeSave())) return null
+  await ensureAndroidGalleryDefaultDir()
   return await invoke<SaveDir | null>(saveToDefaultDir ? 'download_dir_use' : 'save_dir_pick')
 }
 

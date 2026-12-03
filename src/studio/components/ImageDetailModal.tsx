@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   X,
   Download,
@@ -43,6 +43,8 @@ export const ImageDetailModal: React.FC<ImageDetailModalProps> = ({
 }) => {
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [isStarred, setIsStarred] = useState(artboard.isStarred ?? false);
+  const [isDownloading, setIsDownloading] = useState(false);
+  const downloadingRef = useRef(false);
   const [billingConfig] = useBillingConfig();
   const tasks = useStore((s) => s.tasks);
   const matchedTask =
@@ -68,20 +70,30 @@ export const ImageDetailModal: React.FC<ImageDetailModalProps> = ({
   };
 
   const handleDownload = async () => {
+    if (downloadingRef.current) return;
     const ref = artboard.imageId || artboard.imageUrl;
     if (!ref) return;
-    const tasks = useStore.getState().tasks;
-    const task = tasks.find((item) => item.id === artboard.taskId)
-      ?? tasks.find((item) => artboard.imageId && item.outputImages.includes(artboard.imageId));
-    const result = task && artboard.imageId
-      ? await downloadTaskImages(task, [artboard.imageId], { fileNameBase: artboard.title || 'siluna-artwork' })
-      : await downloadImage(ref, artboard.title || 'siluna-artwork', artboard.imageIndex);
-    if (result.canceled) return;
-    if (result.successCount) {
-      useStore.getState().showToast(withSaveLocation('下载成功', result.location), 'success')
-      return;
+    downloadingRef.current = true;
+    setIsDownloading(true);
+    try {
+      const tasks = useStore.getState().tasks;
+      const task = tasks.find((item) => item.id === artboard.taskId)
+        ?? tasks.find((item) => artboard.imageId && item.outputImages.includes(artboard.imageId));
+      const result = task && artboard.imageId
+        ? await downloadTaskImages(task, [artboard.imageId], { fileNameBase: artboard.title || 'siluna-artwork' })
+        : await downloadImage(ref, artboard.title || 'siluna-artwork', artboard.imageIndex);
+      if (result.canceled) return;
+      if (result.successCount) {
+        useStore.getState().showToast(withSaveLocation('下载成功', result.location), 'success');
+        return;
+      }
+      useStore.getState().showToast(getDownloadErrorMessage(result.error), 'error');
+    } finally {
+      window.setTimeout(() => {
+        downloadingRef.current = false;
+        setIsDownloading(false);
+      }, 500);
     }
-    useStore.getState().showToast(getDownloadErrorMessage(result.error), 'error');
   };
 
   const refImages: ReferenceImage[] = artboard.referenceImages?.length
@@ -143,7 +155,8 @@ export const ImageDetailModal: React.FC<ImageDetailModalProps> = ({
             <div className="flex items-center gap-1.5 pointer-events-auto">
               <button
                 onClick={handleDownload}
-                className="w-7 h-7 rounded bg-black/60 hover:bg-black/85 text-white flex items-center justify-center backdrop-blur-md transition cursor-pointer shadow-sm"
+                disabled={isDownloading}
+                className="w-7 h-7 rounded bg-black/60 hover:bg-black/85 disabled:opacity-50 text-white flex items-center justify-center backdrop-blur-md transition cursor-pointer shadow-sm"
                 title="下载原图"
                 aria-label="下载原图"
               >

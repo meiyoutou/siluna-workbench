@@ -10,6 +10,8 @@ export interface GenerationParams {
   transparent: boolean;
   compression?: number | null;
   filter: 'auto' | 'standard' | 'strict';
+  /** 是否开启子任务单图锁定模式（并发为第 i 个子请求注入单图锁定指令） */
+  subtaskLock?: boolean;
   sampler?: string;
   steps?: number;
   cfgScale?: number;

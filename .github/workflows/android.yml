@@ -81,6 +81,10 @@ jobs:
           if [ -d "src-tauri/icons/android" ]; then
             cp -r src-tauri/icons/android/* src-tauri/gen/android/app/src/main/res/ || true
           fi
+          # Patch ic_launcher_background color to Xuan paper (#FAF6EE)
+          if [ -f "src-tauri/gen/android/app/src/main/res/values/colors.xml" ]; then
+            sed -i 's/<color name="ic_launcher_background">[^<]*<\/color>/<color name="ic_launcher_background">#FAF6EE<\/color>/g' src-tauri/gen/android/app/src/main/res/values/colors.xml
+          fi
           # Patch strings.xml so launcher icon defaults to Chinese "月帛" (or workflow_dispatch app_name)
           node -e '
             const fs = require("fs");
@@ -112,7 +116,12 @@ jobs:
                 );
               }
               if (!xml.includes("android:launchMode=")) {
-                xml = xml.replace("<activity", "<activity android:launchMode=\"singleTask\" android:windowSoftInputMode=\"adjustResize\"");
+                xml = xml.replace("<activity", "<activity android:launchMode=\"singleTask\"");
+              }
+              if (!xml.includes("android:windowSoftInputMode=")) {
+                xml = xml.replace("<activity", "<activity android:windowSoftInputMode=\"adjustResize\"");
+              } else {
+                xml = xml.replace(/android:windowSoftInputMode="[^"]*"/, "android:windowSoftInputMode=\"adjustResize\"");
               }
               if (!xml.includes("android:scheme=\"siluna\"")) {
                 const deepLinkFilters = `
@@ -248,6 +257,13 @@ jobs:
                   val imeInsets = rootInsets.getInsets(WindowInsetsCompat.Type.ime())
                   imePx = max(0, imeInsets.bottom)
                 }
+                val visibleRect = android.graphics.Rect()
+                window.decorView.getWindowVisibleDisplayFrame(visibleRect)
+                val decorHeight = window.decorView.height.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels
+                val frameDiff = max(0, decorHeight - visibleRect.bottom)
+                if (frameDiff > (100 * density).roundToInt()) {
+                  imePx = max(imePx, frameDiff)
+                }
               }
 
               runCatching {
@@ -280,21 +296,17 @@ jobs:
               val left = json.optInt("left", 0)
               val right = json.optInt("right", 0)
               val ime = json.optInt("ime", 0)
-              val js = """
-                (function() {
-                  var r = document.documentElement.style;
-                  r.setProperty('--safe-area-inset-top', '${top}px');
-                  r.setProperty('--safe-area-inset-bottom', '${bottom}px');
-                  r.setProperty('--safe-area-inset-left', '${left}px');
-                  r.setProperty('--safe-area-inset-right', '${right}px');
-                  r.setProperty('--keyboard-inset', '${ime}px');
-                  window.__SILUNA_KEYBOARD_INSET__ = ${ime};
-                  if (r.getPropertyValue('--safe-area-top') === '0px') {
-                    r.removeProperty('--safe-area-top');
-                  }
-                  window.dispatchEvent(new CustomEvent('siluna:safe-area-insets', { detail: ${json} }));
-                })();
-              """.trimIndent()
+              val js = "(function() {" +
+                "var r = document.documentElement.style;" +
+                "r.setProperty('--safe-area-inset-top', '" + top + "px');" +
+                "r.setProperty('--safe-area-inset-bottom', '" + bottom + "px');" +
+                "r.setProperty('--safe-area-inset-left', '" + left + "px');" +
+                "r.setProperty('--safe-area-inset-right', '" + right + "px');" +
+                "r.setProperty('--keyboard-inset', '" + ime + "px');" +
+                "window.__SILUNA_KEYBOARD_INSET__ = " + ime + ";" +
+                "if (r.getPropertyValue('--safe-area-top') === '0px') { r.removeProperty('--safe-area-top'); }" +
+                "window.dispatchEvent(new CustomEvent('siluna:safe-area-insets', { detail: " + json.toString() + " }));" +
+                "})();"
               wv.post {
                 runCatching { wv.evaluateJavascript(js, null) }
               }
@@ -400,8 +412,7 @@ jobs:
             private fun scanGalleryDirs() {
               val dirs = listOf(
                 File("/storage/emulated/0/Pictures/Siluna"),
-                File("/storage/emulated/0/DCIM/Siluna"),
-                File("/storage/emulated/0/Android/media/com.siluna.workbench/Pictures/Siluna")
+                File("/storage/emulated/0/DCIM/Siluna")
               )
               val files = dirs.flatMap { dir ->
                 if (dir.exists() && dir.isDirectory) {
@@ -434,11 +445,17 @@ jobs:
 
             override fun onCreate(savedInstanceState: Bundle?) {
               super.onCreate(savedInstanceState)
+              runCatching {
+                window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+              }
               forwardDeepLink(intent)
               runCatching {
                 ViewCompat.setOnApplyWindowInsetsListener(window.decorView) { v, insets ->
                   deliverSafeAreaInsets()
                   ViewCompat.onApplyWindowInsets(v, insets)
+                }
+                window.decorView.viewTreeObserver.addOnGlobalLayoutListener {
+                  deliverSafeAreaInsets()
                 }
               }
               val watchDirs = listOf(

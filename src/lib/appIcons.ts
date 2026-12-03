@@ -167,3 +167,60 @@ export function getAppIconPreset(id?: string | null): AppIconPreset {
   const normalized = normalizeAppIconId(id)
   return APP_ICON_PRESETS.find((item) => item.id === normalized) ?? APP_ICON_PRESETS[0]
 }
+
+const GLYPH_BG_HEX: Record<string, { fill: string; stroke: string }> = {
+  cinnabar: { fill: '#FAF6EE', stroke: '#E0D4C0' },
+  black: { fill: '#F6F5F1', stroke: '#DAD6CC' },
+  ivory: { fill: '#12151E', stroke: '#2A3040' },
+  indigo: { fill: '#F2F6FA', stroke: '#CCD8E6' },
+}
+
+export async function renderAppIconPngBytes(preset: AppIconPreset, size = 128): Promise<Uint8Array | null> {
+  if (typeof document === 'undefined') return null
+  return new Promise((resolve) => {
+    const img = new Image()
+    img.crossOrigin = 'anonymous'
+    img.onload = () => {
+      try {
+        const canvas = document.createElement('canvas')
+        canvas.width = size
+        canvas.height = size
+        const ctx = canvas.getContext('2d')
+        if (!ctx) {
+          resolve(null)
+          return
+        }
+        if (preset.isTransparentGlyph) {
+          const palette = GLYPH_BG_HEX[preset.id] ?? GLYPH_BG_HEX.cinnabar
+          const pad = Math.round(size * 0.06)
+          const box = size - pad * 2
+          const radius = Math.round(box * 0.225)
+          ctx.beginPath()
+          ctx.roundRect(pad, pad, box, box, radius)
+          ctx.fillStyle = palette.fill
+          ctx.fill()
+          ctx.lineWidth = Math.max(1.5, size * 0.015)
+          ctx.strokeStyle = palette.stroke
+          ctx.stroke()
+          const drawSize = Math.round(box * 0.78)
+          const offset = Math.round((size - drawSize) / 2)
+          ctx.drawImage(img, offset, offset, drawSize, drawSize)
+        } else {
+          ctx.drawImage(img, 0, 0, size, size)
+        }
+        canvas.toBlob((blob) => {
+          if (!blob) {
+            resolve(null)
+            return
+          }
+          blob.arrayBuffer().then((buf) => resolve(new Uint8Array(buf))).catch(() => resolve(null))
+        }, 'image/png')
+      } catch {
+        resolve(null)
+      }
+    }
+    img.onerror = () => resolve(null)
+    img.src = preset.src
+  })
+}
+

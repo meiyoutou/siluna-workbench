@@ -207,6 +207,10 @@ export interface AppSettings {
   homeBgPreset?: HomeBgPresetId
   /** 首页毛玻璃模糊程度（0~40px，默认 16px） */
   homeBgBlur?: number
+  /** 背景切换时是否使应用上栏和下栏也变透明（默认 false） */
+  homeBgTransparentBars?: boolean
+  /** 并发生成默认模式：'multiple' 为单纯多生成多张，'subtask' 为默认子任务（注入单图锁定指令） */
+  concurrencyMode?: 'multiple' | 'subtask'
   /** Lightroom Classic（传统版）文件下载命名与冲突策略 */
   fileNaming?: LightroomFileNamingSettings
   /** 外部 AI 唤醒链接打开后是否默认自动提交生图（默认 false：仅填入输入框） */
@@ -227,6 +231,8 @@ export interface TaskParams {
   moderation: 'auto' | 'low'
   n: number
   transparent_output: boolean
+  /** 是否启用按并发子任务逐张锁定参考图（一图一输出，注入单图锁定指令） */
+  subtask_lock?: boolean
 }
 
 export const DEFAULT_PARAMS: TaskParams = {
@@ -237,6 +243,7 @@ export const DEFAULT_PARAMS: TaskParams = {
   moderation: 'auto',
   n: 1,
   transparent_output: false,
+  subtask_lock: false,
 }
 
 // ===== 输入图片（UI 层面） =====

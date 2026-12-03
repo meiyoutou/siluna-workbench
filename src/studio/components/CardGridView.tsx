@@ -161,20 +161,30 @@ export const CardGridView: React.FC<CardGridViewProps> = ({
     useStore.getState().showToast('图片已复制，可在画布长按或右键粘贴', 'success');
   };
 
+  const downloadingIdsRef = React.useRef<Set<string>>(new Set());
+
   const handleDownload = async (artboard: Artboard) => {
     const ref = artboard.imageId || artboard.imageUrl
     if (!ref) return
-    const task = useStore.getState().tasks.find((item) => item.id === artboard.taskId)
-      ?? useStore.getState().tasks.find((item) => artboard.imageId && item.outputImages.includes(artboard.imageId))
-    const result = task && artboard.imageId
-      ? await downloadTaskImages(task, [artboard.imageId], { fileNameBase: artboard.prompt || artboard.title })
-      : await downloadImage(ref, artboard.prompt || artboard.title, artboard.imageIndex)
-    if (result.canceled) return
-    if (result.successCount) {
-      useStore.getState().showToast(withSaveLocation('下载成功', result.location), 'success')
-      return
+    if (downloadingIdsRef.current.has(ref)) return
+    downloadingIdsRef.current.add(ref)
+    try {
+      const task = useStore.getState().tasks.find((item) => item.id === artboard.taskId)
+        ?? useStore.getState().tasks.find((item) => artboard.imageId && item.outputImages.includes(artboard.imageId))
+      const result = task && artboard.imageId
+        ? await downloadTaskImages(task, [artboard.imageId], { fileNameBase: artboard.prompt || artboard.title })
+        : await downloadImage(ref, artboard.prompt || artboard.title, artboard.imageIndex)
+      if (result.canceled) return
+      if (result.successCount) {
+        useStore.getState().showToast(withSaveLocation('下载成功', result.location), 'success')
+        return
+      }
+      useStore.getState().showToast(getDownloadErrorMessage(result.error), 'error')
+    } finally {
+      window.setTimeout(() => {
+        downloadingIdsRef.current.delete(ref)
+      }, 500)
     }
-    useStore.getState().showToast(getDownloadErrorMessage(result.error), 'error')
   };
 
   return (

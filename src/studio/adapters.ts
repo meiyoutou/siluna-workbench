@@ -89,6 +89,7 @@ export function getGenerationParams(params: TaskParams, model: string): Generati
     transparent: params.transparent_output,
     compression: params.output_compression,
     filter: params.moderation === 'low' ? 'standard' : 'auto',
+    subtaskLock: Boolean(params.subtask_lock),
   }
 }
 
@@ -102,6 +103,7 @@ export function toTaskParams(params: GenerationParams): Partial<TaskParams> {
     output_compression: params.format === 'PNG' || localOnly ? null : params.compression ?? null,
     transparent_output: params.transparent,
     moderation: params.filter === 'standard' ? 'low' : 'auto',
+    subtask_lock: Boolean(params.subtaskLock),
   }
 }
 

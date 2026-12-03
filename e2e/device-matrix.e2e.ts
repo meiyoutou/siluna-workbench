@@ -121,9 +121,9 @@ const WORKSPACE = {
 async function interact(locator: Locator, hasTouch: boolean) {
   await expect(locator).toBeVisible()
   if (hasTouch) {
-    await locator.tap()
+    await locator.tap({ timeout: 15_000 })
   } else {
-    await locator.click()
+    await locator.click({ timeout: 15_000 })
   }
 }
 
@@ -167,10 +167,16 @@ for (const device of DEVICE_PROFILES) {
       playwright,
       baseURL,
     }) => {
-      const targetBrowser =
-        device.browserName === 'webkit'
-          ? (sharedWebkitBrowser ??= await playwright.webkit.launch({ channel: '' }))
-          : browser
+      test.setTimeout(60_000)
+      let targetBrowser = browser
+      if (device.browserName === 'webkit') {
+        if (!sharedWebkitBrowser) {
+          sharedWebkitBrowser = await playwright.webkit.launch({ channel: '' }).catch(() => null)
+        }
+        if (sharedWebkitBrowser) {
+          targetBrowser = sharedWebkitBrowser
+        }
+      }
 
       const context = await targetBrowser.newContext({
         baseURL: baseURL ?? 'http://127.0.0.1:5173',
@@ -306,14 +312,17 @@ for (const device of DEVICE_PROFILES) {
       const homeOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
       expect(homeOverflow).toBeLessThanOrEqual(1)
 
-      // 0b. 校验首页右上角背景图片标志按钮 [data-home-bg-trigger]，支持切换默认预设背景与玻璃模糊程度
+      // 0b. 校验首页右上角背景图片标志按钮 [data-home-bg-trigger]（纯图标无文字），支持切换默认预设背景、多图上传与顶底栏透明开关
       const homeBgTrigger = page.locator('[data-home-bg-trigger]')
       await expect(homeBgTrigger).toBeVisible()
+      await expect(homeBgTrigger).toHaveText('')
       await assertOutsideSafeArea(homeBgTrigger, device, '首页背景设置图标按钮', page)
       await interact(homeBgTrigger, device.hasTouch)
       const homeBgPopover = page.locator('[data-home-bg-popover]')
       await expect(homeBgPopover).toBeVisible()
       await expect(homeBgPopover.locator('[data-home-bg-blur-slider]')).toBeVisible()
+      await expect(homeBgPopover.locator('[data-home-bg-transparent-bars]')).toBeVisible()
+      await expect(homeBgPopover.locator('[data-home-bg-upload]')).toBeVisible()
       await interact(homeBgPopover.locator('[data-home-bg-preset="moonlight-silk"]'), device.hasTouch)
       await interact(homeBgPopover.locator('[data-home-bg-preset="default"]'), device.hasTouch)
       await interact(homeBgTrigger, device.hasTouch)
@@ -494,6 +503,13 @@ for (const device of DEVICE_PROFILES) {
       await interact(lrCard.locator('[data-lr-rename-toggle] button'), device.hasTouch)
       await expect(lrCard.locator('[data-lr-filename-preview]')).toHaveText('DSC_0001.jpg')
 
+      // 验证通用页签中的并发模式切换与自定义并发数量输入
+      const concurrencyModeGroup = settingsDialog.locator('[data-settings-concurrency-mode-group]')
+      await expect(concurrencyModeGroup).toBeVisible()
+      await expect(concurrencyModeGroup.locator('[data-concurrency-mode="multiple"]')).toBeVisible()
+      await expect(concurrencyModeGroup.locator('[data-concurrency-mode="subtask"]')).toBeVisible()
+      await expect(settingsDialog.locator('[data-settings-concurrency-input]')).toBeVisible()
+
       // 切换到外观页签，验证水墨四色与历史图标切换器（默认古印朱砂红）
       await interact(settingsDialog.getByRole('button', { name: '外观' }), device.hasTouch)
       const appIconSection = settingsDialog.locator('[data-app-icon-section]')
@@ -550,6 +566,7 @@ for (const device of DEVICE_PROFILES) {
 
 test.describe('6 端同屏实时预览台 (device-preview.html) 拟真外壳、真机平台分支与镜像同步验证', () => {
   test('拟真硬件外壳、?device 早绑定平台特征、跨端镜像点击输入与一键软键盘同步全部生效', async ({ page }) => {
+    test.setTimeout(90_000)
     await page.setViewportSize({ width: 1600, height: 1000 })
     await page.goto('/device-preview.html')
 

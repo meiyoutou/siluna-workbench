@@ -39,7 +39,9 @@ describe('studio adapters', () => {
       output_compression: null,
       transparent_output: true,
       moderation: 'auto',
+      subtask_lock: false,
     })
+    expect(toTaskParams({ ...params, subtaskLock: true }).subtask_lock).toBe(true)
   })
 
   it('builds a real artboard from a task output', () => {
