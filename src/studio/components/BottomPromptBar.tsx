@@ -10,12 +10,12 @@ import {
   X,
   Sliders,
   Layers,
-  Lock,
   Crosshair,
   BookmarkPlus,
   Sparkles,
 } from 'lucide-react';
 import { useCloseOnEscape } from '../../hooks/useCloseOnEscape';
+import { useViewportLayout } from '../../hooks/useViewportLayout';
 import type { GenerationParams, ReferenceImage } from '../types.ts';
 import type { Skill, SkillSlotValue } from '../../types';
 import { isImageModelConfigured } from '../../lib/apiProfiles';
@@ -115,14 +115,17 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
     }
   };
 
+  const viewportLayout = useViewportLayout();
+  const compactKeyboardOpen = compactMobile && viewportLayout.keyboardOpen;
   const [draggedRefIndex, setDraggedRefIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
   const [refContextMenu, setRefContextMenu] = useState<{ x: number; y: number; index: number; refItem: ReferenceImage } | null>(null);
-  const refLongPressRef = useRef<{ timer: number | null; startX: number; startY: number; triggered: boolean }>({
+  const refLongPressRef = useRef<{ timer: number | null; startX: number; startY: number; triggered: boolean; dragMoved: boolean }>({
     timer: null,
     startX: 0,
     startY: 0,
     triggered: false,
+    dragMoved: false,
   });
   const clearRefLongPress = () => {
     if (refLongPressRef.current.timer !== null) {
@@ -484,7 +487,7 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
         className="sr-only"
       />
 
-      {!isModelConfigured && (
+      {!isModelConfigured && !compactKeyboardOpen && (
         <div
           data-unconfigured-model-reminder
           className="pointer-events-auto mb-1.5 flex items-center justify-between gap-2 rounded-xl border border-amber-500/35 bg-amber-50/95 px-3 py-1.5 text-caption text-amber-900 shadow-xs backdrop-blur-md dark:border-amber-400/30 dark:bg-[#221c12]/95 dark:text-amber-200"
@@ -506,30 +509,32 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
       )}
 
       {/* Upward Drag Gripper Bar (Minimalist Monochrome, Touch + Mouse compatible) */}
-      <div
-        onPointerDown={(e) => {
-          e.preventDefault();
-          startDragYRef.current = e.clientY;
-          startPromptHeightRef.current = promptHeight;
-          setIsResizingPromptHeight(true);
-        }}
-        onMouseDown={(e) => {
-          e.preventDefault();
-          startDragYRef.current = e.clientY;
-          startPromptHeightRef.current = promptHeight;
-          setIsResizingPromptHeight(true);
-        }}
-        style={{ touchAction: 'none' }}
-        className="pointer-events-auto w-full h-[10px] cursor-row-resize hover:bg-black/[0.04] dark:hover:bg-white/[0.06] active:bg-black/[0.08] flex items-center justify-center transition-colors group mb-1"
-        title="按住向上拉伸提示词输入框"
-      >
-        <div className="w-8 h-[2.5px] rounded-full bg-black/15 dark:bg-white/20 group-hover:bg-black/40 dark:group-hover:bg-white/50 transition-colors"></div>
-      </div>
+      {!compactKeyboardOpen && (
+        <div
+          onPointerDown={(e) => {
+            e.preventDefault();
+            startDragYRef.current = e.clientY;
+            startPromptHeightRef.current = promptHeight;
+            setIsResizingPromptHeight(true);
+          }}
+          onMouseDown={(e) => {
+            e.preventDefault();
+            startDragYRef.current = e.clientY;
+            startPromptHeightRef.current = promptHeight;
+            setIsResizingPromptHeight(true);
+          }}
+          style={{ touchAction: 'none' }}
+          className="pointer-events-auto w-full h-[10px] cursor-row-resize hover:bg-black/[0.04] dark:hover:bg-white/[0.06] active:bg-black/[0.08] flex items-center justify-center transition-colors group mb-1"
+          title="按住向上拉伸提示词输入框"
+        >
+          <div className="w-8 h-[2.5px] rounded-full bg-black/15 dark:bg-white/20 group-hover:bg-black/40 dark:group-hover:bg-white/50 transition-colors"></div>
+        </div>
+      )}
 
       {/* Main Generative Prompt Card (Frosted Floating Acrylic Glass HUD, 12px rounded-xl) */}
       <div
         data-input-card
-        className={`pointer-events-auto relative flex flex-col gap-2 rounded-[20px] border p-3 shadow-[0_16px_40px_-6px_rgba(15,23,42,0.09),0_0_0_1px_rgba(15,23,42,0.03)] backdrop-blur-xl transition-all duration-150 focus-within:shadow-[0_20px_48px_rgba(15,23,42,0.13)] ${
+        className={`pointer-events-auto relative flex flex-col ${compactKeyboardOpen ? 'gap-1.5 p-2.5' : 'gap-2 p-3'} rounded-[20px] border shadow-[0_16px_40px_-6px_rgba(15,23,42,0.09),0_0_0_1px_rgba(15,23,42,0.03)] backdrop-blur-xl transition-all duration-150 focus-within:shadow-[0_20px_48px_rgba(15,23,42,0.13)] ${
           settings.homeBgTransparentBars
             ? 'border-black/[0.08] bg-white/75 backdrop-blur-2xl dark:border-white/[0.12] dark:bg-[#151824]/75'
             : 'border-black/[0.05] bg-white/95 dark:border-white/[0.08] dark:bg-[#151824]/95'
@@ -539,24 +544,8 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
         {referenceImages && referenceImages.length > 0 && (
           <div
             data-reference-shelf
-            className="flex flex-col gap-1.5 rounded-xl border border-black/[0.05] bg-black/[0.02] px-2.5 py-2 dark:border-white/[0.07] dark:bg-white/[0.03]"
+            className="flex flex-col rounded-xl border border-black/[0.05] bg-black/[0.02] px-2.5 py-1.5 dark:border-white/[0.07] dark:bg-white/[0.03]"
           >
-            <div className="flex items-center justify-between gap-2 text-caption text-slate-500 dark:text-slate-400">
-              <span className="truncate font-medium">
-                已添加 {referenceImages.length} 张参考图 · 左右滑动浏览 · 点击插入 @图N{referenceImages.length > 1 ? ' · 长按拖动排序' : ''}
-              </span>
-              {onClearReferenceImages && (
-                <button
-                  type="button"
-                  onClick={onClearReferenceImages}
-                  className="shrink-0 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-caption text-slate-500 hover:bg-black/[0.06] hover:text-slate-800 dark:text-slate-400 dark:hover:bg-white/[0.08] dark:hover:text-slate-200 transition cursor-pointer"
-                  title="清空全部参考图"
-                >
-                  <Trash2 className="w-3 h-3 stroke-[1.5]" />
-                  <span>清空参考图</span>
-                </button>
-              )}
-            </div>
             <div
               onWheel={(e) => {
                 if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
@@ -596,65 +585,54 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
                     clearRefLongPress();
                     clearTouchDragTimer();
                     refLongPressRef.current.triggered = false;
+                    refLongPressRef.current.dragMoved = false;
                     const stripEl = e.currentTarget.parentElement;
                     const isStripOverflowing = stripEl ? stripEl.scrollWidth > stripEl.clientWidth + 4 : false;
+                    const targetEl = e.currentTarget;
+                    const pointerId = e.pointerId;
+                    const { clientX, clientY } = e;
+                    const canReorder = Boolean(onReorderReferenceImages && referenceImages.length > 1);
+                    touchRefDragRef.current = {
+                      pointerId,
+                      startX: clientX,
+                      startY: clientY,
+                      fromIndex: canReorder ? idx : -1,
+                      overIndex: canReorder ? idx : -1,
+                      dragging: false,
+                      suppressClick: false,
+                    };
                     if (e.pointerType === 'touch') {
-                      const { clientX, clientY } = e;
                       refLongPressRef.current.startX = clientX;
                       refLongPressRef.current.startY = clientY;
                       refLongPressRef.current.timer = window.setTimeout(() => {
                         refLongPressRef.current.timer = null;
                         refLongPressRef.current.triggered = true;
-                        clearTouchDragTimer();
-                        touchRefDragRef.current.pointerId = -1;
-                        touchRefDragRef.current.dragging = false;
-                        setDraggedRefIndex(null);
-                        setDragOverIndex(null);
-                        setRefContextMenu({ x: clientX, y: clientY, index: idx, refItem: ref });
-                      }, 520);
-                    }
-                    if (!onReorderReferenceImages || referenceImages.length <= 1) {
-                      touchRefDragRef.current = {
-                        pointerId: e.pointerId,
-                        startX: e.clientX,
-                        startY: e.clientY,
-                        fromIndex: -1,
-                        overIndex: -1,
-                        dragging: false,
-                        suppressClick: false,
-                      };
-                      return;
-                    }
-                    touchRefDragRef.current = {
-                      pointerId: e.pointerId,
-                      startX: e.clientX,
-                      startY: e.clientY,
-                      fromIndex: idx,
-                      overIndex: idx,
-                      dragging: false,
-                      suppressClick: false,
-                    };
-                    if (e.pointerType === 'touch' && isStripOverflowing) {
-                      const targetEl = e.currentTarget;
-                      const pointerId = e.pointerId;
-                      touchDragTimerRef.current = window.setTimeout(() => {
-                        touchDragTimerRef.current = null;
-                        const st = touchRefDragRef.current;
-                        if (st.pointerId === pointerId && st.fromIndex === idx && !st.suppressClick) {
-                          st.dragging = true;
-                          setDraggedRefIndex(idx);
-                          setDragOverIndex(idx);
-                          try {
-                            navigator.vibrate?.(12);
-                            targetEl.setPointerCapture?.(pointerId);
-                          } catch {
-                            // ignore
-                          }
+                        refLongPressRef.current.dragMoved = false;
+                        try {
+                          navigator.vibrate?.(12);
+                        } catch {
+                          // ignore
                         }
-                      }, 220);
-                    } else {
+                        if (canReorder) {
+                          const st = touchRefDragRef.current;
+                          if (st.pointerId === pointerId && !st.suppressClick) {
+                            st.dragging = true;
+                            setDraggedRefIndex(idx);
+                            setDragOverIndex(idx);
+                            try {
+                              targetEl.setPointerCapture?.(pointerId);
+                            } catch {
+                              // ignore
+                            }
+                          }
+                        } else {
+                          setRefContextMenu({ x: clientX, y: clientY, index: idx, refItem: ref });
+                        }
+                      }, 300);
+                    }
+                    if (!(e.pointerType === 'touch' && isStripOverflowing) && canReorder) {
                       try {
-                        e.currentTarget.setPointerCapture?.(e.pointerId);
+                        targetEl.setPointerCapture?.(pointerId);
                       } catch {
                         // ignore in synthetic test environments
                       }
@@ -671,6 +649,13 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
                     if (refLongPressRef.current.timer !== null) {
                       if (Math.hypot(e.clientX - refLongPressRef.current.startX, e.clientY - refLongPressRef.current.startY) > 8) {
                         clearRefLongPress();
+                        const stripEl = e.currentTarget.parentElement;
+                        const isStripOverflowing = stripEl ? stripEl.scrollWidth > stripEl.clientWidth + 4 : false;
+                        if (e.pointerType === 'touch' && isStripOverflowing) {
+                          touchRefDragRef.current.pointerId = -1;
+                          touchRefDragRef.current.fromIndex = -1;
+                          return;
+                        }
                       }
                     }
                     const state = touchRefDragRef.current;
@@ -678,19 +663,20 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
                     const dx = Math.abs(e.clientX - state.startX);
                     const dy = Math.abs(e.clientY - state.startY);
                     if (!state.dragging) {
-                      if (touchDragTimerRef.current !== null) {
-                        if (movedDist > 8) {
-                          clearTouchDragTimer();
-                          state.pointerId = -1;
-                          state.fromIndex = -1;
+                      if (refLongPressRef.current.timer !== null) {
+                        const stripEl = e.currentTarget.parentElement;
+                        const isStripOverflowing = stripEl ? stripEl.scrollWidth > stripEl.clientWidth + 4 : false;
+                        if (e.pointerType === 'touch' && isStripOverflowing) {
+                          return;
                         }
-                        return;
                       }
                       if (dx < 6 || dy > dx) return;
                       clearRefLongPress();
                       state.dragging = true;
                       setDraggedRefIndex(state.fromIndex);
                       setDragOverIndex(state.fromIndex);
+                    } else if (movedDist > 8) {
+                      refLongPressRef.current.dragMoved = true;
                     }
                     const shelf = e.currentTarget.parentElement;
                     let hitEl = typeof document.elementFromPoint === 'function'
@@ -713,9 +699,22 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
                     }
                   }}
                   onPointerUp={(e) => {
+                    const wasLongPressTriggered = refLongPressRef.current.triggered;
+                    const wasLongPressMoved = refLongPressRef.current.dragMoved;
                     clearRefLongPress();
                     clearTouchDragTimer();
                     const state = touchRefDragRef.current;
+                    if (wasLongPressTriggered && !wasLongPressMoved) {
+                      state.suppressClick = true;
+                      state.pointerId = -1;
+                      state.fromIndex = -1;
+                      state.overIndex = -1;
+                      state.dragging = false;
+                      setDraggedRefIndex(null);
+                      setDragOverIndex(null);
+                      setRefContextMenu({ x: refLongPressRef.current.startX, y: refLongPressRef.current.startY, index: idx, refItem: ref });
+                      return;
+                    }
                     if (state.pointerId !== e.pointerId && !state.dragging) return;
                     if (state.dragging) {
                       state.suppressClick = true;
@@ -771,7 +770,7 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
                       if (!ref.missing) insertImageTag(ref.tagNumber);
                     }}
                     className={`w-[52px] h-[52px] rounded-xl overflow-hidden border border-black/15 dark:border-white/20 bg-black/5 dark:bg-white/5 shadow-sm relative ${ref.missing ? 'cursor-not-allowed' : 'cursor-pointer hover:scale-105 transition-all duration-150'}`}
-                    title={ref.missing ? `${ref.name}：画布素材已删除，请移除该参考图` : `点击在提示词插入 @图${ref.tagNumber} (${ref.name}) · 长按或右键更多操作 · 可左右拖动调整顺序`}
+                    title={ref.missing ? `${ref.name}：画布素材已删除，请移除该参考图` : `点击在提示词插入 @图${ref.tagNumber} (${ref.name}) · 长按可拖动排序或打开操作菜单`}
                   >
                     {ref.missing ? (
                       <div className="flex h-full w-full flex-col items-center justify-center gap-0.5 bg-black/[0.08] px-1 text-center text-caption leading-tight text-slate-500 dark:bg-white/[0.1] dark:text-slate-300">
@@ -800,7 +799,7 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
                         e.stopPropagation();
                         onRemoveReferenceImage(ref.id);
                       }}
-                      className={`absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-black/85 text-white hover:bg-red-600 flex items-center justify-center transition-opacity cursor-pointer shadow-xs text-caption ${
+                      className={`absolute top-0.5 right-0.5 z-10 w-4 h-4 rounded-full bg-black/85 text-white hover:bg-red-600 flex items-center justify-center transition-opacity cursor-pointer shadow-xs text-caption ${
                         isTouchDevice ? 'opacity-95' : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100'
                       }`}
                       title="移除该参考图"
@@ -826,7 +825,7 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
                 className="fixed z-[9999] w-40 rounded-xl border border-black/10 bg-white/98 p-1 text-caption shadow-2xl backdrop-blur-xl dark:border-white/10 dark:bg-[#1a1d28]/98"
                 style={{
                   left: Math.min(refContextMenu.x, window.innerWidth - 170),
-                  top: Math.max(8, Math.min(refContextMenu.y - 120, window.innerHeight - 160)),
+                  top: Math.max(8, Math.min(refContextMenu.y - 140, window.innerHeight - 210)),
                 }}
                 onPointerDown={(e) => e.stopPropagation()}
                 onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); }}
@@ -859,6 +858,34 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
                     <span>置顶设为图1</span>
                   </button>
                 )}
+                {refContextMenu.index > 0 && onReorderReferenceImages && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const fromIdx = refContextMenu.index;
+                      setRefContextMenu(null);
+                      moveReferenceImage(fromIdx, fromIdx - 1);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-slate-700 hover:bg-black/[0.05] dark:text-slate-200 dark:hover:bg-white/[0.08] cursor-pointer"
+                  >
+                    <ArrowRight className="w-3.5 h-3.5 rotate-180" />
+                    <span>前移一位</span>
+                  </button>
+                )}
+                {refContextMenu.index < referenceImages.length - 1 && onReorderReferenceImages && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const fromIdx = refContextMenu.index;
+                      setRefContextMenu(null);
+                      moveReferenceImage(fromIdx, fromIdx + 1);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-slate-700 hover:bg-black/[0.05] dark:text-slate-200 dark:hover:bg-white/[0.08] cursor-pointer"
+                  >
+                    <ArrowRight className="w-3.5 h-3.5" />
+                    <span>后移一位</span>
+                  </button>
+                )}
                 {onRemoveReferenceImage && (
                   <button
                     type="button"
@@ -888,18 +915,6 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
                 )}
               </div>
             )}
-          </div>
-        )}
-        {/* Clear prompt button if has text */}
-        {(prompt || activeSkill) && (
-          <div className="absolute top-2.5 right-2.5 z-10 text-slate-400">
-            <button
-              onClick={() => { onPromptChange(''); clearSkillChip(); }}
-              className="p-1 rounded-md hover:bg-black/5 dark:hover:bg-white/10 hover:text-slate-700 dark:hover:text-white transition cursor-pointer"
-              title="清空提示词"
-            >
-              <X className="w-3.5 h-3.5 stroke-[1.4]" />
-            </button>
           </div>
         )}
 
@@ -965,9 +980,21 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
                 className="p-1 pr-8 text-body-sm leading-relaxed font-sans text-slate-800 dark:text-slate-100"
               />
             )}
+            {hasAnyDraftInput && (
+              <button
+                type="button"
+                data-clear-all-input
+                onClick={handleClearAllInput}
+                className="absolute right-0.5 top-0.5 z-20 flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-rose-500 transition hover:bg-rose-500/10 hover:text-rose-600 dark:text-rose-400 dark:hover:bg-rose-500/15"
+                title="一键清空当前提示词、参考图与选定技能"
+                aria-label="一键清空"
+              >
+                <Trash2 className="h-3.5 w-3.5 stroke-[1.9]" />
+              </button>
+            )}
             <textarea
               ref={textareaRef}
-              style={{ height: `${promptHeight}px` }}
+              style={{ height: `${compactKeyboardOpen ? Math.min(promptHeight, 52) : promptHeight}px` }}
               value={prompt}
               maxLength={MAX_PROMPT_LENGTH}
               onChange={(e) => {
@@ -1037,7 +1064,7 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
               type="button"
               onClick={() => setMobileParamsExpanded((v) => !v)}
               aria-expanded={mobileParamsExpanded}
-              className="flex items-center gap-1.5 px-2.5 py-1 min-h-[32px] max-w-[65%] rounded-full bg-black/[0.04] dark:bg-white/[0.07] text-slate-700 dark:text-slate-200 text-caption font-medium transition cursor-pointer"
+              className="flex min-w-0 flex-1 items-center gap-1.5 px-2.5 py-1 min-h-[30px] max-w-[54%] rounded-full bg-black/[0.04] dark:bg-white/[0.07] text-slate-700 dark:text-slate-200 text-caption font-medium transition cursor-pointer"
               title="展开或收起生成参数"
             >
               <span className="truncate font-mono">
@@ -1163,14 +1190,14 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
                 )}
                 <ChevronDown className="w-3 h-3 text-slate-400 stroke-[1.8]" />
               </button>
-              <PopMenu open={activeDropdown === 'count'} anchorRef={countMenuRef} width={236} onClose={() => setActiveDropdown(null)}>
-                <div className="space-y-2.5 p-1.5" onPointerDown={(e) => e.stopPropagation()}>
+              <PopMenu open={activeDropdown === 'count'} anchorRef={countMenuRef} width={200} onClose={() => setActiveDropdown(null)}>
+                <div className="space-y-2 p-1.5" onPointerDown={(e) => e.stopPropagation()}>
                   <div>
                     <div className="text-caption font-semibold text-slate-800 dark:text-slate-100">
-                      自定义并发 / 生成数量
+                      并发生成数量
                     </div>
                     <div className="studio-text-micro text-slate-500 dark:text-slate-400">
-                      手动输入本次并发生成的图片张数 (1–50)
+                      输入本次生成张数 (1–50)
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5">
@@ -1213,46 +1240,6 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
                       className="h-8 w-full rounded-lg border border-black/15 bg-white px-2.5 text-center font-mono text-caption font-bold text-slate-900 outline-none focus:border-black dark:border-white/15 dark:bg-black/30 dark:text-white dark:focus:border-white"
                     />
                     <span className="shrink-0 text-caption font-medium text-slate-500 dark:text-slate-400">张</span>
-                  </div>
-
-                  <div className="border-t border-black/[0.06] pt-2 dark:border-white/[0.08]">
-                    <div className="mb-1.5 studio-text-micro font-semibold text-slate-700 dark:text-slate-200">
-                      并发执行模式（可选单图锁定）
-                    </div>
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <button
-                        type="button"
-                        data-subtask-lock-option="multiple"
-                        onClick={() => setParams({ ...params, subtaskLock: false })}
-                        className={`flex items-center justify-center gap-1 rounded-lg border px-2 py-1.5 studio-text-micro font-medium transition cursor-pointer ${
-                          !params.subtaskLock
-                            ? 'border-black bg-black text-white dark:border-white dark:bg-white dark:text-black'
-                            : 'border-black/10 bg-black/[0.03] text-slate-700 hover:bg-black/[0.06] dark:border-white/10 dark:bg-white/[0.05] dark:text-slate-200'
-                        }`}
-                      >
-                        <Layers className="h-3 w-3 shrink-0" />
-                        <span>单纯多生成</span>
-                      </button>
-                      <button
-                        type="button"
-                        data-subtask-lock-option="subtask"
-                        data-subtask-lock-toggle
-                        onClick={() => setParams({ ...params, subtaskLock: !params.subtaskLock })}
-                        className={`flex items-center justify-center gap-1 rounded-lg border px-2 py-1.5 studio-text-micro font-medium transition cursor-pointer ${
-                          params.subtaskLock
-                            ? 'border-black bg-black text-white dark:border-white dark:bg-white dark:text-black'
-                            : 'border-black/10 bg-black/[0.03] text-slate-700 hover:bg-black/[0.06] dark:border-white/10 dark:bg-white/[0.05] dark:text-slate-200'
-                        }`}
-                      >
-                        <Lock className="h-3 w-3 shrink-0" />
-                        <span>子任务单图锁定</span>
-                      </button>
-                    </div>
-                    <p className="mt-1.5 studio-text-micro leading-relaxed text-slate-500 dark:text-slate-400">
-                      {params.subtaskLock
-                        ? '已开启：每个并发子任务传入全部参考图，并注入专属「第 i 张单图锁定指令」，严禁输出四宫格/拼图。'
-                        : '当前为单纯并发多生成多张；如需多参考图逐张独立输出，请切换为「子任务单图锁定」。'}
-                    </p>
                   </div>
                 </div>
               </PopMenu>
@@ -1402,21 +1389,8 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
             </div>
           </div>
 
-          {/* Right Action Buttons: [一键清空], [+] Upload Reference, [◨] Canvas Pick, [✦] Skill, [↑] Generate */}
+          {/* Right Action Buttons: [+] Upload Reference, [◨] Canvas Pick, [✦] Skill, [↑] Generate */}
           <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1.5 pl-1 sm:shrink-0 sm:flex-nowrap">
-            {hasAnyDraftInput && (
-              <button
-                type="button"
-                data-clear-all-input
-                onClick={handleClearAllInput}
-                className="h-6 px-2 rounded-full bg-rose-500/[0.09] hover:bg-rose-500/[0.16] dark:bg-rose-500/[0.15] dark:hover:bg-rose-500/[0.24] text-rose-600 dark:text-rose-300 flex items-center justify-center gap-1 text-caption font-medium transition cursor-pointer"
-                title="一键清空当前提示词、参考图与选定技能"
-                aria-label="一键清空"
-              >
-                <Trash2 className="w-3 h-3 stroke-[1.8]" />
-                <span>一键清空</span>
-              </button>
-            )}
             {/* [+] Button: Trigger reference image upload via native label association for reliable mobile WebView activation */}
             <label
               htmlFor="bottom-prompt-ref-upload"

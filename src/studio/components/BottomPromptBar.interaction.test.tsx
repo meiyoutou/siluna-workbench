@@ -109,7 +109,7 @@ describe('BottomPromptBar 下拉交互（防 BUG-01 回归）', () => {
     expect(onParamsChange.mock.calls[0][0]).toMatchObject({ quality: 'high' })
   })
 
-  it('尺寸 / 数量（自定义数字输入与子任务单图锁定） / 更多面板的选项都能正常生效', () => {
+  it('尺寸 / 数量（仅支持输入数量，不在此处调整两种并发模式） / 更多面板的选项都能正常生效', () => {
     act(() => mouse(capsule('尺寸'), 'click'))
     const ratio = menuItems().find((el) => el.textContent?.trim() === '1:1')
     expect(ratio).toBeTruthy()
@@ -125,6 +125,7 @@ describe('BottomPromptBar 下拉交互（防 BUG-01 回归）', () => {
     act(() => mouse(capsule('数量'), 'click'))
     const countInput = openMenu().querySelector<HTMLInputElement>('[data-count-input]')
     expect(countInput).toBeTruthy()
+    expect(openMenu().querySelector('[data-subtask-lock-toggle]')).toBeNull()
     act(() => {
       const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set
       setter?.call(countInput!, '4')
@@ -132,16 +133,6 @@ describe('BottomPromptBar 下拉交互（防 BUG-01 回归）', () => {
       countInput!.dispatchEvent(new Event('change', { bubbles: true }))
     })
     expect(onParamsChange.mock.calls[onParamsChange.mock.calls.length - 1]?.[0]).toMatchObject({ count: 4 })
-
-    const subtaskToggle = openMenu().querySelector<HTMLButtonElement>('[data-subtask-lock-toggle]')
-    expect(subtaskToggle).toBeTruthy()
-    act(() => {
-      mouse(subtaskToggle!, 'pointerdown')
-      mouse(subtaskToggle!, 'mousedown')
-      mouse(subtaskToggle!, 'mouseup')
-      mouse(subtaskToggle!, 'click')
-    })
-    expect(onParamsChange.mock.calls[onParamsChange.mock.calls.length - 1]?.[0]).toMatchObject({ subtaskLock: true })
 
     act(() => mouse(capsule('更多'), 'click'))
     const webp = menuItems().find((el) => el.textContent?.trim() === 'WebP')

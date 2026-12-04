@@ -23,7 +23,7 @@ async function dispatchSingleProviderCall(opts: CallApiOptions): Promise<CallApi
 export async function callImageApi(opts: CallApiOptions): Promise<CallApiResult> {
   const count = Math.max(1, Math.min(50, opts.params.n || 1))
   const useSubtaskLock = Boolean(
-    opts.params.subtask_lock ?? (opts.settings.concurrencyMode === 'subtask' && count > 1),
+    opts.settings.concurrencyMode === 'subtask' ? count > 1 : opts.params.subtask_lock,
   )
 
   if (useSubtaskLock && (count > 1 || opts.inputImageDataUrls.length > 0)) {

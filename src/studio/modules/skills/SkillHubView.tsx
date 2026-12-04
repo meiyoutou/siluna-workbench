@@ -664,13 +664,18 @@ export const SkillHubView: React.FC<SkillHubViewProps> = ({
                           {skill.categoryLabel}
                         </span>
                       </div>
-                      <p className="text-caption text-slate-400 dark:text-slate-500 line-clamp-1">
+                      <p
+                        data-skill-card-description
+                        onPointerDown={(e) => clearSkillLongPress()}
+                        onWheel={(e) => e.stopPropagation()}
+                        className="max-h-[42px] overflow-y-auto overscroll-contain touch-pan-y text-caption leading-snug text-slate-400 dark:text-slate-500"
+                      >
                         {skill.description}
                       </p>
                     </div>
 
                     <div className="flex items-center gap-1 shrink-0">
-                      <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                      <div className="flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition-opacity">
                         {isCustom && (
                           <button
                             type="button"
@@ -732,8 +737,13 @@ export const SkillHubView: React.FC<SkillHubViewProps> = ({
                     </div>
                   </div>
 
-                  {/* Row 2: Full-Width Structured Prompt Instruction Block */}
-                  <div className="rounded-xl bg-[#f7f8fb] dark:bg-black/30 border border-black/[0.04] dark:border-white/[0.06] px-3.5 py-2.5 text-caption leading-relaxed text-slate-700 dark:text-slate-300 line-clamp-4">
+                  {/* Row 2: Full-Width Structured Prompt Instruction Block (Scrollable) */}
+                  <div
+                    data-skill-card-formula
+                    onPointerDown={() => clearSkillLongPress()}
+                    onWheel={(e) => e.stopPropagation()}
+                    className="max-h-[96px] overflow-y-auto overscroll-contain touch-pan-y rounded-xl bg-[#f7f8fb] dark:bg-black/30 border border-black/[0.04] dark:border-white/[0.06] px-3.5 py-2.5 text-caption leading-relaxed text-slate-700 dark:text-slate-300"
+                  >
                     {renderFormulaWithVariables(skill.promptTemplate)}
                   </div>
 

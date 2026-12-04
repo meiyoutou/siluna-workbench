@@ -167,6 +167,7 @@ jobs:
           import android.webkit.JavascriptInterface
           import android.webkit.WebView
           import androidx.core.view.ViewCompat
+          import androidx.core.view.WindowCompat
           import androidx.core.view.WindowInsetsCompat
           import org.json.JSONObject
           import java.io.File
@@ -243,10 +244,12 @@ jobs:
               var leftPx = 0
               var rightPx = 0
               var imePx = 0
+              var hasRootInsets = false
 
               runCatching {
                 val rootInsets = ViewCompat.getRootWindowInsets(window.decorView)
                 if (rootInsets != null) {
+                  hasRootInsets = true
                   val mask = WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
                   val vis = rootInsets.getInsets(mask)
                   val ign = rootInsets.getInsetsIgnoringVisibility(mask)
@@ -273,7 +276,24 @@ jobs:
                 }
               }
 
-              val topDp = max(defaultTopDp, (topPx / density).roundToInt())
+              var webViewOffsetY = 0
+              runCatching {
+                val wv = appWebView
+                if (wv != null && wv.isAttachedToWindow) {
+                  val loc = IntArray(2)
+                  wv.getLocationOnScreen(loc)
+                  if (loc[1] > 0) {
+                    webViewOffsetY = loc[1]
+                  }
+                }
+              }
+
+              val effectiveTopPx = max(0, topPx - webViewOffsetY)
+              val topDp = if (webViewOffsetY > 0 || hasRootInsets) {
+                max(0, (effectiveTopPx / density).roundToInt())
+              } else {
+                max(defaultTopDp, (effectiveTopPx / density).roundToInt())
+              }
               val bottomDp = max(defaultBottomDp, (bottomPx / density).roundToInt())
               val leftDp = max(0, (leftPx / density).roundToInt())
               val rightDp = max(0, (rightPx / density).roundToInt())
@@ -387,6 +407,17 @@ jobs:
               fun installApk(apkPath: String): Boolean {
                 return triggerPackageInstallSession(apkPath.trim())
               }
+
+              @JavascriptInterface
+              fun setSystemBarStyle(darkIcons: Boolean) {
+                runOnUiThread {
+                  runCatching {
+                    val controller = WindowCompat.getInsetsController(window, window.decorView)
+                    controller.isAppearanceLightStatusBars = darkIcons
+                    controller.isAppearanceLightNavigationBars = darkIcons
+                  }
+                }
+              }
             }
 
             private fun forwardDeepLink(intent: Intent?) {
@@ -446,6 +477,12 @@ jobs:
             override fun onCreate(savedInstanceState: Bundle?) {
               super.onCreate(savedInstanceState)
               runCatching {
+                WindowCompat.setDecorFitsSystemWindows(window, false)
+                window.statusBarColor = android.graphics.Color.TRANSPARENT
+                window.navigationBarColor = android.graphics.Color.TRANSPARENT
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                  window.isNavigationBarContrastEnforced = false
+                }
                 window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
               }
               forwardDeepLink(intent)

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { AlertCircle, ArrowRight, ArrowUp, BookmarkPlus, Check, ChevronDown, Image as ImageIcon, Layers, Lock, Plus, RotateCcw, Sparkles, Trash2, Upload, X } from 'lucide-react'
+import { AlertCircle, ArrowRight, ArrowUp, BookmarkPlus, Check, ChevronDown, Image as ImageIcon, Plus, RotateCcw, Sparkles, Trash2, Upload, X } from 'lucide-react'
 import { useCloseOnEscape } from '../../hooks/useCloseOnEscape'
 import { useViewportLayout } from '../../hooks/useViewportLayout'
 import type { GenerationParams } from '../types'
@@ -108,11 +108,12 @@ export function HomeHubView({
   const [draggedRefIndex, setDraggedRefIndex] = useState<number | null>(null)
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null)
   const [refContextMenu, setRefContextMenu] = useState<{ x: number; y: number; index: number } | null>(null)
-  const refLongPressRef = useRef<{ timer: number | null; startX: number; startY: number; triggered: boolean }>({
+  const refLongPressRef = useRef<{ timer: number | null; startX: number; startY: number; triggered: boolean; dragMoved: boolean }>({
     timer: null,
     startX: 0,
     startY: 0,
     triggered: false,
+    dragMoved: false,
   })
   const clearRefLongPress = () => {
     if (refLongPressRef.current.timer !== null) {
@@ -997,22 +998,8 @@ export function HomeHubView({
           {inputImages.length > 0 && (
             <div
               data-home-reference-shelf
-              className="flex flex-col gap-1.5 rounded-xl border border-black/[0.05] bg-black/[0.02] px-3 py-2 dark:border-white/[0.07] dark:bg-white/[0.03]"
+              className="flex flex-col rounded-xl border border-black/[0.05] bg-black/[0.02] px-2.5 py-2 dark:border-white/[0.07] dark:bg-white/[0.03]"
             >
-              <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-                <span className="truncate font-medium">
-                  已添加 {inputImages.length} 张参考图 · 左右滑动浏览 · 点击插入 @图N{inputImages.length > 1 ? ' · 长按拖动排序' : ''}
-                </span>
-                <button
-                  type="button"
-                  onClick={clearInputImages}
-                  className="shrink-0 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-slate-500 hover:bg-black/[0.06] hover:text-slate-800 dark:text-slate-400 dark:hover:bg-white/[0.08] dark:hover:text-slate-200 transition cursor-pointer"
-                  title="清空全部参考图"
-                >
-                  <Trash2 className="w-3 h-3 stroke-[1.5]" />
-                  <span>清空参考图</span>
-                </button>
-              </div>
               <div
                 onWheel={(e) => {
                   if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
@@ -1051,65 +1038,53 @@ export function HomeHubView({
                       clearRefLongPress()
                       clearTouchDragTimer()
                       refLongPressRef.current.triggered = false
+                      refLongPressRef.current.dragMoved = false
                       const stripEl = e.currentTarget.parentElement
                       const isStripOverflowing = stripEl ? stripEl.scrollWidth > stripEl.clientWidth + 4 : false
+                      const targetEl = e.currentTarget
+                      const pointerId = e.pointerId
+                      const { clientX, clientY } = e
+                      touchRefDragRef.current = {
+                        pointerId,
+                        startX: clientX,
+                        startY: clientY,
+                        fromIndex: inputImages.length > 1 ? idx : -1,
+                        overIndex: inputImages.length > 1 ? idx : -1,
+                        dragging: false,
+                        suppressClick: false,
+                      }
                       if (e.pointerType === 'touch') {
-                        const { clientX, clientY } = e
                         refLongPressRef.current.startX = clientX
                         refLongPressRef.current.startY = clientY
                         refLongPressRef.current.timer = window.setTimeout(() => {
                           refLongPressRef.current.timer = null
                           refLongPressRef.current.triggered = true
-                          clearTouchDragTimer()
-                          touchRefDragRef.current.pointerId = -1
-                          touchRefDragRef.current.dragging = false
-                          setDraggedRefIndex(null)
-                          setDragOverIndex(null)
-                          setRefContextMenu({ x: clientX, y: clientY, index: idx })
-                        }, 520)
-                      }
-                      if (inputImages.length <= 1) {
-                        touchRefDragRef.current = {
-                          pointerId: e.pointerId,
-                          startX: e.clientX,
-                          startY: e.clientY,
-                          fromIndex: -1,
-                          overIndex: -1,
-                          dragging: false,
-                          suppressClick: false,
-                        }
-                        return
-                      }
-                      touchRefDragRef.current = {
-                        pointerId: e.pointerId,
-                        startX: e.clientX,
-                        startY: e.clientY,
-                        fromIndex: idx,
-                        overIndex: idx,
-                        dragging: false,
-                        suppressClick: false,
-                      }
-                      if (e.pointerType === 'touch' && isStripOverflowing) {
-                        const targetEl = e.currentTarget
-                        const pointerId = e.pointerId
-                        touchDragTimerRef.current = window.setTimeout(() => {
-                          touchDragTimerRef.current = null
-                          const st = touchRefDragRef.current
-                          if (st.pointerId === pointerId && st.fromIndex === idx && !st.suppressClick) {
-                            st.dragging = true
-                            setDraggedRefIndex(idx)
-                            setDragOverIndex(idx)
-                            try {
-                              navigator.vibrate?.(12)
-                              targetEl.setPointerCapture?.(pointerId)
-                            } catch {
-                              // ignore
-                            }
+                          refLongPressRef.current.dragMoved = false
+                          try {
+                            navigator.vibrate?.(12)
+                          } catch {
+                            // ignore
                           }
-                        }, 220)
-                      } else {
+                          if (inputImages.length > 1) {
+                            const st = touchRefDragRef.current
+                            if (st.pointerId === pointerId && !st.suppressClick) {
+                              st.dragging = true
+                              setDraggedRefIndex(idx)
+                              setDragOverIndex(idx)
+                              try {
+                                targetEl.setPointerCapture?.(pointerId)
+                              } catch {
+                                // ignore
+                              }
+                            }
+                          } else {
+                            setRefContextMenu({ x: clientX, y: clientY, index: idx })
+                          }
+                        }, 300)
+                      }
+                      if (!(e.pointerType === 'touch' && isStripOverflowing) && inputImages.length > 1) {
                         try {
-                          e.currentTarget.setPointerCapture?.(e.pointerId)
+                          targetEl.setPointerCapture?.(pointerId)
                         } catch {
                           // ignore in synthetic test environments
                         }
@@ -1126,6 +1101,13 @@ export function HomeHubView({
                       if (refLongPressRef.current.timer !== null) {
                         if (Math.hypot(e.clientX - refLongPressRef.current.startX, e.clientY - refLongPressRef.current.startY) > 8) {
                           clearRefLongPress()
+                          const stripEl = e.currentTarget.parentElement
+                          const isStripOverflowing = stripEl ? stripEl.scrollWidth > stripEl.clientWidth + 4 : false
+                          if (e.pointerType === 'touch' && isStripOverflowing) {
+                            touchRefDragRef.current.pointerId = -1
+                            touchRefDragRef.current.fromIndex = -1
+                            return
+                          }
                         }
                       }
                       const state = touchRefDragRef.current
@@ -1133,19 +1115,20 @@ export function HomeHubView({
                       const dx = Math.abs(e.clientX - state.startX)
                       const dy = Math.abs(e.clientY - state.startY)
                       if (!state.dragging) {
-                        if (touchDragTimerRef.current !== null) {
-                          if (movedDist > 8) {
-                            clearTouchDragTimer()
-                            state.pointerId = -1
-                            state.fromIndex = -1
+                        if (refLongPressRef.current.timer !== null) {
+                          const stripEl = e.currentTarget.parentElement
+                          const isStripOverflowing = stripEl ? stripEl.scrollWidth > stripEl.clientWidth + 4 : false
+                          if (e.pointerType === 'touch' && isStripOverflowing) {
+                            return
                           }
-                          return
                         }
                         if (dx < 6 || dy > dx) return
                         clearRefLongPress()
                         state.dragging = true
                         setDraggedRefIndex(state.fromIndex)
                         setDragOverIndex(state.fromIndex)
+                      } else if (movedDist > 8) {
+                        refLongPressRef.current.dragMoved = true
                       }
                       const shelf = e.currentTarget.parentElement
                       let hitEl = typeof document.elementFromPoint === 'function'
@@ -1168,9 +1151,22 @@ export function HomeHubView({
                       }
                     }}
                     onPointerUp={(e) => {
+                      const wasLongPressTriggered = refLongPressRef.current.triggered
+                      const wasLongPressMoved = refLongPressRef.current.dragMoved
                       clearRefLongPress()
                       clearTouchDragTimer()
                       const state = touchRefDragRef.current
+                      if (wasLongPressTriggered && !wasLongPressMoved) {
+                        state.suppressClick = true
+                        state.pointerId = -1
+                        state.fromIndex = -1
+                        state.overIndex = -1
+                        state.dragging = false
+                        setDraggedRefIndex(null)
+                        setDragOverIndex(null)
+                        setRefContextMenu({ x: refLongPressRef.current.startX, y: refLongPressRef.current.startY, index: idx })
+                        return
+                      }
                       if (state.pointerId !== e.pointerId && !state.dragging) return
                       if (state.dragging) {
                         state.suppressClick = true
@@ -1225,7 +1221,7 @@ export function HomeHubView({
                         insertImageTag(idx + 1)
                       }}
                       className="w-[52px] h-[52px] rounded-xl overflow-hidden border border-black/15 dark:border-white/20 bg-black/5 dark:bg-white/5 shadow-sm relative cursor-pointer hover:scale-105 transition-all duration-150"
-                      title={`点击在提示词插入 @图${idx + 1} · 长按或右键更多操作 · 可左右拖动调整顺序`}
+                      title={`点击在提示词插入 @图${idx + 1} · 长按可拖动排序或打开操作菜单`}
                     >
                       <img
                         src={img.dataUrl}
@@ -1243,7 +1239,7 @@ export function HomeHubView({
                         e.stopPropagation()
                         removeInputImage(idx)
                       }}
-                      className={`absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-black/85 text-white hover:bg-red-600 flex items-center justify-center transition-opacity cursor-pointer shadow-xs text-caption ${
+                      className={`absolute top-0.5 right-0.5 z-10 w-4 h-4 rounded-full bg-black/85 text-white hover:bg-red-600 flex items-center justify-center transition-opacity cursor-pointer shadow-xs text-caption ${
                         isTouchDevice ? 'opacity-95' : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100'
                       }`}
                       title="移除该参考图"
@@ -1266,7 +1262,7 @@ export function HomeHubView({
                   className="fixed z-[9999] w-40 rounded-xl border border-black/10 bg-white/98 p-1 text-caption shadow-2xl backdrop-blur-xl dark:border-white/10 dark:bg-[#1a1d28]/98"
                   style={{
                     left: Math.min(refContextMenu.x, window.innerWidth - 170),
-                    top: Math.max(8, Math.min(refContextMenu.y - 120, window.innerHeight - 160)),
+                    top: Math.max(8, Math.min(refContextMenu.y - 140, window.innerHeight - 210)),
                   }}
                   onPointerDown={(e) => e.stopPropagation()}
                   onContextMenu={(e) => { e.preventDefault(); e.stopPropagation() }}
@@ -1295,6 +1291,34 @@ export function HomeHubView({
                     >
                       <ArrowUp className="w-3.5 h-3.5" />
                       <span>置顶设为图1</span>
+                    </button>
+                  )}
+                  {refContextMenu.index > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const fromIdx = refContextMenu.index
+                        setRefContextMenu(null)
+                        moveInputImage(fromIdx, fromIdx - 1)
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-slate-700 hover:bg-black/[0.05] dark:text-slate-200 dark:hover:bg-white/[0.08] cursor-pointer"
+                    >
+                      <ArrowRight className="w-3.5 h-3.5 rotate-180" />
+                      <span>前移一位</span>
+                    </button>
+                  )}
+                  {refContextMenu.index < inputImages.length - 1 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const fromIdx = refContextMenu.index
+                        setRefContextMenu(null)
+                        moveInputImage(fromIdx, fromIdx + 1)
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-slate-700 hover:bg-black/[0.05] dark:text-slate-200 dark:hover:bg-white/[0.08] cursor-pointer"
+                    >
+                      <ArrowRight className="w-3.5 h-3.5" />
+                      <span>后移一位</span>
                     </button>
                   )}
                   <button
@@ -1387,8 +1411,20 @@ export function HomeHubView({
               <PromptMentionOverlay
                 prompt={prompt}
                 scrollTop={promptScrollTop}
-                className="p-1 text-[15px] leading-relaxed text-slate-900 dark:text-slate-100"
+                className={`p-1 ${hasAnyDraftInput ? 'pr-8' : ''} text-[15px] leading-relaxed text-slate-900 dark:text-slate-100`}
               />
+            )}
+            {hasAnyDraftInput && (
+              <button
+                type="button"
+                data-clear-all-input
+                onClick={handleClearAllInput}
+                className="absolute right-0.5 top-0.5 z-20 flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-rose-500 transition hover:bg-rose-500/10 hover:text-rose-600 dark:text-rose-400 dark:hover:bg-rose-500/15"
+                title="一键清空当前提示词、参考图与选定技能"
+                aria-label="一键清空"
+              >
+                <Trash2 className="h-3.5 w-3.5 stroke-[1.9]" />
+              </button>
             )}
             <textarea
               ref={textareaRef}
@@ -1475,7 +1511,7 @@ export function HomeHubView({
               }}
               rows={viewportLayout.keyboardOpen && viewportLayout.isPhone ? 2 : 3}
               placeholder="描述你想要的画面，例如：清晨的玻璃中庭，斜射天光，极简建筑摄影，8K 细节…"
-              className={`relative z-10 w-full resize-none overflow-y-auto border-none bg-transparent p-1 text-[15px] leading-relaxed caret-slate-900 outline-none placeholder-slate-400 no-scrollbar dark:caret-slate-100 ${
+              className={`relative z-10 w-full resize-none overflow-y-auto border-none bg-transparent p-1 ${hasAnyDraftInput ? 'pr-8' : ''} text-[15px] leading-relaxed caret-slate-900 outline-none placeholder-slate-400 no-scrollbar dark:caret-slate-100 ${
                 showMentionOverlay ? 'text-transparent' : 'text-slate-900 dark:text-slate-100'
               }`}
               autoFocus={!isTouchDevice}
@@ -1575,14 +1611,14 @@ export function HomeHubView({
                   )}
                   <ChevronDown className="h-3 w-3 text-slate-400" />
                 </button>
-                <PopMenu open={activeMenu === 'count'} anchorRef={countRef} width={236} onClose={() => setActiveMenu(null)}>
-                  <div className="space-y-2.5 p-1.5" onPointerDown={(e) => e.stopPropagation()}>
+                <PopMenu open={activeMenu === 'count'} anchorRef={countRef} width={200} onClose={() => setActiveMenu(null)}>
+                  <div className="space-y-2 p-1.5" onPointerDown={(e) => e.stopPropagation()}>
                     <div>
                       <div className="text-caption font-semibold text-slate-800 dark:text-slate-100">
-                        自定义并发 / 生成数量
+                        并发生成数量
                       </div>
                       <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                        手动输入本次并发生成的图片张数 (1–50)
+                        输入本次生成张数 (1–50)
                       </div>
                     </div>
                     <div className="flex items-center gap-1.5">
@@ -1625,46 +1661,6 @@ export function HomeHubView({
                         className="h-8 w-full rounded-lg border border-black/15 bg-white px-2.5 text-center font-mono text-caption font-bold text-slate-900 outline-none focus:border-black dark:border-white/15 dark:bg-black/30 dark:text-white dark:focus:border-white"
                       />
                       <span className="shrink-0 text-caption font-medium text-slate-500 dark:text-slate-400">张</span>
-                    </div>
-
-                    <div className="border-t border-black/[0.06] pt-2 dark:border-white/[0.08]">
-                      <div className="mb-1.5 text-[11px] font-semibold text-slate-700 dark:text-slate-200">
-                        并发执行模式（可选单图锁定）
-                      </div>
-                      <div className="grid grid-cols-2 gap-1.5">
-                        <button
-                          type="button"
-                          data-subtask-lock-option="multiple"
-                          onClick={() => onParamsChange({ ...params, subtaskLock: false })}
-                          className={`flex items-center justify-center gap-1 rounded-lg border px-2 py-1.5 text-[11px] font-medium transition cursor-pointer ${
-                            !params.subtaskLock
-                              ? 'border-black bg-black text-white dark:border-white dark:bg-white dark:text-black'
-                              : 'border-black/10 bg-black/[0.03] text-slate-700 hover:bg-black/[0.06] dark:border-white/10 dark:bg-white/[0.05] dark:text-slate-200'
-                          }`}
-                        >
-                          <Layers className="h-3 w-3 shrink-0" />
-                          <span>单纯多生成</span>
-                        </button>
-                        <button
-                          type="button"
-                          data-subtask-lock-option="subtask"
-                          data-subtask-lock-toggle
-                          onClick={() => onParamsChange({ ...params, subtaskLock: !params.subtaskLock })}
-                          className={`flex items-center justify-center gap-1 rounded-lg border px-2 py-1.5 text-[11px] font-medium transition cursor-pointer ${
-                            params.subtaskLock
-                              ? 'border-black bg-black text-white dark:border-white dark:bg-white dark:text-black'
-                              : 'border-black/10 bg-black/[0.03] text-slate-700 hover:bg-black/[0.06] dark:border-white/10 dark:bg-white/[0.05] dark:text-slate-200'
-                          }`}
-                        >
-                          <Lock className="h-3 w-3 shrink-0" />
-                          <span>子任务单图锁定</span>
-                        </button>
-                      </div>
-                      <p className="mt-1.5 text-[10.5px] leading-relaxed text-slate-500 dark:text-slate-400">
-                        {params.subtaskLock
-                          ? '已开启：每个并发子任务传入全部参考图，并注入专属「第 i 张单图锁定指令」，严禁输出四宫格/拼图。'
-                          : '当前为单纯并发多生成多张；如需多参考图逐张独立输出，请切换为「子任务单图锁定」。'}
-                      </p>
                     </div>
                   </div>
                 </PopMenu>
@@ -1758,19 +1754,6 @@ export function HomeHubView({
             </div>
 
             <div className="flex w-full flex-wrap items-center justify-end gap-1.5 sm:w-auto sm:shrink-0 sm:flex-nowrap sm:gap-2">
-            {hasAnyDraftInput && (
-              <button
-                type="button"
-                data-clear-all-input
-                onClick={handleClearAllInput}
-                className="flex h-9 shrink-0 cursor-pointer items-center gap-1 rounded-full bg-rose-500/[0.08] px-2.5 text-caption font-medium text-rose-600 transition hover:bg-rose-500/[0.15] dark:bg-rose-500/[0.14] dark:text-rose-300 dark:hover:bg-rose-500/[0.22] sm:px-3"
-                title="一键清空当前提示词、参考图与选定技能"
-                aria-label="一键清空"
-              >
-                <Trash2 className="h-3.5 w-3.5 stroke-[1.8]" />
-                <span>一键清空</span>
-              </button>
-            )}
             <label
               htmlFor="home-prompt-ref-upload"
               role="button"

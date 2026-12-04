@@ -148,7 +148,7 @@ export async function callGeminiImageApi(options: CallApiOptions, profile: ApiPr
 
   try {
     const count = Math.max(1, Math.min(50, options.params.n || 1))
-    const shouldLockSubtasks = Boolean(options.params.subtask_lock) && count > 1
+    const shouldLockSubtasks = Boolean(options.settings.concurrencyMode === 'subtask' || options.params.subtask_lock) && count > 1
     const results = await Promise.all(
       Array.from({ length: count }, (_, idx) => {
         const subOptions = shouldLockSubtasks

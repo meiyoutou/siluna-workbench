@@ -74,19 +74,32 @@ export function Menu({ open, anchorRef, width = 180, onClose, children }: MenuPr
     const update = () => {
       const rect = anchor.getBoundingClientRect()
       const height = ref.current?.offsetHeight ?? MAX_HEIGHT
+      const vvWidth = window.visualViewport?.width ?? window.innerWidth
+      let vvHeight = window.visualViewport?.height ?? window.innerHeight
+      const tabbar = document.querySelector<HTMLElement>('[data-mobile-tabbar]')
+      if (tabbar) {
+        const tabRect = tabbar.getBoundingClientRect()
+        if (tabRect.height > 0 && tabRect.top > 120 && tabRect.top < vvHeight) {
+          vvHeight = Math.min(vvHeight, tabRect.top)
+        }
+      }
       setPlacement(computeMenuPosition(
         { left: rect.left, top: rect.top, bottom: rect.bottom, width: rect.width, height: rect.height },
         { width, height },
-        { width: window.innerWidth, height: window.innerHeight },
+        { width: vvWidth, height: vvHeight },
       ))
     }
 
     update()
     window.addEventListener('resize', update)
     window.addEventListener('scroll', update, true)
+    window.visualViewport?.addEventListener('resize', update)
+    window.visualViewport?.addEventListener('scroll', update)
     return () => {
       window.removeEventListener('resize', update)
       window.removeEventListener('scroll', update, true)
+      window.visualViewport?.removeEventListener('resize', update)
+      window.visualViewport?.removeEventListener('scroll', update)
     }
   }, [open, anchorRef, width])
 
@@ -119,11 +132,13 @@ export function Menu({ open, anchorRef, width = 180, onClose, children }: MenuPr
     }
   }, [open, onClose, anchorRef])
 
-  // 打开后把焦点移进菜单；优先落在当前选中项，否则第一项
+  // 打开后把焦点移进菜单；若菜单包含文本/数字输入框则不抢焦到按钮，避免手机弹出/收起输入法冲突
   useEffect(() => {
     if (!open) return
     restoreFocusRef.current = document.activeElement as HTMLElement | null
     const raf = requestAnimationFrame(() => {
+      const textInput = ref.current?.querySelector<HTMLElement>('input:not([type="checkbox"]):not([type="radio"]):not([disabled]), textarea:not([disabled])')
+      if (textInput) return
       const items = Array.from(ref.current?.querySelectorAll<HTMLElement>(MENU_ITEM_SELECTOR) ?? [])
       ;(items.find((item) => item.dataset.active === 'true') ?? items[0])?.focus()
     })
@@ -134,6 +149,11 @@ export function Menu({ open, anchorRef, width = 180, onClose, children }: MenuPr
 
   /** WAI-ARIA menu 键盘模型：方向键移动、Home/End 跳首尾、Enter/Space 激活、Tab 退出 */
   const onMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const activeTag = (document.activeElement as HTMLElement | null)?.tagName
+    if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') {
+      if (event.key === 'Tab') onClose()
+      return
+    }
     if (event.key === 'Tab') {
       onClose()
       return

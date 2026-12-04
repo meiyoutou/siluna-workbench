@@ -442,7 +442,7 @@ export function SkillPickerModal({ onClose, onApply, onApplyAndGenerate, onSave,
                             </div>
                             <div className="p-2">
                               <p className="truncate text-body-sm font-medium">{skill.name}</p>
-                              <p className="mt-0.5 line-clamp-2 text-caption text-slate-500 dark:text-slate-400">{skill.description}</p>
+                              <p className="mt-0.5 max-h-11 overflow-y-auto overscroll-contain touch-pan-y text-caption leading-snug text-slate-500 dark:text-slate-400">{skill.description}</p>
                               <p className="mt-1 text-[10px] text-slate-400">{formatSkillCategory(skill.category)}</p>
                             </div>
                           </button>

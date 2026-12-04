@@ -19,7 +19,7 @@ export function normalizeParamsForSettings(
   options: { hasInputImages?: boolean } = {},
 ): TaskParams {
   const activeProfile = getActiveApiProfile(settings)
-  const isSubtaskLock = Boolean(params.subtask_lock ?? (settings.concurrencyMode === 'subtask'))
+  const isSubtaskLock = Boolean(settings.concurrencyMode === 'subtask' || params.subtask_lock)
   const outputImageLimit = isSubtaskLock ? MAX_SUBTASK_OUTPUT_IMAGES : getOutputImageLimitForSettings(settings)
   const nextParams: TaskParams = {
     ...params,

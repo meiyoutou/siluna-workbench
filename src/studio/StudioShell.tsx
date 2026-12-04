@@ -51,6 +51,14 @@ import type { SidebarProject } from './components/AppSidebar'
 import { HomeHubView } from './components/HomeHubView'
 import { SkillHubHost } from './components/SkillHubHost'
 import { WorkflowHub } from './components/WorkflowHub'
+import {
+  getEffectiveHomeBgTone,
+  getHomeBgPreset,
+  normalizeHomeBgBlur,
+  normalizeHomeBgPreset,
+  readActiveCustomHomeBg,
+  readCustomHomeBgDataUrl,
+} from '../lib/homeBackgrounds'
 
 import { getStudioSizeOptions, getGenerationParams, toReferenceImages, toTaskParams, useArtboards } from './adapters'
 import './studio.css'
@@ -427,12 +435,16 @@ export default function StudioShell() {
       .map((item) => ({ id: item, label: item })),
     [activeProfile.id, activeProfile.model, settings.profiles],
   )
-  const generationParams = useMemo(() => {
+  const generationParams = useMemo<ReturnType<typeof getGenerationParams>>(() => {
     const base = getGenerationParams(params, model)
-    return localExportFormat
+    const withFormat = localExportFormat
       ? { ...base, format: localExportFormat === 'gif' ? 'GIF' as const : 'SVG' as const }
       : base
-  }, [params, model, localExportFormat])
+    return {
+      ...withFormat,
+      subtaskLock: settings.concurrencyMode === 'subtask' ? true : Boolean(withFormat.subtaskLock),
+    }
+  }, [params, model, localExportFormat, settings.concurrencyMode])
   const sizeOptions = useMemo(() => {
     const options = getStudioSizeOptions(model)
     return options.some((option) => option.res === params.size)
@@ -1049,11 +1061,48 @@ export default function StudioShell() {
     }
   }, [appIconPreset])
 
+  const [shellCustomBgUrl, setShellCustomBgUrl] = useState<string | null>(() => readCustomHomeBgDataUrl())
+  const [shellCustomBgTone, setShellCustomBgTone] = useState<'light' | 'dark'>(() => readActiveCustomHomeBg()?.tone ?? 'dark')
+  useEffect(() => {
+    const syncBg = () => {
+      setShellCustomBgUrl(readCustomHomeBgDataUrl())
+      setShellCustomBgTone(readActiveCustomHomeBg()?.tone ?? 'dark')
+    }
+    window.addEventListener('siluna:home-custom-bg-changed', syncBg)
+    return () => window.removeEventListener('siluna:home-custom-bg-changed', syncBg)
+  }, [])
+
+  const homeBgPreset = normalizeHomeBgPreset(settings.homeBgPreset)
+  const homeBgBlur = normalizeHomeBgBlur(settings.homeBgBlur)
+  const activeBgPreset = getHomeBgPreset(homeBgPreset)
+  const hasActiveHomeWallpaper =
+    (homeBgPreset === 'custom' && Boolean(shellCustomBgUrl)) ||
+    (homeBgPreset !== 'default' && homeBgPreset !== 'custom')
+  const effectiveHomeBgTone: 'light' | 'dark' | null =
+    activeActivity === 'home' && hasActiveHomeWallpaper
+      ? homeBgPreset === 'custom'
+        ? shellCustomBgTone
+        : getEffectiveHomeBgTone(homeBgPreset)
+      : null
+
   const useTransparentChrome = Boolean(
     settings.homeBgTransparentBars &&
     activeActivity === 'home' &&
-    (settings.homeBgPreset && settings.homeBgPreset !== 'default'),
+    hasActiveHomeWallpaper,
   )
+  const isDarkTransparentChrome = useTransparentChrome && effectiveHomeBgTone === 'dark'
+
+  useEffect(() => {
+    const androidBridge = (window as unknown as { __SILUNA_ANDROID__?: { setSystemBarStyle?: (darkIcons: boolean) => void } }).__SILUNA_ANDROID__
+    if (!androidBridge?.setSystemBarStyle) return
+    const isDarkDoc = document.documentElement.classList.contains('dark')
+    const darkIcons = isDarkTransparentChrome ? false : useTransparentChrome && effectiveHomeBgTone === 'light' ? true : !isDarkDoc
+    try {
+      androidBridge.setSystemBarStyle(darkIcons)
+    } catch {
+      // ignore
+    }
+  }, [isDarkTransparentChrome, useTransparentChrome, effectiveHomeBgTone])
 
   return (
     <div
@@ -1061,7 +1110,39 @@ export default function StudioShell() {
         useTransparentChrome ? '!bg-transparent' : ''
       }`}
     >
-      <div className="relative flex-1 w-full flex overflow-hidden">
+      {useTransparentChrome && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
+        >
+          {homeBgPreset === 'custom' && shellCustomBgUrl ? (
+            <img
+              src={shellCustomBgUrl}
+              alt=""
+              className="h-full w-full object-cover scale-[1.03]"
+            />
+          ) : (
+            <div
+              className="h-full w-full"
+              style={{ background: activeBgPreset.sceneCss }}
+            />
+          )}
+          <div
+            className={`absolute inset-0 ${
+              effectiveHomeBgTone === 'dark'
+                ? 'bg-slate-950/40'
+                : effectiveHomeBgTone === 'light'
+                  ? 'bg-white/40'
+                  : 'bg-white/30 dark:bg-[#0c0e14]/45'
+            }`}
+            style={{
+              backdropFilter: `blur(${homeBgBlur}px)`,
+              WebkitBackdropFilter: `blur(${homeBgBlur}px)`,
+            }}
+          />
+        </div>
+      )}
+      <div className="relative z-10 flex-1 w-full flex overflow-hidden">
         {canvasPickMode && (
           <div className={`absolute left-1/2 ${viewportLayout.isPhone ? 'top-14' : 'top-2'} z-40 flex max-w-[92vw] -translate-x-1/2 items-center gap-2 rounded-full border border-black/10 bg-white/95 px-3 py-1.5 text-caption text-slate-600 shadow-lg backdrop-blur dark:border-white/10 dark:bg-[#161822]/95 dark:text-slate-300`}>
             <span className="truncate">
@@ -1150,10 +1231,12 @@ export default function StudioShell() {
           {viewportLayout.isPhone && (
             <header
               data-mobile-topbar
-              className={`relative z-30 flex h-12 shrink-0 items-center justify-between gap-2 border-b px-2.5 backdrop-blur-xl transition-colors ${
-                useTransparentChrome
-                  ? 'border-black/[0.06] bg-white/65 dark:border-white/[0.08] dark:bg-[#10121a]/65'
-                  : 'border-black/[0.06] bg-white/95 dark:border-white/[0.08] dark:bg-[#10121a]/95'
+              className={`relative z-30 flex h-12 shrink-0 items-center justify-between gap-2 border-b px-2.5 backdrop-blur-xl transition-colors before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-[var(--safe-area-top,env(safe-area-inset-top,0px))] before:bg-inherit before:backdrop-blur-xl ${
+                isDarkTransparentChrome
+                  ? 'border-white/[0.1] bg-black/28 text-white'
+                  : useTransparentChrome
+                    ? 'border-black/[0.06] bg-white/32 dark:border-white/[0.1] dark:bg-black/32'
+                    : 'border-black/[0.06] bg-white/95 dark:border-white/[0.08] dark:bg-[#10121a]/95'
               }`}
             >
               {activeActivity === 'projects' ? (
@@ -1190,7 +1273,9 @@ export default function StudioShell() {
               ) : (
                 <span
                   data-mobile-topbar-title
-                  className="pointer-events-none absolute left-1/2 max-w-[44%] -translate-x-1/2 truncate text-center text-[14px] font-semibold text-slate-800 dark:text-slate-100"
+                  className={`pointer-events-none absolute left-1/2 max-w-[44%] -translate-x-1/2 truncate text-center text-[14px] font-semibold ${
+                    isDarkTransparentChrome ? 'text-white drop-shadow-xs' : 'text-slate-800 dark:text-slate-100'
+                  }`}
                 >
                   {activeActivity === 'home'
                     ? appDisplayName
@@ -1218,7 +1303,11 @@ export default function StudioShell() {
                 <button
                   type="button"
                   onClick={() => setShowSettings(true)}
-                  className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-600 hover:bg-black/[0.05] dark:text-slate-300 dark:hover:bg-white/[0.08]"
+                  className={`flex h-10 w-10 items-center justify-center rounded-xl transition ${
+                    isDarkTransparentChrome
+                      ? 'text-white/90 hover:bg-white/15'
+                      : 'text-slate-600 hover:bg-black/[0.05] dark:text-slate-300 dark:hover:bg-white/[0.08]'
+                  }`}
                   title="设置"
                   aria-label="设置"
                 >
@@ -1490,9 +1579,11 @@ export default function StudioShell() {
               data-mobile-tabbar
               aria-label="主导航"
               className={`studio-safe-bottom z-30 flex shrink-0 items-center justify-around border-t px-2 pt-1.5 backdrop-blur-xl transition-colors ${
-                useTransparentChrome
-                  ? 'border-black/[0.06] bg-white/65 dark:border-white/[0.08] dark:bg-[#10121a]/65'
-                  : 'border-black/[0.06] bg-white/95 dark:border-white/[0.08] dark:bg-[#10121a]/95'
+                isDarkTransparentChrome
+                  ? 'border-white/[0.1] bg-black/28 text-white'
+                  : useTransparentChrome
+                    ? 'border-black/[0.06] bg-white/32 dark:border-white/[0.1] dark:bg-black/32'
+                    : 'border-black/[0.06] bg-white/95 dark:border-white/[0.08] dark:bg-[#10121a]/95'
               }`}
             >
               {(
@@ -1561,15 +1652,29 @@ export default function StudioShell() {
                     <span
                       className={`flex h-9 w-9 items-center justify-center rounded-full transition-all ${
                         active
-                          ? 'bg-black text-white shadow-md dark:bg-white dark:text-black'
-                          : 'text-slate-400 hover:bg-black/[0.04] hover:text-slate-800 dark:hover:bg-white/[0.06] dark:hover:text-slate-200'
+                          ? isDarkTransparentChrome
+                            ? 'bg-white text-slate-950 shadow-md'
+                            : 'bg-black text-white shadow-md dark:bg-white dark:text-black'
+                          : isDarkTransparentChrome
+                            ? 'text-white/80 hover:bg-white/15 hover:text-white'
+                            : useTransparentChrome
+                              ? 'text-slate-700 hover:bg-black/[0.06] hover:text-slate-950 dark:text-slate-200 dark:hover:bg-white/[0.1] dark:hover:text-white'
+                              : 'text-slate-400 hover:bg-black/[0.04] hover:text-slate-800 dark:hover:bg-white/[0.06] dark:hover:text-slate-200'
                       }`}
                     >
                       {tab.icon}
                     </span>
                     <span
                       className={`text-[10px] leading-tight transition-colors ${
-                        active ? 'font-semibold text-slate-900 dark:text-white' : 'text-slate-400 dark:text-slate-500'
+                        active
+                          ? isDarkTransparentChrome
+                            ? 'font-semibold text-white'
+                            : 'font-semibold text-slate-900 dark:text-white'
+                          : isDarkTransparentChrome
+                            ? 'font-medium text-white/80'
+                            : useTransparentChrome
+                              ? 'font-medium text-slate-700 dark:text-slate-200'
+                              : 'text-slate-400 dark:text-slate-500'
                       }`}
                     >
                       {tab.label}
