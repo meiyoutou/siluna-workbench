@@ -117,20 +117,16 @@ html.dark .glass-panel {
   box-shadow: 0 16px 40px -6px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.05);
 }
 
-/* Custom Slim Scrollbars */
+/* Hide scrollbars globally across Studio */
 .studio-root ::-webkit-scrollbar {
-  width: 4px;
-  height: 4px;
+  display: none;
+  width: 0 !important;
+  height: 0 !important;
 }
-.studio-root ::-webkit-scrollbar-track {
-  background: transparent;
-}
-.studio-root ::-webkit-scrollbar-thumb {
-  background: rgba(15, 23, 42, 0.2);
-  border-radius: 9999px;
-}
-html.dark .studio-root ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.2);
+.studio-root,
+.studio-root * {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
 /* 界面缩放：只包住 UI 外壳，画布容器不使用该类 */

@@ -666,9 +666,9 @@ export const SkillHubView: React.FC<SkillHubViewProps> = ({
                       </div>
                       <p
                         data-skill-card-description
-                        onPointerDown={(e) => clearSkillLongPress()}
+                        onPointerDown={() => clearSkillLongPress()}
                         onWheel={(e) => e.stopPropagation()}
-                        className="max-h-[42px] overflow-y-auto overscroll-contain touch-pan-y text-caption leading-snug text-slate-400 dark:text-slate-500"
+                        className="max-h-[42px] overflow-y-auto overscroll-contain touch-pan-y no-scrollbar text-caption leading-snug text-slate-400 dark:text-slate-500"
                       >
                         {skill.description}
                       </p>
@@ -742,13 +742,13 @@ export const SkillHubView: React.FC<SkillHubViewProps> = ({
                     data-skill-card-formula
                     onPointerDown={() => clearSkillLongPress()}
                     onWheel={(e) => e.stopPropagation()}
-                    className="max-h-[96px] overflow-y-auto overscroll-contain touch-pan-y rounded-xl bg-[#f7f8fb] dark:bg-black/30 border border-black/[0.04] dark:border-white/[0.06] px-3.5 py-2.5 text-caption leading-relaxed text-slate-700 dark:text-slate-300"
+                    className="max-h-[96px] overflow-y-auto overscroll-contain touch-pan-y no-scrollbar rounded-xl bg-[#f7f8fb] dark:bg-black/30 border border-black/[0.04] dark:border-white/[0.06] px-3.5 py-2.5 text-caption leading-relaxed text-slate-700 dark:text-slate-300"
                   >
                     {renderFormulaWithVariables(skill.promptTemplate)}
                   </div>
 
                   {/* Row 3: Quiet Metadata + Copy / Append / Replace */}
-                  <div className="pt-2 border-t border-black/[0.05] dark:border-white/[0.06] flex items-center justify-between gap-2">
+                  <div className="pt-2 border-t border-black/[0.05] dark:border-white/[0.06] flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2 text-caption text-slate-400 min-w-0">
                       {varCount > 0 ? (
                         <span className="truncate">{varCount} 个可调变量 · 点击卡片微调</span>

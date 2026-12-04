@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { AlertCircle, ArrowRight, ArrowUp, BookmarkPlus, Check, ChevronDown, Image as ImageIcon, Plus, RotateCcw, Sparkles, Trash2, Upload, X } from 'lucide-react'
 import { useCloseOnEscape } from '../../hooks/useCloseOnEscape'
 import { useViewportLayout } from '../../hooks/useViewportLayout'
@@ -1257,12 +1258,13 @@ export function HomeHubView({
                   <span className="text-caption">添加</span>
                 </label>
               </div>
-              {refContextMenu && (
+              {refContextMenu && createPortal(
                 <div
+                  data-ref-context-menu
                   className="fixed z-[9999] w-40 rounded-xl border border-black/10 bg-white/98 p-1 text-caption shadow-2xl backdrop-blur-xl dark:border-white/10 dark:bg-[#1a1d28]/98"
                   style={{
-                    left: Math.min(refContextMenu.x, window.innerWidth - 170),
-                    top: Math.max(8, Math.min(refContextMenu.y - 140, window.innerHeight - 210)),
+                    left: Math.max(8, Math.min(refContextMenu.x - 40, window.innerWidth - 170)),
+                    top: Math.max(8, Math.min(refContextMenu.y + 12, window.innerHeight - 230)),
                   }}
                   onPointerDown={(e) => e.stopPropagation()}
                   onContextMenu={(e) => { e.preventDefault(); e.stopPropagation() }}
@@ -1346,7 +1348,8 @@ export function HomeHubView({
                       <span>清空全部参考图</span>
                     </button>
                   )}
-                </div>
+                </div>,
+                document.body,
               )}
             </div>
           )}

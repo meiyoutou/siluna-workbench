@@ -242,71 +242,40 @@ input[type="number"] {
   -moz-appearance: textfield;
 }
 
-/* 浏览器原生是经典滚动条时（main.tsx 测量后标记 data-classic-scrollbar）改用细滚动条；悬浮滚动条（手机等）不占宽度，保持原样。
-   Chromium 中不设 scrollbar-width / scrollbar-color：设了之后不认 ::-webkit-scrollbar-*，改画带箭头的系统滚动条 */
-:root[data-classic-scrollbar] ::-webkit-scrollbar { width: var(--page-scrollbar-width); height: var(--page-scrollbar-width); }
-:root[data-classic-scrollbar] ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
-:root[data-classic-scrollbar] ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
-:root[data-classic-scrollbar] ::-webkit-scrollbar-track { background: transparent; }
-:root[data-classic-scrollbar].dark ::-webkit-scrollbar-thumb { background: #3f3f46; }
-:root[data-classic-scrollbar].dark ::-webkit-scrollbar-thumb:hover { background: #52525b; }
+/* 全局隐藏所有滚动条（保留滚动能力） */
+*,
+*::before,
+*::after {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
 
-/* 经典滚动条下页面在 App 的 [data-page-scroll] 里滚动（见 src/lib/pageScroll.ts）、窗口本身不滚动：
-   窗口滚动条总占着右侧一整列，顶栏和客户端的标题栏盖不住它。悬浮滚动条下仍滚动窗口，保留手机的地址栏收起和下拉刷新 */
+*::-webkit-scrollbar {
+  display: none;
+  width: 0 !important;
+  height: 0 !important;
+}
+
 :root[data-classic-scrollbar] {
   overflow: hidden;
   scrollbar-gutter: auto;
-  --page-scrollbar-width: 8px;
+  --page-scrollbar-width: 0px;
 }
 
-/* 侧边栏与弹窗滚动区可发现性细滚动条 */
 .sidebar-scroll-hint {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 .sidebar-scroll-hint::-webkit-scrollbar {
-  width: 4px;
-  height: 4px;
-}
-.sidebar-scroll-hint::-webkit-scrollbar-track {
-  background: transparent;
-}
-.sidebar-scroll-hint::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.45);
-  border-radius: 9999px;
-}
-.sidebar-scroll-hint:hover::-webkit-scrollbar-thumb {
-  background: rgba(100, 116, 139, 0.72);
-}
-:root.dark .sidebar-scroll-hint {
-  scrollbar-color: rgba(100, 116, 139, 0.48) transparent;
-}
-:root.dark .sidebar-scroll-hint::-webkit-scrollbar-thumb {
-  background: rgba(100, 116, 139, 0.48);
-}
-:root.dark .sidebar-scroll-hint:hover::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.72);
+  display: none;
+  width: 0 !important;
+  height: 0 !important;
 }
 
 :root[data-classic-scrollbar] [data-page-scroll] {
   height: 100dvh;
   overflow-y: scroll;
-  scrollbar-gutter: stable;
-}
-
-:root[data-classic-scrollbar] [data-page-scroll]::-webkit-scrollbar-track { margin-top: var(--header-height); }
-
-/* Firefox 不支持 ::-webkit-scrollbar-*，只能用标准属性画细滚动条 */
-@supports not selector(::-webkit-scrollbar) {
-  * {
-    scrollbar-width: thin;
-    scrollbar-color: #cbd5e1 transparent;
-  }
-
-  :root.dark,
-  :root.dark * {
-    scrollbar-color: #3f3f46 transparent;
-  }
+  scrollbar-gutter: auto;
 }
 
 @keyframes pulse-border {

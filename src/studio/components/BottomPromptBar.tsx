@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertCircle,
   ArrowRight,
@@ -820,12 +821,13 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
                 <span className="text-caption">添加</span>
               </label>
             </div>
-            {refContextMenu && (
+            {refContextMenu && createPortal(
               <div
+                data-ref-context-menu
                 className="fixed z-[9999] w-40 rounded-xl border border-black/10 bg-white/98 p-1 text-caption shadow-2xl backdrop-blur-xl dark:border-white/10 dark:bg-[#1a1d28]/98"
                 style={{
-                  left: Math.min(refContextMenu.x, window.innerWidth - 170),
-                  top: Math.max(8, Math.min(refContextMenu.y - 140, window.innerHeight - 210)),
+                  left: Math.max(8, Math.min(refContextMenu.x - 40, window.innerWidth - 170)),
+                  top: Math.max(8, Math.min(refContextMenu.y - 160, window.innerHeight - 230)),
                 }}
                 onPointerDown={(e) => e.stopPropagation()}
                 onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); }}
@@ -913,7 +915,8 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
                     <span>清空全部参考图</span>
                   </button>
                 )}
-              </div>
+              </div>,
+              document.body,
             )}
           </div>
         )}
@@ -1035,6 +1038,11 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
                 isComposingRef.current = false;
                 setIsComposing(false);
                 setPromptScrollTop(e.currentTarget.scrollTop);
+              }}
+              onFocus={() => {
+                if (compactMobile) {
+                  setMobileParamsExpanded(false);
+                }
               }}
               onBlur={() => {
                 isComposingRef.current = false;

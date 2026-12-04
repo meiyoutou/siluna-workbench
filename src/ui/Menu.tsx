@@ -71,11 +71,32 @@ export function Menu({ open, anchorRef, width = 180, onClose, children }: MenuPr
     const anchor = anchorRef.current
     if (!anchor) return
 
+    const timerIds: number[] = []
+    const clearTimers = () => {
+      while (timerIds.length > 0) {
+        const id = timerIds.pop()
+        if (id !== undefined) window.clearTimeout(id)
+      }
+    }
+
     const update = () => {
       const rect = anchor.getBoundingClientRect()
       const height = ref.current?.offsetHeight ?? MAX_HEIGHT
       const vvWidth = window.visualViewport?.width ?? window.innerWidth
       let vvHeight = window.visualViewport?.height ?? window.innerHeight
+      const cssKeyboardInset = Number.parseFloat(
+        getComputedStyle(document.documentElement).getPropertyValue('--keyboard-inset') || '0',
+      )
+      const bridgeKeyboardInset = Number(
+        (window as unknown as { __SILUNA_KEYBOARD_INSET__?: unknown }).__SILUNA_KEYBOARD_INSET__ ?? 0,
+      )
+      const effectiveKeyboardInset = Math.max(
+        Number.isFinite(cssKeyboardInset) ? cssKeyboardInset : 0,
+        Number.isFinite(bridgeKeyboardInset) ? bridgeKeyboardInset : 0,
+      )
+      if (effectiveKeyboardInset > 0 && window.innerHeight - vvHeight < effectiveKeyboardInset * 0.5) {
+        vvHeight = Math.max(200, window.innerHeight - effectiveKeyboardInset)
+      }
       const tabbar = document.querySelector<HTMLElement>('[data-mobile-tabbar]')
       if (tabbar) {
         const tabRect = tabbar.getBoundingClientRect()
@@ -90,15 +111,30 @@ export function Menu({ open, anchorRef, width = 180, onClose, children }: MenuPr
       ))
     }
 
+    const scheduleUpdate = () => {
+      update()
+      clearTimers()
+      for (const delay of [80, 180, 320, 500]) {
+        timerIds.push(window.setTimeout(update, delay))
+      }
+    }
+
     update()
-    window.addEventListener('resize', update)
+    window.addEventListener('resize', scheduleUpdate)
     window.addEventListener('scroll', update, true)
-    window.visualViewport?.addEventListener('resize', update)
+    window.addEventListener('focusin', scheduleUpdate)
+    window.addEventListener('focusout', scheduleUpdate)
+    window.addEventListener('siluna:native-insets', scheduleUpdate)
+    window.visualViewport?.addEventListener('resize', scheduleUpdate)
     window.visualViewport?.addEventListener('scroll', update)
     return () => {
-      window.removeEventListener('resize', update)
+      clearTimers()
+      window.removeEventListener('resize', scheduleUpdate)
       window.removeEventListener('scroll', update, true)
-      window.visualViewport?.removeEventListener('resize', update)
+      window.removeEventListener('focusin', scheduleUpdate)
+      window.removeEventListener('focusout', scheduleUpdate)
+      window.removeEventListener('siluna:native-insets', scheduleUpdate)
+      window.visualViewport?.removeEventListener('resize', scheduleUpdate)
       window.visualViewport?.removeEventListener('scroll', update)
     }
   }, [open, anchorRef, width])
