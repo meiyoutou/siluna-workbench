@@ -1,30 +1,30 @@
 {
-  "version": "1.9.0",
-  "notes": "月帛 (Siluna) v1.9.0 跨端生图工作台更新：\n1. 修复移动端与平板端软键盘弹起遮挡输入框问题（含 Android IME 窗口高度自适应与首页输入滚动抬升）；\n2. 更新检查始终并发比对多源最新版本号，自动绕过旧缓存并提示最新版；\n3. 点击「生成」后自动跳转并居中聚焦到新生成的任务位置；\n4. 首页新增背景图片标志按钮，支持切换多款默认艺术背景、上传自定义壁纸及 0~40px 玻璃模糊度调节；\n5. 下载文件命名全面升级为 Lightroom Classic（传统版）：默认沿用相机出厂文件名（如 DSC_0001.jpg），内置预设模板与可视化模板编辑器，并支持询问、自动加 -1 后缀、跳过、直接覆盖 4 种冲突策略。",
-  "pub_date": "2026-04-12T16:00:00Z",
+  "version": "1.9.1",
+  "notes": "月帛 (Siluna) v1.9.1 跨端生图工作台更新：\n1. 生图尺寸与技能画幅比例默认统一设为「自动」，选择非自动尺寸时统一显示「**K *:*」（如 1K 1:1、2K 16:9、4K 9:16）；\n2. 下载文件命名内置预设模板与模板编辑器全面升级为下拉框交互，各预设实时遵循自定义文字与起始编号规则；\n3. 全面优化移动端首页/工作区底栏胶囊排版、参考图角标显示、网格搜索栏宽度、技能公式预览框与设置页布局。",
+  "pub_date": "2026-04-12T18:30:00Z",
   "platforms": {
     "android-aarch64": {
-      "url": "https://ghfast.top/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.0/Siluna-v1.9.0-Android-arm64.apk",
+      "url": "https://ghfast.top/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.1/Siluna-v1.9.1-Android-arm64.apk",
       "fallback_urls": [
-        "https://gh-proxy.com/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.0/Siluna-v1.9.0-Android-arm64.apk",
-        "https://ghproxy.net/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.0/Siluna-v1.9.0-Android-arm64.apk",
-        "https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.0/Siluna-v1.9.0-Android-arm64.apk"
+        "https://gh-proxy.com/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.1/Siluna-v1.9.1-Android-arm64.apk",
+        "https://ghproxy.net/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.1/Siluna-v1.9.1-Android-arm64.apk",
+        "https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.1/Siluna-v1.9.1-Android-arm64.apk"
       ]
     },
     "windows-x86_64": {
-      "url": "https://ghfast.top/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.0/Siluna-v1.9.0-Windows-x64-setup.exe",
+      "url": "https://ghfast.top/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.1/Siluna-v1.9.1-Windows-x64-setup.exe",
       "fallback_urls": [
-        "https://gh-proxy.com/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.0/Siluna-v1.9.0-Windows-x64-setup.exe",
-        "https://ghproxy.net/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.0/Siluna-v1.9.0-Windows-x64-setup.exe",
-        "https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.0/Siluna-v1.9.0-Windows-x64-setup.exe"
+        "https://gh-proxy.com/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.1/Siluna-v1.9.1-Windows-x64-setup.exe",
+        "https://ghproxy.net/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.1/Siluna-v1.9.1-Windows-x64-setup.exe",
+        "https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.1/Siluna-v1.9.1-Windows-x64-setup.exe"
       ]
     },
     "darwin-universal": {
-      "url": "https://ghfast.top/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.0/Siluna-v1.9.0-macOS-Universal.dmg",
+      "url": "https://ghfast.top/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.1/Siluna-v1.9.1-macOS-Universal.dmg",
       "fallback_urls": [
-        "https://gh-proxy.com/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.0/Siluna-v1.9.0-macOS-Universal.dmg",
-        "https://ghproxy.net/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.0/Siluna-v1.9.0-macOS-Universal.dmg",
-        "https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.0/Siluna-v1.9.0-macOS-Universal.dmg"
+        "https://gh-proxy.com/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.1/Siluna-v1.9.1-macOS-Universal.dmg",
+        "https://ghproxy.net/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.1/Siluna-v1.9.1-macOS-Universal.dmg",
+        "https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.1/Siluna-v1.9.1-macOS-Universal.dmg"
       ]
     }
   }

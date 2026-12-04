@@ -70,6 +70,7 @@ import {
   type LightroomFileNamingSettings,
   type LightroomPresetId,
 } from '../../../lib/lightroomFileNaming';
+import { Menu as PopMenu } from '../../../ui';
 import type { UiScale } from '../../../types';
 
 export interface ApiProfile {
@@ -284,6 +285,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [saveDirSaving, setSaveDirSaving] = useState(false);
   const [isLrTemplateEditorOpen, setIsLrTemplateEditorOpen] = useState(false);
   const [isLrPresetPickerOpen, setIsLrPresetPickerOpen] = useState(false);
+  const [isLrEditorPresetOpen, setIsLrEditorPresetOpen] = useState(false);
+  const [lrOpenTokenCategory, setLrOpenTokenCategory] = useState<'image' | 'sequence' | 'datetime' | 'metadata' | null>(null);
+  const lrPresetSelectRef = useRef<HTMLButtonElement>(null);
+  const lrEditorPresetSelectRef = useRef<HTMLButtonElement>(null);
+  const lrTokenCategoryRefs = {
+    image: useRef<HTMLButtonElement>(null),
+    sequence: useRef<HTMLButtonElement>(null),
+    datetime: useRef<HTMLButtonElement>(null),
+    metadata: useRef<HTMLButtonElement>(null),
+  };
 
   // Import modal
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
@@ -2190,49 +2201,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   ===================================================================== */}
               {activeTab === 'general' && (
                 <div className="space-y-4">
-                  {/* Card 1: 操作与输入习惯 */}
-                  <section className="rounded-2xl bg-white dark:bg-[#141620] border border-black/[0.06] dark:border-white/[0.07] soft-card-shadow p-5 space-y-4">
-                    <h4 className="text-body font-bold text-slate-900 dark:text-white">
-                      操作与输入习惯
-                    </h4>
-
-                    <div className="flex items-center justify-between gap-4">
-                      <div className="font-medium text-slate-800 dark:text-slate-200 text-caption">
-                        任务提交快捷键
-                      </div>
-                      <div className="flex items-center gap-1 p-1 rounded-full bg-[#f3f4f8] dark:bg-white/[0.06] shrink-0">
-                        {[
-                          { id: 'ctrl-enter', label: 'Ctrl + Enter' },
-                          { id: 'enter', label: 'Enter' },
-                        ].map((opt) => (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            onClick={() => setSubmitShortcut(opt.id as 'ctrl-enter' | 'enter')}
-                            className={`h-7 px-3 rounded-full text-caption font-medium transition cursor-pointer whitespace-nowrap ${
-                              submitShortcut === opt.id
-                                ? 'bg-black text-white dark:bg-white dark:text-black shadow-2xs'
-                                : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
-                            }`}
-                          >
-                            {opt.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-4 pt-3.5 border-t border-black/[0.05] dark:border-white/[0.06]">
-                      <div className="font-medium text-slate-800 dark:text-slate-200 text-caption">
-                        鼠标滚轮直接缩放画布
-                      </div>
-                      <MonoSwitch
-                        checked={wheelZoomDirect}
-                        onChange={(value) => onToggleWheelZoomDirect(value)}
-                      />
-                    </div>
-                  </section>
-
-                  {/* Card 2: 下载与通知 */}
+                  {/* Card 1: 下载与通知 */}
                   <section className="rounded-2xl bg-white dark:bg-[#141620] border border-black/[0.06] dark:border-white/[0.07] soft-card-shadow p-5 space-y-4">
                     <h4 className="text-body font-bold text-slate-900 dark:text-white">
                       下载与通知
@@ -2384,15 +2353,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                 内置预设模板
                               </label>
                               <button
+                                ref={lrPresetSelectRef}
                                 type="button"
                                 data-lr-preset-select
-                                onClick={() => setIsLrPresetPickerOpen(true)}
+                                aria-haspopup="menu"
+                                aria-expanded={isLrPresetPickerOpen}
+                                onClick={() => setIsLrPresetPickerOpen((v) => !v)}
                                 className="w-full h-9 px-3 rounded-lg bg-white dark:bg-[#141620] border border-black/[0.08] dark:border-white/[0.1] hover:border-black/25 dark:hover:border-white/25 text-caption text-slate-800 dark:text-slate-100 flex items-center justify-between gap-2 transition cursor-pointer"
                               >
                                 <span className="truncate font-medium">
                                   {LIGHTROOM_PRESETS.find((p) => p.id === fileNaming.preset)?.label ?? '选择预设模板'}
                                 </span>
-                                <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                <ChevronDown
+                                  className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform ${
+                                    isLrPresetPickerOpen ? 'rotate-180' : ''
+                                  }`}
+                                />
                               </button>
                             </div>
 
@@ -2557,6 +2533,48 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           onChange={(value) => setSettings({ clearInputAfterSubmit: value })}
                         />
                       </div>
+                    </div>
+                  </section>
+
+                  {/* Card 2: 操作与输入习惯 */}
+                  <section className="rounded-2xl bg-white dark:bg-[#141620] border border-black/[0.06] dark:border-white/[0.07] soft-card-shadow p-5 space-y-4">
+                    <h4 className="text-body font-bold text-slate-900 dark:text-white">
+                      操作与输入习惯
+                    </h4>
+
+                    <div className="flex items-center justify-between gap-4">
+                      <div className="font-medium text-slate-800 dark:text-slate-200 text-caption">
+                        任务提交快捷键
+                      </div>
+                      <div className="flex items-center gap-1 p-1 rounded-full bg-[#f3f4f8] dark:bg-white/[0.06] shrink-0">
+                        {[
+                          { id: 'ctrl-enter', label: 'Ctrl + Enter' },
+                          { id: 'enter', label: 'Enter' },
+                        ].map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => setSubmitShortcut(opt.id as 'ctrl-enter' | 'enter')}
+                            className={`h-7 px-3 rounded-full text-caption font-medium transition cursor-pointer whitespace-nowrap ${
+                              submitShortcut === opt.id
+                                ? 'bg-black text-white dark:bg-white dark:text-black shadow-2xs'
+                                : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-4 pt-3.5 border-t border-black/[0.05] dark:border-white/[0.06]">
+                      <div className="font-medium text-slate-800 dark:text-slate-200 text-caption">
+                        鼠标滚轮直接缩放画布
+                      </div>
+                      <MonoSwitch
+                        checked={wheelZoomDirect}
+                        onChange={(value) => onToggleWheelZoomDirect(value)}
+                      />
                     </div>
                   </section>
 
@@ -3241,7 +3259,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       </span>
                     ) : (
                       <span className="text-slate-400 truncate">
-                        当前使用「{currentSavedProfile.name}」· 修改内容后点击右侧保存
+                        当前使用「{currentSavedProfile.name}」<span className="hidden sm:inline"> · 修改内容后点击右侧保存</span>
                       </span>
                     )}
                   </div>
@@ -3350,112 +3368,111 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       )}
 
       {/* =========================================================================
-          内置预设模板选择弹窗（优雅卡片列表 + 实时预览）
+          内置预设模板选择下拉框（PopMenu 锚定下拉 + 实时遵循自定义文字/起始编号）
           ========================================================================= */}
-      {isLrPresetPickerOpen && (
-        <div
-          onClick={() => setIsLrPresetPickerOpen(false)}
-          className="fixed inset-0 z-60 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4"
-        >
-          <div
-            data-lr-preset-modal
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[420px] max-h-[82dvh] overflow-y-auto no-scrollbar rounded-2xl bg-white dark:bg-[#181b26] border border-black/10 dark:border-white/10 shadow-2xl p-4 space-y-3"
-          >
-            <div className="flex items-center justify-between gap-3 px-1">
-              <h4 className="text-body font-bold text-slate-900 dark:text-white">
-                选择命名预设模板
-              </h4>
+      <PopMenu
+        open={isLrPresetPickerOpen}
+        anchorRef={lrPresetSelectRef}
+        width={332}
+        onClose={() => setIsLrPresetPickerOpen(false)}
+      >
+        <div data-lr-preset-dropdown className="space-y-1 p-1">
+          {LIGHTROOM_PRESETS.map((preset) => {
+            const isSelected = fileNaming.preset === preset.id;
+            const hasCustomTextOverride =
+              fileNaming.customText.trim() !== '' && fileNaming.customText.trim() !== 'DSC';
+            const hasCustomStartOverride = fileNaming.startNumber !== 1;
+            const sampleOriginalFileName =
+              preset.id === 'filename' && !hasCustomTextOverride && !hasCustomStartOverride
+                ? 'IMG_0001.jpg'
+                : preset.id === 'custom_name_original' && !hasCustomStartOverride
+                  ? 'IMG_0088.jpg'
+                  : undefined;
+            const effectiveTemplate =
+              preset.id === 'custom_template'
+                ? fileNaming.template && fileNaming.template !== '{custom_text}_{seq:0001}'
+                  ? fileNaming.template
+                  : preset.template
+                : preset.template;
+            const itemPreview = formatLightroomFileStem(
+              {
+                ...fileNaming,
+                renameEnabled: true,
+                preset: preset.id,
+                template: effectiveTemplate,
+              },
+              {
+                index: 0,
+                originalFileName: sampleOriginalFileName,
+                timestamp: new Date(2026, 3, 12, 14, 30, 5),
+                title: fileNaming.metaTitle || '月色山水',
+                author: fileNaming.metaAuthor || 'Siluna',
+                camera: fileNaming.metaCamera || 'ILCE-7RM5',
+                iso: fileNaming.metaIso || 'ISO100',
+                dimensions: '1024x1024',
+                copyName: fileNaming.copyName || '副本',
+              },
+            );
+            return (
               <button
+                key={preset.id}
                 type="button"
-                onClick={() => setIsLrPresetPickerOpen(false)}
-                className="w-7 h-7 rounded-full hover:bg-black/5 dark:hover:bg-white/10 flex items-center justify-center text-slate-400 cursor-pointer shrink-0"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="space-y-1.5">
-              {LIGHTROOM_PRESETS.map((preset) => {
-                const isSelected = fileNaming.preset === preset.id;
-                const itemPreview = formatLightroomFileStem(
-                  {
-                    ...fileNaming,
-                    renameEnabled: true,
+                role="menuitemradio"
+                aria-checked={isSelected}
+                data-lr-preset-option={preset.id}
+                onClick={() => {
+                  updateFileNaming({
                     preset: preset.id,
-                    ...(preset.id !== 'custom_template' ? { template: preset.template } : {}),
-                  },
-                  {
-                    index: 0,
-                    timestamp: new Date(2026, 3, 12, 14, 30, 5),
-                    title: fileNaming.metaTitle || '月色山水',
-                    author: fileNaming.metaAuthor || 'Siluna',
-                    camera: fileNaming.metaCamera || 'ILCE-7RM5',
-                    iso: fileNaming.metaIso || 'ISO100',
-                    dimensions: '1024x1024',
-                    copyName: fileNaming.copyName || '副本',
-                  },
-                );
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    data-lr-preset-option={preset.id}
-                    onClick={() => {
-                      updateFileNaming({
-                        preset: preset.id,
-                        ...(preset.id !== 'custom_template'
-                          ? { template: preset.template }
-                          : {}),
-                      });
-                      setIsLrPresetPickerOpen(false);
-                      if (preset.id === 'custom_template') {
-                        setIsLrTemplateEditorOpen(true);
-                      }
-                    }}
-                    className={`w-full px-3.5 py-2.5 rounded-xl border text-left flex items-center justify-between gap-3 transition cursor-pointer ${
+                    ...(preset.id !== 'custom_template'
+                      ? { template: preset.template }
+                      : {}),
+                  });
+                  setIsLrPresetPickerOpen(false);
+                  if (preset.id === 'custom_template') {
+                    setIsLrTemplateEditorOpen(true);
+                  }
+                }}
+                className={`w-full px-3 py-2 rounded-xl text-left flex items-center justify-between gap-2 transition cursor-pointer ${
+                  isSelected
+                    ? 'bg-black text-white dark:bg-white dark:text-black shadow-2xs'
+                    : 'text-slate-800 dark:text-slate-100 hover:bg-black/[0.05] dark:hover:bg-white/[0.08]'
+                }`}
+              >
+                <span className="text-caption font-semibold truncate">{preset.label}</span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span
+                    className={`text-micro font-mono px-1.5 py-0.5 rounded-md max-w-[168px] truncate ${
                       isSelected
-                        ? 'bg-black text-white dark:bg-white dark:text-black border-black dark:border-white shadow-xs'
-                        : 'bg-[#f8f9fc] dark:bg-white/[0.04] text-slate-800 dark:text-slate-100 border-black/[0.06] dark:border-white/[0.08] hover:border-black/20 dark:hover:border-white/20'
+                        ? 'bg-white/15 text-white dark:bg-black/10 dark:text-black'
+                        : 'bg-black/[0.05] dark:bg-white/[0.08] text-slate-500 dark:text-slate-400'
                     }`}
                   >
-                    <div className="min-w-0 flex items-center gap-2">
-                      <span className="text-caption font-semibold truncate">
-                        {preset.label}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span
-                        className={`text-micro font-mono px-2 py-0.5 rounded-md max-w-[180px] truncate ${
-                          isSelected
-                            ? 'bg-white/15 text-white dark:bg-black/10 dark:text-black'
-                            : 'bg-black/[0.05] dark:bg-white/[0.08] text-slate-500 dark:text-slate-400'
-                        }`}
-                      >
-                        {itemPreview}.jpg
-                      </span>
-                      {isSelected && <Check className="w-3.5 h-3.5 stroke-[2.4] shrink-0" />}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+                    {itemPreview}.jpg
+                  </span>
+                  {isSelected && <Check className="w-3.5 h-3.5 stroke-[2.4] shrink-0" />}
+                </div>
+              </button>
+            );
+          })}
         </div>
-      )}
+      </PopMenu>
 
       {/* =========================================================================
-          文件名模板编辑器弹窗
+          文件名模板编辑器弹窗（点击分类下拉框选择预设或插入变量）
           ========================================================================= */}
       {isLrTemplateEditorOpen && (
         <div
-          onClick={() => setIsLrTemplateEditorOpen(false)}
+          onClick={() => {
+            setIsLrEditorPresetOpen(false);
+            setLrOpenTokenCategory(null);
+            setIsLrTemplateEditorOpen(false);
+          }}
           className="fixed inset-0 z-60 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4"
         >
           <div
             data-lr-template-editor
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[560px] max-h-[88dvh] overflow-y-auto no-scrollbar rounded-2xl bg-white dark:bg-[#181b26] border border-black/10 dark:border-white/10 shadow-2xl p-5 space-y-4"
+            className="w-full max-w-[540px] max-h-[88dvh] overflow-y-auto no-scrollbar rounded-2xl bg-white dark:bg-[#181b26] border border-black/10 dark:border-white/10 shadow-2xl p-5 space-y-4"
           >
             <div className="flex items-center justify-between gap-3">
               <h4 className="text-body font-bold text-slate-900 dark:text-white">
@@ -3464,36 +3481,145 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <button
                 type="button"
                 data-lr-template-editor-close
-                onClick={() => setIsLrTemplateEditorOpen(false)}
+                onClick={() => {
+                  setIsLrEditorPresetOpen(false);
+                  setLrOpenTokenCategory(null);
+                  setIsLrTemplateEditorOpen(false);
+                }}
                 className="w-7 h-7 rounded-full hover:bg-black/5 dark:hover:bg-white/10 flex items-center justify-center text-slate-400 cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            {/* 实时示例输出 */}
-            <div className="rounded-xl bg-[#f3f4f8] dark:bg-white/[0.05] px-3.5 py-2.5 flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <div className="text-micro text-slate-400">示例输出</div>
-                <div
-                  data-lr-editor-preview
-                  className="text-body-sm font-mono font-bold text-slate-900 dark:text-white truncate mt-0.5"
+            {/* 预设模板切换下拉框 + 实时示例输出 */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-micro font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                  预设模板
+                </label>
+                <button
+                  ref={lrEditorPresetSelectRef}
+                  type="button"
+                  data-lr-editor-preset-select
+                  aria-haspopup="menu"
+                  aria-expanded={isLrEditorPresetOpen}
+                  onClick={() => {
+                    setLrOpenTokenCategory(null);
+                    setIsLrEditorPresetOpen((v) => !v);
+                  }}
+                  className="w-full h-9 px-3 rounded-xl bg-[#f8f9fc] dark:bg-[#10121a] border border-black/10 dark:border-white/10 hover:border-black/25 dark:hover:border-white/25 text-caption text-slate-800 dark:text-slate-100 flex items-center justify-between gap-2 transition cursor-pointer"
                 >
-                  {lrPreviewStem}.jpg
+                  <span className="truncate font-medium">
+                    {LIGHTROOM_PRESETS.find((p) => p.id === fileNaming.preset)?.label ?? '自定义模板…'}
+                  </span>
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform ${
+                      isLrEditorPresetOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+                <PopMenu
+                  open={isLrEditorPresetOpen}
+                  anchorRef={lrEditorPresetSelectRef}
+                  width={310}
+                  onClose={() => setIsLrEditorPresetOpen(false)}
+                >
+                  <div className="space-y-1 p-1">
+                    {LIGHTROOM_PRESETS.map((preset) => {
+                      const isSelected = fileNaming.preset === preset.id;
+                      const itemPreview = formatLightroomFileStem(
+                        {
+                          ...fileNaming,
+                          renameEnabled: true,
+                          preset: preset.id,
+                          template:
+                            preset.id === 'custom_template'
+                              ? fileNaming.template && fileNaming.template !== '{custom_text}_{seq:0001}'
+                                ? fileNaming.template
+                                : preset.template
+                              : preset.template,
+                        },
+                        {
+                          index: 0,
+                          originalFileName:
+                            preset.id === 'filename' &&
+                            fileNaming.customText.trim() === 'DSC' &&
+                            fileNaming.startNumber === 1
+                              ? 'IMG_0001.jpg'
+                              : preset.id === 'custom_name_original' && fileNaming.startNumber === 1
+                                ? 'IMG_0088.jpg'
+                                : undefined,
+                          timestamp: new Date(2026, 3, 12, 14, 30, 5),
+                          title: fileNaming.metaTitle || '月色山水',
+                          author: fileNaming.metaAuthor || 'Siluna',
+                          camera: fileNaming.metaCamera || 'ILCE-7RM5',
+                          iso: fileNaming.metaIso || 'ISO100',
+                          dimensions: '1024x1024',
+                          copyName: fileNaming.copyName || '副本',
+                        },
+                      );
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          role="menuitemradio"
+                          aria-checked={isSelected}
+                          onClick={() => {
+                            updateFileNaming({
+                              preset: preset.id,
+                              template: preset.template,
+                            });
+                            setIsLrEditorPresetOpen(false);
+                          }}
+                          className={`w-full px-3 py-2 rounded-xl text-left flex items-center justify-between gap-2 transition cursor-pointer ${
+                            isSelected
+                              ? 'bg-black text-white dark:bg-white dark:text-black'
+                              : 'text-slate-800 dark:text-slate-100 hover:bg-black/[0.05] dark:hover:bg-white/[0.08]'
+                          }`}
+                        >
+                          <span className="text-caption font-semibold truncate">{preset.label}</span>
+                          <span
+                            className={`text-micro font-mono px-1.5 py-0.5 rounded-md max-w-[150px] truncate ${
+                              isSelected
+                                ? 'bg-white/15 text-white dark:bg-black/10 dark:text-black'
+                                : 'bg-black/[0.05] dark:bg-white/[0.08] text-slate-500 dark:text-slate-400'
+                            }`}
+                          >
+                            {itemPreview}.jpg
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </PopMenu>
+              </div>
+
+              <div>
+                <label className="block text-micro font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                  示例输出
+                </label>
+                <div className="h-9 rounded-xl bg-[#f3f4f8] dark:bg-white/[0.05] px-3 flex items-center justify-between gap-2">
+                  <span
+                    data-lr-editor-preview
+                    className="text-caption font-mono font-bold text-slate-900 dark:text-white truncate"
+                  >
+                    {lrPreviewStem}.jpg
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateFileNaming({
+                        preset: 'custom_name_seq',
+                        template: '{custom_text}_{seq:0001}',
+                      })
+                    }
+                    className="h-6 px-2 rounded-full bg-white dark:bg-white/[0.08] text-micro font-medium text-slate-600 dark:text-slate-300 hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black transition cursor-pointer shrink-0"
+                  >
+                    重置
+                  </button>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() =>
-                  updateFileNaming({
-                    preset: 'custom_name_seq',
-                    template: '{custom_text}_{seq:0001}',
-                  })
-                }
-                className="h-7 px-2.5 rounded-full bg-white dark:bg-white/[0.08] text-micro font-medium text-slate-600 dark:text-slate-300 hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black transition cursor-pointer shrink-0"
-              >
-                重置公式
-              </button>
             </div>
 
             {/* 模板公式编辑框 */}
@@ -3516,45 +3642,81 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               />
             </div>
 
-            {/* 变量分类插入面板 */}
-            <div className="space-y-3">
-              {[
-                { key: 'image', title: '图像名称' },
-                { key: 'sequence', title: '编号序号' },
-                { key: 'datetime', title: '日期与时间' },
-                { key: 'metadata', title: '元数据与自定义文字' },
-              ].map((group) => (
-                <div key={group.key} className="space-y-1.5">
-                  <div className="text-micro font-semibold text-slate-500 dark:text-slate-400">
-                    {group.title}
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {LIGHTROOM_TEMPLATE_TOKENS.filter((t) => t.category === group.key).map(
-                      (item) => (
-                        <button
-                          key={item.token}
-                          type="button"
-                          data-lr-insert-token={item.token}
-                          onClick={() => {
-                            const current = fileNaming.template.trim();
-                            const nextTemplate = current
-                              ? `${current}_${item.token}`
-                              : item.token;
-                            updateFileNaming({
-                              preset: 'custom_template',
-                              template: nextTemplate,
-                            });
-                          }}
-                          className="px-2.5 py-1 rounded-lg bg-[#f3f4f8] dark:bg-white/[0.06] hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black text-micro font-medium text-slate-700 dark:text-slate-200 transition cursor-pointer flex items-center gap-1"
-                        >
-                          <span>+ {item.label}</span>
-                          <span className="opacity-60 font-mono">{item.example}</span>
-                        </button>
-                      ),
-                    )}
-                  </div>
-                </div>
-              ))}
+            {/* 变量分类下拉选择插入面板（点击下拉框选择变量直接插入） */}
+            <div className="space-y-1.5">
+              <div className="text-micro font-semibold text-slate-600 dark:text-slate-300">
+                插入命名变量（点击下拉框选择插入）
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {(
+                  [
+                    { key: 'image', title: '图像名称' },
+                    { key: 'sequence', title: '编号序号' },
+                    { key: 'datetime', title: '日期与时间' },
+                    { key: 'metadata', title: '元数据与自定义文字' },
+                  ] as const
+                ).map((group) => {
+                  const groupTokens = LIGHTROOM_TEMPLATE_TOKENS.filter((t) => t.category === group.key);
+                  const isOpenGroup = lrOpenTokenCategory === group.key;
+                  const anchorRef = lrTokenCategoryRefs[group.key];
+                  return (
+                    <div key={group.key}>
+                      <button
+                        ref={anchorRef}
+                        type="button"
+                        data-lr-token-group-select={group.key}
+                        aria-haspopup="menu"
+                        aria-expanded={isOpenGroup}
+                        onClick={() => {
+                          setIsLrEditorPresetOpen(false);
+                          setLrOpenTokenCategory((prev) => (prev === group.key ? null : group.key));
+                        }}
+                        className="w-full h-9 px-3 rounded-xl bg-[#f8f9fc] dark:bg-[#10121a] border border-black/10 dark:border-white/10 hover:border-black/25 dark:hover:border-white/25 text-caption text-slate-800 dark:text-slate-100 flex items-center justify-between gap-2 transition cursor-pointer"
+                      >
+                        <span className="font-medium truncate">{group.title}</span>
+                        <span className="inline-flex items-center gap-1 text-micro text-slate-400 shrink-0">
+                          <span>选择插入</span>
+                          <ChevronDown
+                            className={`w-3.5 h-3.5 transition-transform ${isOpenGroup ? 'rotate-180' : ''}`}
+                          />
+                        </span>
+                      </button>
+                      <PopMenu
+                        open={isOpenGroup}
+                        anchorRef={anchorRef}
+                        width={260}
+                        onClose={() => setLrOpenTokenCategory(null)}
+                      >
+                        <div className="space-y-1 p-1">
+                          {groupTokens.map((item) => (
+                            <button
+                              key={item.token}
+                              type="button"
+                              role="menuitem"
+                              data-lr-insert-token={item.token}
+                              onClick={() => {
+                                const current = fileNaming.template.trim();
+                                const nextTemplate = current ? `${current}_${item.token}` : item.token;
+                                updateFileNaming({
+                                  preset: 'custom_template',
+                                  template: nextTemplate,
+                                });
+                                setLrOpenTokenCategory(null);
+                              }}
+                              className="w-full px-3 py-2 rounded-xl text-left flex items-center justify-between gap-2 text-slate-800 dark:text-slate-100 hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition cursor-pointer"
+                            >
+                              <span className="text-caption font-medium truncate">+ {item.label}</span>
+                              <span className="text-micro font-mono text-slate-400 shrink-0">
+                                {item.example}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      </PopMenu>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
 
             {/* 元数据默认值与编号设置 */}

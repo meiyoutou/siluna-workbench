@@ -1,4 +1,5 @@
 import type { Skill, SkillSlot, SkillSlotValue } from '../types'
+import { calculateImageSize, type SizeTier } from './size'
 import { loadSkillKit, type SkillKitEntry, type SkillKitInput } from './skillKit'
 
 const COVER_COLORS = [
@@ -24,15 +25,23 @@ function isMultiImageInput(input: SkillKitInput) {
   return input.type === 'image' && /images|assets/i.test(input.k)
 }
 
+function isRatioOrSizeSlot(key: string, label: string) {
+  return /^(ratio|aspect_ratio|size|dimension)$/i.test(key) || /画幅|比例|尺寸/.test(label)
+}
+
 function toSlot(input: SkillKitInput): SkillSlot {
   const type = input.type === 'image'
     ? (isMultiImageInput(input) ? 'multi-image' : 'image')
     : input.type
+  const isAspect = type === 'enum' && isRatioOrSizeSlot(input.k, input.label)
+  const options = isAspect && input.options
+    ? ['自动', ...input.options.filter((opt) => opt !== '自动' && opt.toLowerCase() !== 'auto')]
+    : input.options
   return {
     key: input.k,
     label: input.label,
     type,
-    options: input.options,
+    options,
     required: Boolean(input.required && input.type !== 'image'),
     defaultValue: type === 'multi'
       ? (input.options?.[0] ? [input.options[0]] : [])
@@ -41,7 +50,7 @@ function toSlot(input: SkillKitInput): SkillSlot {
         : type === 'bool'
           ? false
           : type === 'enum'
-            ? (input.options?.[0] ?? '')
+            ? (isAspect ? '自动' : (input.options?.[0] ?? ''))
             : '',
   }
 }
@@ -144,6 +153,7 @@ function fillBasePrompt(
   prompt = prompt
     .replace(/参考空间尺度约\s*㎡[，,、]?\s*/g, '')
     .replace(/[，,、；;]\s*[^，,。；;\n（）()]{1,18}[：:]\s*(?=[，,。；;\n（）()]|$)/g, '')
+    .replace(/([。！？\n]|^)(?:\s*[^，,。；;\n（）()]{1,18}[：:]\s*[。；;，,、]?)+/g, '$1')
     .replace(/[（(]\s*[，,、；;]?\s*[）)]/g, '')
     .replace(/[ \t]{2,}/g, ' ')
   return { text: prompt.trim(), inlinedKeys }
@@ -202,6 +212,14 @@ export function pruneDetachedSkillImages(
 function mapRatioTokenToSize(token: string): string | undefined {
   const text = token.trim().toLowerCase()
   if (!text) return undefined
+  if (text === 'auto' || text === '自动') return 'auto'
+  const resMatch = text.match(/\b(\d{3,4})\s*[x×]\s*(\d{3,4})\b/)
+  if (resMatch) return `${resMatch[1]}x${resMatch[2]}`
+  const tierRatioMatch = text.match(/\b(1k|2k|4k)\s+(\d+(?:\.\d+)?:\d+(?:\.\d+)?)\b/)
+  if (tierRatioMatch) {
+    const calculated = calculateImageSize(tierRatioMatch[1].toUpperCase() as SizeTier, tierRatioMatch[2])
+    if (calculated) return calculated
+  }
   if (/^(1024x1024|1536x1024|1024x1536|auto)$/.test(text)) return text
   if (text.includes('1:1') || text.includes('方图') || text.includes('正方形')) {
     return '1024x1024'

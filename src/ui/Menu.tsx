@@ -230,6 +230,7 @@ export function Menu({ open, anchorRef, width = 180, onClose, children }: MenuPr
       style={{ left: placement.left, top: placement.top, width, maxHeight: placement.maxHeight }}
       onPointerDown={(event) => event.stopPropagation()}
       onMouseDown={(event) => event.stopPropagation()}
+      onClick={(event) => event.stopPropagation()}
     >
       {children}
     </div>,

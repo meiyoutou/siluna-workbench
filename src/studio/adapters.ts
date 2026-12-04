@@ -7,18 +7,18 @@ import type { SizeTier } from '../lib/size'
 
 const SIZE_OPTIONS_BY_TIER: Record<SizeTier, Array<{ label: string; res: string }>> = {
   '1K': [
-    { label: '1K 1:1 · 1024×1024', res: '1024x1024' },
-    { label: '1K 16:9 · 1280×720', res: '1280x720' },
-    { label: '1K 9:16 · 720×1280', res: '720x1280' },
+    { label: '1K 1:1', res: '1024x1024' },
+    { label: '1K 16:9', res: '1280x720' },
+    { label: '1K 9:16', res: '720x1280' },
   ],
   '2K': [
-    { label: '2K 1:1 · 2048×2048', res: '2048x2048' },
-    { label: '2K 16:9 · 2560×1440', res: '2560x1440' },
-    { label: '2K 9:16 · 1440×2560', res: '1440x2560' },
+    { label: '2K 1:1', res: '2048x2048' },
+    { label: '2K 16:9', res: '2560x1440' },
+    { label: '2K 9:16', res: '1440x2560' },
   ],
   '4K': [
-    { label: '4K 16:9 · 3840×2160', res: '3840x2160' },
-    { label: '4K 9:16 · 2160×3840', res: '2160x3840' },
+    { label: '4K 16:9', res: '3840x2160' },
+    { label: '4K 9:16', res: '2160x3840' },
   ],
 }
 

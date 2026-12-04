@@ -29,6 +29,7 @@ import {
   selectCustomHomeBgItem,
 } from '../../lib/homeBackgrounds'
 import { isTouchDevice } from '../../lib/platform'
+import { formatCompactSizeLabel } from '../../lib/size'
 import { Menu as PopMenu } from '../../ui'
 import SizePickerModal from '../../components/SizePickerModal'
 import { getAtImageQuery, imageMentionMatches } from '../../lib/promptImageMentions'
@@ -370,8 +371,7 @@ export function HomeHubView({
     return () => window.clearTimeout(timer)
   }, [skillEntryGuideHighlight])
   const canGenerate = Boolean(prompt.trim() || activeSkill) && !isGenerating
-  const rawSizeLabel = sizeOptions.find((item) => item.res === params.dimension)?.label ?? params.dimension
-  const sizeLabel = rawSizeLabel.replace('（跟随参考图或模型决定）', '')
+  const sizeLabel = formatCompactSizeLabel(params.dimension)
 
   useEffect(() => {
     let cancelled = false
@@ -1223,7 +1223,7 @@ export function HomeHubView({
                         }
                         insertImageTag(idx + 1)
                       }}
-                      className="w-[52px] h-[52px] rounded-xl overflow-hidden border border-black/15 dark:border-white/20 bg-black/5 dark:bg-white/5 shadow-sm relative cursor-pointer hover:scale-105 transition-all duration-150"
+                      className="h-12 w-12 sm:h-[52px] sm:w-[52px] rounded-xl overflow-hidden border border-black/15 dark:border-white/20 bg-black/5 dark:bg-white/5 shadow-sm relative cursor-pointer hover:scale-105 transition-all duration-150"
                       title={`点击在提示词插入 @图${idx + 1} · 长按可拖动排序或打开操作菜单`}
                     >
                       <img
@@ -1253,7 +1253,7 @@ export function HomeHubView({
                 ))}
                 <label
                   htmlFor="home-prompt-ref-upload"
-                  className="w-[52px] h-[52px] rounded-xl border border-dashed border-black/20 dark:border-white/20 hover:border-black/40 dark:hover:border-white/40 bg-black/[0.02] dark:bg-white/[0.02] hover:bg-black/[0.05] dark:hover:bg-white/[0.06] flex flex-col items-center justify-center gap-0.5 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 transition cursor-pointer shrink-0"
+                  className="h-12 w-12 sm:h-[52px] sm:w-[52px] rounded-xl border border-dashed border-black/20 dark:border-white/20 hover:border-black/40 dark:hover:border-white/40 bg-black/[0.02] dark:bg-white/[0.02] hover:bg-black/[0.05] dark:hover:bg-white/[0.06] flex flex-col items-center justify-center gap-0.5 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 transition cursor-pointer shrink-0"
                   title="继续添加参考图"
                 >
                   <Plus className="w-3.5 h-3.5 stroke-[1.6]" />
@@ -1535,7 +1535,7 @@ export function HomeHubView({
                 >
                   <span
                     data-compact-label={formatCompactModelName(params.model)}
-                    className="max-w-[132px] truncate font-mono after:content-[attr(data-compact-label)]"
+                    className="max-w-[116px] sm:max-w-[144px] truncate font-sans font-semibold tracking-tight after:content-[attr(data-compact-label)]"
                   >
                     <span className="sr-only">{params.model}</span>
                   </span>
@@ -1579,12 +1579,12 @@ export function HomeHubView({
                   ref={sizeRef}
                   type="button"
                   onClick={() => setActiveMenu(activeMenu === 'size' ? null : 'size')}
-                  className="flex h-7 max-w-[240px] items-center gap-1 rounded-full bg-black/[0.04] px-2.5 text-caption font-medium text-slate-700 transition hover:bg-black/[0.07] dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.1]"
+                  className="flex h-7 max-w-[168px] items-center gap-1 rounded-full bg-black/[0.04] px-2.5 text-caption font-medium text-slate-700 transition hover:bg-black/[0.07] dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.1]"
                 >
-                  <span className="truncate font-mono">{sizeLabel}</span>
+                  <span className="truncate font-sans font-semibold tracking-tight">{sizeLabel}</span>
                   <ChevronDown className="h-3 w-3 shrink-0 text-slate-400" />
                 </button>
-                <PopMenu open={activeMenu === 'size'} anchorRef={sizeRef} width={260} onClose={() => setActiveMenu(null)}>
+                <PopMenu open={activeMenu === 'size'} anchorRef={sizeRef} width={180} onClose={() => setActiveMenu(null)}>
                   {sizeOptions.map((item) => (
                     <button
                       key={item.res}

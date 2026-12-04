@@ -124,7 +124,7 @@ describe('capability skills', () => {
       },
     })
     expect(builtin.slots.find((s) => s.key === 'brief')?.required).toBe(true)
-    expect(builtin.slots.find((s) => s.key === 'ratio')?.defaultValue).toBe('3:4')
+    expect(builtin.slots.find((s) => s.key === 'ratio')?.defaultValue).toBe('自动')
     expect(builtin.slots.find((s) => s.key === 'reference')?.required).toBe(false)
   })
 
@@ -147,6 +147,14 @@ describe('capability skills', () => {
     }
     expect(composeSkillPrompt(skill, { space_type: '咖啡/餐饮', brand_tone: '' }, '')).toBe(
       '生成一张商业空间实景建筑摄影图，空间业态为 咖啡/餐饮。',
+    )
+    const periodSkill: Skill = {
+      ...SKILL,
+      basePrompt: '光影层次细腻。整体品牌调性：{brand_tone}。色彩协调自然。',
+      slots: [{ key: 'brand_tone', label: '品牌调性', type: 'text' }],
+    }
+    expect(composeSkillPrompt(periodSkill, { brand_tone: '' }, '')).toBe(
+      '光影层次细腻。色彩协调自然。',
     )
   })
 })

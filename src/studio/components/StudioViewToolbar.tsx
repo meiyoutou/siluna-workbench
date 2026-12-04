@@ -80,7 +80,7 @@ export function StudioViewToolbar({
         onClear={() => onQueryChange('')}
         placeholder="搜索提示词 / 模型"
         aria-label="搜索任务"
-        className="min-w-[108px] sm:min-w-[140px] max-w-[200px] flex-1"
+        className="min-w-[140px] sm:min-w-[160px] max-w-[240px] flex-1"
       />
 
       <Tooltip label="筛选状态、模型与收藏">
@@ -90,14 +90,14 @@ export function StudioViewToolbar({
           aria-haspopup="menu"
           aria-expanded={filterOpen}
           onClick={() => setFilterOpen((value) => !value)}
-          className={`inline-flex h-8 shrink-0 items-center gap-1 rounded-control border px-2 sm:px-2.5 text-body-sm transition-colors duration-fast ${
+          className={`inline-flex h-8 shrink-0 items-center gap-1 rounded-control border px-1.5 sm:px-2.5 text-caption sm:text-body-sm transition-colors duration-fast ${
             activeFilters
               ? 'border-brand/30 bg-brand-soft text-brand'
               : 'border-line bg-surface-2 text-ink-1 hover:bg-surface-3'
           }`}
         >
           <Filter size={14} />
-          筛选
+          <span className="sr-only sm:inline">筛选</span>
           {activeFilters > 0 && <span className="font-mono text-caption">{activeFilters}</span>}
         </button>
       </Tooltip>
@@ -137,10 +137,13 @@ export function StudioViewToolbar({
           aria-haspopup="menu"
           aria-expanded={sortOpen}
           onClick={() => setSortOpen((value) => !value)}
-          className="inline-flex h-8 shrink-0 items-center gap-1 rounded-control border border-line bg-surface-2 px-2 sm:px-2.5 text-body-sm text-ink-1 transition-colors duration-fast hover:bg-surface-3"
+          className="inline-flex h-8 shrink-0 items-center gap-1 rounded-control border border-line bg-surface-2 px-1.5 sm:px-2.5 text-caption sm:text-body-sm text-ink-1 transition-colors duration-fast hover:bg-surface-3"
         >
           <ArrowUpDown size={14} />
-          {SORT_OPTIONS.find((option) => option.value === sort)?.label ?? '排序'}
+          <span className="sr-only sm:inline">{SORT_OPTIONS.find((option) => option.value === sort)?.label ?? '排序'}</span>
+          <span className="sm:hidden" aria-hidden="true">
+            {(SORT_OPTIONS.find((option) => option.value === sort)?.label ?? '排序').replace('优先', '')}
+          </span>
         </button>
       </Tooltip>
 

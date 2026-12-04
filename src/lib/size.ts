@@ -288,3 +288,68 @@ export function calculateImageSize(tier: SizeTier, ratio: string) {
   if (bestPixels === 0) return null
   return `${bestWidth}x${bestHeight}`
 }
+
+/**
+ * 将任意尺寸/画幅字符串格式化为紧凑的「自动」或「**K *:*」展示格式（如 `1K 1:1`、`2K 16:9`、`4K 3:2`）。
+ */
+export function formatCompactSizeLabel(size: string | undefined | null): string {
+  const raw = (size ?? '').trim()
+  if (!raw || raw.toLowerCase() === 'auto' || raw === '自动') {
+    return '自动'
+  }
+
+  const normalized = raw.replace(/×/g, 'x')
+
+  // 1. 已经是标准的 `1K 16:9` / `2K 1:1` / `4K 3:2`
+  const exactTierRatio = normalized.match(/\b(1K|2K|4K)\s+(\d+(?:\.\d+)?:\d+(?:\.\d+)?)\b/i)
+  if (exactTierRatio) {
+    return `${exactTierRatio[1].toUpperCase()} ${exactTierRatio[2]}`
+  }
+
+  // 2. 匹配预设档位与比例映射表 COMMON_SIZE_PRESETS
+  const resTokenMatch = normalized.match(/(\d{2,5})\s*[xX]\s*(\d{2,5})/)
+  const cleanRes = resTokenMatch ? `${resTokenMatch[1]}x${resTokenMatch[2]}` : normalized.toLowerCase()
+  const tiers: SizeTier[] = ['1K', '2K', '4K']
+  const presetRatios = Object.keys(COMMON_SIZE_PRESETS['1K']) as PresetRatio[]
+  for (const tier of tiers) {
+    for (const ratioKey of presetRatios) {
+      if (COMMON_SIZE_PRESETS[tier][ratioKey].toLowerCase() === cleanRes) {
+        return `${tier} ${ratioKey}`
+      }
+    }
+  }
+
+  // 3. 任意自定义 WxH 分辨率：按像素总量推断 1K / 2K / 4K，并化简宽高比
+  const sizeMatch = cleanRes.match(SIZE_PATTERN)
+  if (sizeMatch) {
+    const w = Number(sizeMatch[1])
+    const h = Number(sizeMatch[2])
+    if (Number.isFinite(w) && Number.isFinite(h) && w > 0 && h > 0) {
+      const pixels = w * h
+      const tier: SizeTier = pixels <= MAX_1K_PIXELS ? '1K' : pixels <= TIER_PIXEL_BUDGET['2K'] ? '2K' : '4K'
+      const explicitRatio = normalized.match(/\b(\d+(?:\.\d+)?:\d+(?:\.\d+)?)\b/)?.[1]
+      const ratio = (explicitRatio ?? formatImageRatio(w, h)).replace(/^≈/, '')
+      return `${tier} ${ratio || '1:1'}`
+    }
+  }
+
+  // 4. 仅含比例（如 `16:9`、`3:4`、`1:1 方图`）：补齐 1K 档位前缀
+  const ratioOnly = normalized.match(/\b(\d+(?:\.\d+)?:\d+(?:\.\d+)?)\b/)
+  if (ratioOnly) {
+    const tierPrefix = normalized.match(/\b(1K|2K|4K)\b/i)?.[1]?.toUpperCase() ?? '1K'
+    return `${tierPrefix} ${ratioOnly[1]}`
+  }
+
+  if (normalized.includes('横版') || normalized.includes('横图') || normalized.includes('左右')) {
+    return '1K 3:2'
+  }
+  if (normalized.includes('竖版') || normalized.includes('竖图') || normalized.includes('上下')) {
+    return '1K 2:3'
+  }
+  if (normalized.includes('方图') || normalized.includes('正方')) {
+    return '1K 1:1'
+  }
+
+  return raw
+}
+

@@ -2,7 +2,7 @@ import type { Artboard, GenerationParams, ProjectFolder, ReferenceImage, LocalMo
 
 export const DEFAULT_GENERATION_PARAMS: GenerationParams = {
   model: 'gpt-image-2.5',
-  dimension: '2560×1440',
+  dimension: 'auto',
   quality: 'auto',
   count: 1,
   format: 'PNG',

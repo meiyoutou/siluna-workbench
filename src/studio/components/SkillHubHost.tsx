@@ -69,24 +69,31 @@ function toItem(skill: Skill): SkillItem {
         (slot): slot is typeof slot & { type: 'text' | 'enum' | 'multi' | 'number' | 'bool' } =>
           slot.type !== 'image' && slot.type !== 'multi-image',
       )
-      .map((slot) => ({
-        key: slot.key,
-        label: slot.label,
-        type: slot.type,
-        defaultValue: Array.isArray(slot.defaultValue)
-          ? slot.defaultValue.join('、')
-          : typeof slot.defaultValue === 'boolean'
-          ? slot.defaultValue
-            ? '是'
-            : '否'
-          : typeof slot.defaultValue === 'number'
-          ? String(slot.defaultValue)
-          : typeof slot.defaultValue === 'string'
-          ? slot.defaultValue
-          : (slot.options?.[0] ?? ''),
-        placeholder: slot.placeholder,
-        options: slot.options,
-      })),
+      .map((slot) => {
+        const isAspect =
+          slot.type !== 'multi' &&
+          (/^(ratio|aspect_ratio|size|dimension)$/i.test(slot.key) || /画幅|比例|尺寸/.test(slot.label))
+        return {
+          key: slot.key,
+          label: slot.label,
+          type: slot.type,
+          defaultValue: isAspect
+            ? '自动'
+            : Array.isArray(slot.defaultValue)
+              ? slot.defaultValue.join('、')
+              : typeof slot.defaultValue === 'boolean'
+                ? slot.defaultValue
+                  ? '是'
+                  : '否'
+                : typeof slot.defaultValue === 'number'
+                  ? String(slot.defaultValue)
+                  : typeof slot.defaultValue === 'string'
+                    ? slot.defaultValue
+                    : (slot.options?.[0] ?? ''),
+          placeholder: slot.placeholder,
+          options: slot.options,
+        }
+      }),
     isFavorite: skill.favorite === true,
     isCustom: skill.source !== 'builtin',
     author: skill.author,

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, RotateCcw, Search, Sparkles, Star, X } from 'lucide-react'
 import { useCloseOnEscape } from '../../hooks/useCloseOnEscape'
 import SizePickerModal from '../../components/SizePickerModal'
+import { formatCompactSizeLabel } from '../../lib/size'
 import type { Skill, SkillSlot, SkillSlotValue } from '../../types'
 import { createInputImageFromFile, useStore } from '../../store'
 import { composeSkillPrompt, defaultSkillValues, formatSkillCategory, loadBuiltinSkills, pruneDetachedSkillImages, validateSkillValues } from '../../lib/capabilitySkills'
@@ -678,7 +679,7 @@ function SkillSlotField({ slot, value, previews, onChange, onOpenSizePicker, onF
   }
 
   if (isAspectSlot && onOpenSizePicker) {
-    const currentText = String(value ?? '').trim() || (slot.options?.[0] ?? '自动')
+    const currentText = formatCompactSizeLabel(String(value ?? '').trim() || '自动')
     return (
       <div className="col-span-1">
         <span className="mb-1 block truncate text-caption text-slate-500">{slot.label}{slot.required ? ' *' : ''}</span>
@@ -689,7 +690,7 @@ function SkillSlotField({ slot, value, previews, onChange, onOpenSizePicker, onF
           aria-label={slot.label}
           className={`${inputClass} flex items-center justify-between gap-1.5 cursor-pointer hover:border-black/25 dark:hover:border-white/25`}
         >
-          <span className="font-mono truncate">{currentText}</span>
+          <span className="font-sans font-semibold tracking-tight truncate">{currentText}</span>
           <span className="inline-flex items-center gap-0.5 text-[11px] text-slate-400 shrink-0">
             <span>更多尺寸</span>
             <ChevronDown size={12} />

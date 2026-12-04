@@ -18,6 +18,7 @@ import {
   ChevronDown,
 } from 'lucide-react';
 import { useStore } from '../../../store';
+import { formatCompactSizeLabel } from '../../../lib/size';
 import SizePickerModal from '../../../components/SizePickerModal';
 import type { SkillItem, SkillVariable } from './types';
 
@@ -187,6 +188,12 @@ function resolvePromptWithValues(skill: SkillItem, values?: Record<string, strin
       }
     });
   }
+  result = result
+    .replace(/参考空间尺度约\s*㎡[，,、]?\s*/g, '')
+    .replace(/[，,、；;]\s*[^，,。；;\n（）()]{1,18}[：:]\s*(?=[，,。；;\n（）()]|$)/g, '')
+    .replace(/([。！？\n]|^)(?:\s*[^，,。；;\n（）()]{1,18}[：:]\s*[。；;，,、]?)+/g, '$1')
+    .replace(/[（(]\s*[，,、；;]?\s*[）)]/g, '')
+    .replace(/[ \t]{2,}/g, ' ');
   const parts = [result.trim()];
   if (extraLines.length > 0) {
     parts.push(`【本次输入】\n${extraLines.join('\n')}`);
@@ -745,7 +752,7 @@ export const SkillHubView: React.FC<SkillHubViewProps> = ({
                     data-skill-card-formula
                     onPointerDown={() => clearSkillLongPress()}
                     onWheel={(e) => e.stopPropagation()}
-                    className="max-h-[92px] overflow-y-auto overscroll-contain touch-pan-y no-scrollbar rounded-xl bg-[#f7f8fb] dark:bg-black/30 border border-black/[0.04] dark:border-white/[0.06] px-3.5 py-2 text-caption leading-normal text-slate-700 dark:text-slate-300"
+                    className="max-h-[98px] overflow-y-auto overscroll-contain touch-pan-y no-scrollbar rounded-xl bg-[#f7f8fb] dark:bg-black/30 border border-black/[0.04] dark:border-white/[0.06] px-3.5 py-2.5 text-caption leading-normal text-slate-700 dark:text-slate-300"
                   >
                     {renderFormulaWithVariables(skill.promptTemplate)}
                   </div>
@@ -1059,7 +1066,7 @@ export const SkillHubView: React.FC<SkillHubViewProps> = ({
                                 onClick={() => setSizePickerVarKey(v.key)}
                                 className="w-full h-8 bg-white dark:bg-[#141620] border border-black/[0.08] dark:border-white/[0.08] hover:border-black/25 dark:hover:border-white/25 rounded-xl px-2.5 text-caption text-slate-800 dark:text-slate-200 flex items-center justify-between gap-1.5 cursor-pointer transition"
                               >
-                                <span className="font-mono truncate">{rawVal || '自动'}</span>
+                                <span className="font-sans font-semibold tracking-tight truncate">{formatCompactSizeLabel(rawVal || '自动')}</span>
                                 <span className="inline-flex items-center gap-0.5 text-micro text-slate-400 shrink-0">
                                   <span>更多尺寸</span>
                                   <ChevronDown className="w-3 h-3" />
@@ -1182,16 +1189,16 @@ export const SkillHubView: React.FC<SkillHubViewProps> = ({
             </div>
 
             {/* Modal Footer */}
-            <div className="h-14 px-5 border-t border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between gap-2 shrink-0">
+            <div className="min-h-14 px-4 sm:px-5 py-2.5 border-t border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between gap-2 shrink-0">
               <span className="hidden sm:inline text-caption text-slate-400 truncate">
                 可追加到当前底栏提示词末尾，或直接替换
               </span>
 
-              <div className="ml-auto flex items-center gap-2 shrink-0">
+              <div className="flex w-full sm:w-auto sm:ml-auto items-center gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => setInspectingSkill(null)}
-                  className="h-8.5 px-3.5 rounded-full bg-[#f3f4f8] dark:bg-white/[0.08] text-slate-600 dark:text-slate-300 hover:bg-black/10 transition text-caption font-medium cursor-pointer shrink-0 whitespace-nowrap"
+                  className="h-9 sm:h-8.5 flex-1 sm:flex-none px-3.5 rounded-full bg-[#f3f4f8] dark:bg-white/[0.08] text-slate-600 dark:text-slate-300 hover:bg-black/10 transition text-caption font-medium flex items-center justify-center cursor-pointer shrink-0 whitespace-nowrap"
                 >
                   关闭
                 </button>
@@ -1201,7 +1208,7 @@ export const SkillHubView: React.FC<SkillHubViewProps> = ({
                     onApplySkill(inspectingSkill, assembledPrompt, 'append', variableValues);
                     setInspectingSkill(null);
                   }}
-                  className="h-8.5 px-3.5 rounded-full bg-[#f3f4f8] dark:bg-white/[0.08] hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black text-slate-800 dark:text-slate-100 font-semibold text-caption flex items-center gap-1 transition cursor-pointer shrink-0 whitespace-nowrap"
+                  className="h-9 sm:h-8.5 flex-1 sm:flex-none px-3.5 rounded-full bg-[#f3f4f8] dark:bg-white/[0.08] hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black text-slate-800 dark:text-slate-100 font-semibold text-caption flex items-center justify-center gap-1 transition cursor-pointer shrink-0 whitespace-nowrap"
                 >
                   <Plus className="w-3.5 h-3.5 shrink-0" />
                   <span>追加</span>
@@ -1212,7 +1219,7 @@ export const SkillHubView: React.FC<SkillHubViewProps> = ({
                     onApplySkill(inspectingSkill, assembledPrompt, 'replace', variableValues);
                     setInspectingSkill(null);
                   }}
-                  className="h-8.5 px-4 rounded-full bg-black text-white dark:bg-white dark:text-black font-semibold text-caption flex items-center gap-1.5 hover:opacity-90 active:scale-95 transition cursor-pointer shrink-0 whitespace-nowrap"
+                  className="h-9 sm:h-8.5 flex-[1.2] sm:flex-none px-4 rounded-full bg-black text-white dark:bg-white dark:text-black font-semibold text-caption flex items-center justify-center gap-1.5 hover:opacity-90 active:scale-95 transition cursor-pointer shrink-0 whitespace-nowrap"
                 >
                   <Zap className="w-3.5 h-3.5 fill-current stroke-none shrink-0" />
                   <span>替换</span>

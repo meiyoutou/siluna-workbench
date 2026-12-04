@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { calculateImageSize, normalizeCodexCliImageSize, normalizeImageSize, parseRatio, type SizeTier } from '../lib/size'
+import { calculateImageSize, formatCompactSizeLabel, normalizeCodexCliImageSize, normalizeImageSize, parseRatio, type SizeTier } from '../lib/size'
 import { useCloseOnEscape } from '../hooks/useCloseOnEscape'
 import { usePreventBackgroundScroll } from '../hooks/usePreventBackgroundScroll'
 import ViewportTooltip from './ViewportTooltip'
@@ -36,12 +36,15 @@ function parseSize(size: string) {
   return { width: match[1], height: match[2] }
 }
 
-function extractDirectRatio(raw: string): string | null {
+function extractDirectRatio(raw: string): { tier?: SizeTier; ratio: string } | null {
   const trimmed = raw.trim()
+  const tierRatioMatch = trimmed.match(/^(?:(1K|2K|4K)\s+)?(\d+(?:\.\d+)?:\d+(?:\.\d+)?)/i)
+  if (tierRatioMatch && parseRatio(tierRatioMatch[2])) {
+    const tier = tierRatioMatch[1] ? (tierRatioMatch[1].toUpperCase() as SizeTier) : undefined
+    return { tier, ratio: tierRatioMatch[2] }
+  }
   const direct = RATIOS.find((item) => item.value === trimmed)
-  if (direct) return direct.value
-  const prefixMatch = trimmed.match(/^(\d+(?:\.\d+)?:\d+(?:\.\d+)?)/)
-  if (prefixMatch && parseRatio(prefixMatch[1])) return prefixMatch[1]
+  if (direct) return { ratio: direct.value }
   return null
 }
 
@@ -94,16 +97,16 @@ export default function SizePickerModal({ currentSize, onSelect, onSelectRatioOr
   })
 
   // Ratio mode state
-  const [tier, setTier] = useState<SizeTier>(currentPreset?.tier ?? '1K')
+  const [tier, setTier] = useState<SizeTier>(currentPreset?.tier ?? currentDirectRatio?.tier ?? '1K')
   const [ratio, setRatio] = useState(() => {
     if (currentPreset) return currentPreset.ratio
     if (currentDirectRatio) {
-      return RATIOS.some((r) => r.value === currentDirectRatio) ? currentDirectRatio : 'custom'
+      return RATIOS.some((r) => r.value === currentDirectRatio.ratio) ? currentDirectRatio.ratio : 'custom'
     }
     return allowAuto ? '1:1' : '4:3'
   })
   const [customRatio, setCustomRatio] = useState(
-    currentDirectRatio && !RATIOS.some((r) => r.value === currentDirectRatio) ? currentDirectRatio : '16:9',
+    currentDirectRatio && !RATIOS.some((r) => r.value === currentDirectRatio.ratio) ? currentDirectRatio.ratio : '16:9',
   )
 
   // Resolution mode state
@@ -189,10 +192,8 @@ export default function SizePickerModal({ currentSize, onSelect, onSelectRatioOr
       mode === 'auto'
         ? '自动'
         : mode === 'ratio'
-          ? tier === '1K'
-            ? activeRatio
-            : `${activeRatio} (${previewSize})`
-          : previewSize
+          ? `${tier} ${activeRatio}`
+          : formatCompactSizeLabel(previewSize)
     onSelectRatioOrSize?.({ size: previewSize, ratioLabel })
     onSelect(previewSize)
     onClose()
@@ -220,7 +221,7 @@ export default function SizePickerModal({ currentSize, onSelect, onSelectRatioOr
         <div className="mb-5 flex items-start justify-between gap-4">
           <div>
             <h3 className="text-base font-semibold text-gray-800 dark:text-gray-100">设置图像尺寸</h3>
-            <p className="mt-1 text-body-sm text-gray-400 dark:text-gray-500">当前：{currentSize || 'auto'}</p>
+            <p className="mt-1 text-body-sm text-gray-400 dark:text-gray-500">当前：{formatCompactSizeLabel(currentSize)}</p>
           </div>
           <button
             onClick={onClose}
@@ -427,7 +428,11 @@ export default function SizePickerModal({ currentSize, onSelect, onSelectRatioOr
             <div className="text-body-sm text-gray-400 dark:text-gray-500">将使用</div>
             <div className="mt-1 flex items-center gap-2">
               <span className="font-mono text-lg font-semibold text-gray-800 dark:text-gray-100">
-                {previewSize || '尺寸无效'}
+                {previewSize === 'auto'
+                  ? '自动'
+                  : previewSize
+                    ? `${formatCompactSizeLabel(previewSize)} · ${previewSize}`
+                    : '尺寸无效'}
               </span>
               {isClamped && (
                 <div

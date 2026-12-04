@@ -9,6 +9,7 @@ import { isMobile, isTauri, isTouchDevice } from '../lib/platform'
 import { getAppIconPreset, renderAppIconPngBytes } from '../lib/appIcons'
 import { getActiveApiProfile, resolveApiProfileModel, splitModelList } from '../lib/apiProfiles'
 import { ensureImageCached } from '../lib/imageCache'
+import { formatCompactSizeLabel } from '../lib/size'
 import { addInputImageFile, ensureInputImageOnCanvas } from '../lib/canvasImageInput'
 import { normalizeDeepLinkDimension, normalizeDeepLinkQuality, parseGenerateDeepLink, type GenerateDeepLinkPayload } from '../lib/importLink'
 import { takePendingGenerateDeepLink } from '../hooks/useImportLinks'
@@ -424,6 +425,21 @@ export default function StudioShell() {
   }, [])
 
   useEffect(() => {
+    if (!isTauri && !isMobile) return
+    try {
+      const migrated = localStorage.getItem('siluna_size_default_auto_v1')
+      if (!migrated) {
+        localStorage.setItem('siluna_size_default_auto_v1', '1')
+        if (useStore.getState().params.size !== 'auto') {
+          useStore.getState().setParams({ size: 'auto' })
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [])
+
+  useEffect(() => {
     if (!isTauri || isMobile) return
     void getCurrentWindow().isMaximized().then(setIsMaximized).catch(() => {})
   }, [])
@@ -449,8 +465,8 @@ export default function StudioShell() {
     const options = getStudioSizeOptions(model)
     return options.some((option) => option.res === params.size)
       ? options
-      // 自定义尺寸直接显示数值，别用「当前」这种看不出结果的占位文案（BUG-05）
-      : [{ label: params.size || '自定义尺寸', res: params.size }, ...options]
+      // 自定义尺寸统一展示为 **K *:*
+      : [{ label: formatCompactSizeLabel(params.size), res: params.size }, ...options]
   }, [model, params.size])
 
   const folders = useMemo<ProjectFolder[]>(() => {

@@ -1,5 +1,22 @@
 import { describe, expect, it } from 'vitest'
-import { calculateImageSize, normalizeCodexCliImageSize, prependCodexCliSizePrompt, stripInjectedCodexCliSizePrompt } from './size'
+import { calculateImageSize, formatCompactSizeLabel, normalizeCodexCliImageSize, prependCodexCliSizePrompt, stripInjectedCodexCliSizePrompt } from './size'
+
+describe('formatCompactSizeLabel', () => {
+  it('returns 自动 for auto, empty, or 自动 inputs', () => {
+    expect(formatCompactSizeLabel('')).toBe('自动')
+    expect(formatCompactSizeLabel('auto')).toBe('自动')
+    expect(formatCompactSizeLabel('自动')).toBe('自动')
+  })
+
+  it('formats WxH and ratio strings into **K *:* format', () => {
+    expect(formatCompactSizeLabel('1024x1024')).toBe('1K 1:1')
+    expect(formatCompactSizeLabel('1536x1024')).toBe('1K 3:2')
+    expect(formatCompactSizeLabel('2560×1440')).toBe('2K 16:9')
+    expect(formatCompactSizeLabel('2160x3840')).toBe('4K 9:16')
+    expect(formatCompactSizeLabel('16:9')).toBe('1K 16:9')
+    expect(formatCompactSizeLabel('2K 3:2')).toBe('2K 3:2')
+  })
+})
 
 describe('calculateImageSize', () => {
   it('uses common 16:9 display resolutions for the built-in tiers', () => {

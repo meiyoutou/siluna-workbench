@@ -124,31 +124,31 @@ export const LIGHTROOM_PRESETS: LightroomPresetDefinition[] = [
 ];
 
 export const LIGHTROOM_TEMPLATE_TOKENS: LightroomTemplateToken[] = [
-  // 图像名称與副本
+  // 图像名称与副本
   { token: '{filename}', label: '文件名', category: 'image', example: 'DSC_0001' },
-  { token: '{original_filename}', label: '原始文件名', category: 'image', example: 'DSC_0001' },
+  { token: '{original_filename}', label: '原始文件名', category: 'image', example: 'IMG_0001' },
   { token: '{original_number}', label: '原始文件编号', category: 'image', example: '0001' },
   { token: '{copy_name}', label: '副本名称', category: 'image', example: '副本' },
 
   // 序号（可设置起始编号）
-  { token: '{seq:1}', label: '序号 (1)', category: 'sequence', example: '1' },
-  { token: '{seq:01}', label: '序号 (01)', category: 'sequence', example: '01' },
-  { token: '{seq:001}', label: '序号 (001)', category: 'sequence', example: '001' },
-  { token: '{seq:0001}', label: '序号 (0001)', category: 'sequence', example: '0001' },
-  { token: '{seq:00001}', label: '序号 (00001)', category: 'sequence', example: '00001' },
+  { token: '{seq:1}', label: '1位序号', category: 'sequence', example: '1' },
+  { token: '{seq:01}', label: '2位序号', category: 'sequence', example: '01' },
+  { token: '{seq:001}', label: '3位序号', category: 'sequence', example: '001' },
+  { token: '{seq:0001}', label: '4位序号', category: 'sequence', example: '0001' },
+  { token: '{seq:00001}', label: '5位序号', category: 'sequence', example: '00001' },
 
   // 拍摄日期与时间（多种日期格式）
-  { token: '{date:YYYYMMDD}', label: '日期 (YYYYMMDD)', category: 'datetime', example: '20260412' },
-  { token: '{date:YYYY-MM-DD}', label: '日期 (YYYY-MM-DD)', category: 'datetime', example: '2026-04-12' },
-  { token: '{date:YYMMDD}', label: '日期 (YYMMDD)', category: 'datetime', example: '260412' },
-  { token: '{date:YYYY}', label: '年份 (YYYY)', category: 'datetime', example: '2026' },
-  { token: '{date:MM}', label: '月份 (MM)', category: 'datetime', example: '04' },
-  { token: '{date:DD}', label: '日期 (DD)', category: 'datetime', example: '12' },
-  { token: '{time:HHmmss}', label: '时间 (HHmmss)', category: 'datetime', example: '143025' },
-  { token: '{time:HH-mm-ss}', label: '时间 (HH-mm-ss)', category: 'datetime', example: '14-30-25' },
-  { token: '{time:HHmm}', label: '时间 (HHmm)', category: 'datetime', example: '1430' },
+  { token: '{date:YYYYMMDD}', label: '紧凑日期', category: 'datetime', example: '20260412' },
+  { token: '{date:YYYY-MM-DD}', label: '标准日期', category: 'datetime', example: '2026-04-12' },
+  { token: '{date:YYMMDD}', label: '短日期', category: 'datetime', example: '260412' },
+  { token: '{date:YYYY}', label: '年份', category: 'datetime', example: '2026' },
+  { token: '{date:MM}', label: '月份', category: 'datetime', example: '04' },
+  { token: '{date:DD}', label: '日期', category: 'datetime', example: '12' },
+  { token: '{time:HHmmss}', label: '紧凑时间', category: 'datetime', example: '143025' },
+  { token: '{time:HH-mm-ss}', label: '横杠时间', category: 'datetime', example: '14-30-25' },
+  { token: '{time:HHmm}', label: '时分', category: 'datetime', example: '1430' },
 
-  // 元数据與自定义文字
+  // 元数据与自定义文字
   { token: '{meta:title}', label: '元数据：标题', category: 'metadata', example: '月下竹林' },
   { token: '{meta:author}', label: '元数据：作者', category: 'metadata', example: 'Siluna' },
   { token: '{meta:camera}', label: '元数据：相机', category: 'metadata', example: 'ILCE-7RM5' },

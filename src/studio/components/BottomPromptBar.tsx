@@ -24,6 +24,7 @@ import { getAtImageQuery, imageMentionMatches } from '../../lib/promptImageMenti
 import { normalizeDeepLinkDimension, normalizeDeepLinkQuality, parseGenerateDeepLink } from '../../lib/importLink';
 import { MAX_PROMPT_LENGTH, clampPrompt } from '../../lib/promptLimits';
 import { isMobile, isTouchDevice, submitShortcutHint } from '../../lib/platform';
+import { formatCompactSizeLabel } from '../../lib/size';
 import { useStore } from '../../store';
 import { Menu as PopMenu } from '../../ui';
 import { PromptMentionOverlay } from './PromptMentionOverlay';
@@ -91,15 +92,16 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
   compactMobile = false,
   modelOptions = [{ id: 'gpt-image-2.5', label: 'gpt-image-2.5' }],
   aspectRatios = [
-    { label: '1:1', res: '1024x1024' },
-    { label: '3:2', res: '1536x1024' },
-    { label: '2:3', res: '1024x1536' },
+    { label: '自动', res: 'auto' },
+    { label: '1K 1:1', res: '1024x1024' },
+    { label: '1K 3:2', res: '1536x1024' },
+    { label: '1K 2:3', res: '1024x1536' },
   ],
   countOptions: _countOptions = [1, 2, 4],
 }) => {
   const [internalParams, setInternalParams] = useState<GenerationParams>({
     model: 'gpt-image-2.5',
-    dimension: '2560×1440',
+    dimension: 'auto',
     quality: 'auto',
     count: 1,
     format: 'PNG',
@@ -490,11 +492,14 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
       {!isModelConfigured && !compactKeyboardOpen && (
         <div
           data-unconfigured-model-reminder
-          className="pointer-events-auto mb-1.5 flex items-center justify-between gap-2 rounded-xl border border-amber-500/35 bg-amber-50/95 px-3 py-1.5 text-caption text-amber-900 shadow-xs backdrop-blur-md dark:border-amber-400/30 dark:bg-[#221c12]/95 dark:text-amber-200"
+          className="pointer-events-auto mb-1.5 flex items-center justify-between gap-2 rounded-xl border border-amber-500/35 bg-amber-50/95 px-2.5 py-1.5 text-caption text-amber-900 shadow-xs backdrop-blur-md dark:border-amber-400/30 dark:bg-[#221c12]/95 dark:text-amber-200"
         >
           <div className="flex min-w-0 items-center gap-1.5">
             <AlertCircle className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-300" />
-            <span className="truncate font-medium">还未配置生图模型 · 请先配置 API Key 与画图模型</span>
+            <span className="truncate font-medium">
+              <span className="sm:hidden">未配置生图模型 · 请配置 API 与模型</span>
+              <span className="hidden sm:inline">还未配置生图模型 · 请先配置 API Key 与画图模型</span>
+            </span>
           </div>
           <button
             type="button"
@@ -769,7 +774,7 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
                       }
                       if (!ref.missing) insertImageTag(ref.tagNumber);
                     }}
-                    className={`w-[52px] h-[52px] rounded-xl overflow-hidden border border-black/15 dark:border-white/20 bg-black/5 dark:bg-white/5 shadow-sm relative ${ref.missing ? 'cursor-not-allowed' : 'cursor-pointer hover:scale-105 transition-all duration-150'}`}
+                    className={`h-12 w-12 sm:w-[52px] sm:h-[52px] rounded-xl overflow-hidden border border-black/15 dark:border-white/20 bg-black/5 dark:bg-white/5 shadow-sm relative ${ref.missing ? 'cursor-not-allowed' : 'cursor-pointer hover:scale-105 transition-all duration-150'}`}
                     title={ref.missing ? `${ref.name}：画布素材已删除，请移除该参考图` : `点击在提示词插入 @图${ref.tagNumber} (${ref.name}) · 长按可拖动排序或打开操作菜单`}
                   >
                     {ref.missing ? (
@@ -813,7 +818,7 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
               {/* Add more reference images button inside shelf */}
               <label
                 htmlFor="bottom-prompt-ref-upload"
-                className="w-[52px] h-[52px] rounded-xl border border-dashed border-black/20 dark:border-white/20 hover:border-black/40 dark:hover:border-white/40 bg-black/[0.02] dark:bg-white/[0.02] hover:bg-black/[0.05] dark:hover:bg-white/[0.06] flex flex-col items-center justify-center gap-0.5 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 transition cursor-pointer shrink-0"
+                className="h-12 w-12 sm:w-[52px] sm:h-[52px] rounded-xl border border-dashed border-black/20 dark:border-white/20 hover:border-black/40 dark:hover:border-white/40 bg-black/[0.02] dark:bg-white/[0.02] hover:bg-black/[0.05] dark:hover:bg-white/[0.06] flex flex-col items-center justify-center gap-0.5 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 transition cursor-pointer shrink-0"
                 title="继续添加参考图"
               >
                 <Plus className="w-3.5 h-3.5 stroke-[1.6]" />
@@ -1082,7 +1087,7 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
               >
                 <span
                   data-compact-label={formatCompactModelName(params.model)}
-                  className="max-w-[132px] truncate font-mono after:content-[attr(data-compact-label)]"
+                  className="max-w-[116px] sm:max-w-[144px] truncate font-sans font-semibold tracking-tight after:content-[attr(data-compact-label)]"
                 >
                   <span className="sr-only">{params.model}</span>
                 </span>
@@ -1138,20 +1143,20 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
               </PopMenu>
             </div>
 
-            {/* 2. Dimension Capsule: 尺寸 2560×1440 ⌵ */}
+            {/* 2. Dimension Capsule: 自动 / **K *:* ⌵ */}
             <div className="relative shrink-0">
               <button
                 ref={sizeMenuRef}
                 onClick={() => setActiveDropdown(activeDropdown === 'dimension' ? null : 'dimension')}
                 className="flex items-center gap-1 px-2.5 py-0.5 h-[28px] rounded-full bg-black/[0.04] dark:bg-white/[0.07] hover:bg-black/[0.07] dark:hover:bg-white/[0.1] text-slate-700 dark:text-slate-200 text-caption font-medium transition cursor-pointer"
               >
-                <span className="text-slate-400">尺寸</span>
-                <span className="font-mono">
-                  {(aspectRatios.find((item) => item.res === params.dimension)?.label ?? params.dimension).replace('（跟随参考图或模型决定）', '')}
+                <span className="sr-only sm:inline text-slate-400">尺寸</span>
+                <span className="font-sans font-semibold tracking-tight">
+                  {formatCompactSizeLabel(params.dimension)}
                 </span>
                 <ChevronDown className="w-3 h-3 text-slate-400 stroke-[1.8]" />
               </button>
-              <PopMenu open={activeDropdown === 'dimension'} anchorRef={sizeMenuRef} width={220} onClose={() => setActiveDropdown(null)}>
+              <PopMenu open={activeDropdown === 'dimension'} anchorRef={sizeMenuRef} width={180} onClose={() => setActiveDropdown(null)}>
                 {aspectRatios.map((d) => (
                   <button
                     key={d.res}
