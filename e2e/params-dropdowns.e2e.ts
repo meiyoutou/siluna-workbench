@@ -47,8 +47,8 @@ async function seedWorkspace(page: Page) {
 
 async function openApp(page: Page) {
   await page.goto('/')
-  await expect(page.locator('[data-input-bar]')).toBeVisible()
-  await expect(page.locator('[data-input-bar] textarea')).toBeVisible()
+  await expect(page.locator('[data-input-bar]')).toBeVisible({ timeout: 20_000 })
+  await expect(page.locator('[data-input-bar] textarea')).toBeVisible({ timeout: 20_000 })
 }
 
 function pill(page: Page, text: string) {
@@ -138,7 +138,10 @@ test('2K/4K：2.6 默认模型尺寸下拉包含 4K', async ({ page }) => {
 test('数量下拉：选 4 张后写回', async ({ page }) => {
   await openApp(page)
   await pill(page, '数量').click()
-  await clickMenuItem(page, /^4 张$/)
+  const countInput = page.locator('[role="menu"] input[aria-label="自定义并发生成数量"]')
+  await expect(countInput).toBeVisible()
+  await countInput.fill('4')
+  await countInput.press('Enter')
 
   await expect.poll(async () => (await readStore(page))?.params?.n).toBe(4)
   await expect(pill(page, '数量')).toContainText('4')

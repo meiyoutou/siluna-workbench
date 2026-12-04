@@ -76,49 +76,49 @@ export const LIGHTROOM_PRESETS: LightroomPresetDefinition[] = [
   {
     id: 'filename',
     label: '原始文件名',
-    description: '保留原始文件名（如 DSC_0001）',
+    description: 'DSC_0001',
     template: '{filename}',
   },
   {
     id: 'custom_name',
     label: '自定义名称',
-    description: '使用自定义文字命名（多张时自动追加序号）',
+    description: '自定义文字',
     template: '{custom_text}',
   },
   {
     id: 'custom_name_seq',
-    label: '自定义名称 - 序号',
-    description: '自定义文字 + 4 位起始编号（如 作品_0001）',
+    label: '自定义名称 + 序号',
+    description: '作品_0001',
     template: '{custom_text}_{seq:0001}',
   },
   {
     id: 'date_filename',
-    label: '日期 - 文件名',
-    description: '拍摄/生成日期 + 原始文件名（如 20260412_DSC_0001）',
+    label: '日期 + 文件名',
+    description: '20260412_DSC_0001',
     template: '{date:YYYYMMDD}_{filename}',
   },
   {
     id: 'custom_name_original',
-    label: '自定义名称 - 原始文件编号',
-    description: '自定义文字 + 原始出厂编号（如 商业修图_0001）',
+    label: '自定义名称 + 编号',
+    description: '作品_0001',
     template: '{custom_text}_{original_number}',
   },
   {
     id: 'shoot_date_time_seq',
-    label: '拍摄日期时间 - 序号',
-    description: '完整日期时间 + 3 位序号（如 2026-04-12_143000_001）',
+    label: '日期时间 + 序号',
+    description: '2026-04-12_143000_001',
     template: '{date:YYYY-MM-DD}_{time:HHmmss}_{seq:001}',
   },
   {
     id: 'metadata_camera_seq',
-    label: '相机/模型 - 标题 - 序号',
-    description: '元数据组合命名（相机/模型 + 标题 + 4 位序号）',
+    label: '模型 + 标题 + 序号',
+    description: '相机_标题_0001',
     template: '{meta:camera}_{meta:title}_{seq:0001}',
   },
   {
     id: 'custom_template',
-    label: '自定义设置（模板编辑器）…',
-    description: '自由拼接文件名、副本名称、序号、日期时间与相机/ISO 等元数据',
+    label: '自定义模板…',
+    description: '自由组合命名变量',
     template: '{custom_text}_{date:YYYYMMDD}_{seq:0001}',
   },
 ];
@@ -313,9 +313,13 @@ function sanitizePart(value: string, maxLen = 120): string {
 }
 
 /**
- * 生成默认相机出厂风格原始文件名（如 DSC_0001）
+ * 生成默认相机出厂风格原始文件名（如 DSC_0001），当启用重命名且用户设置了自定义文字时遵循自定义前缀与起始编号
  */
-export function buildDefaultCameraStem(seqNumber: number, rawOriginal?: string): string {
+export function buildDefaultCameraStem(
+  seqNumber: number,
+  rawOriginal?: string,
+  customPrefix = 'DSC',
+): string {
   if (rawOriginal && rawOriginal.trim()) {
     const rawTrimmed = rawOriginal.trim();
     const looksLikeCameraFile =
@@ -326,8 +330,9 @@ export function buildDefaultCameraStem(seqNumber: number, rawOriginal?: string):
       if (cleaned) return cleaned;
     }
   }
+  const prefix = sanitizePart(customPrefix || 'DSC', 60) || 'DSC';
   const padded = String(Math.max(1, seqNumber)).padStart(4, '0');
-  return `DSC_${padded}`;
+  return `${prefix}_${padded}`;
 }
 
 /**
@@ -340,18 +345,38 @@ export function formatLightroomFileStem(
   const config = normalizeLightroomFileNaming(configInput);
   const index = Math.max(0, Math.floor(ctx.index ?? 0));
   const seqNumber = Math.max(0, config.startNumber) + index;
-  const cameraStem = buildDefaultCameraStem(seqNumber, ctx.originalFileName);
 
   // 1. 不勾选重命名：直接沿用原始文件名（相机出厂文件名，如 DSC_0001）
   if (!config.renameEnabled) {
-    return cameraStem;
+    return buildDefaultCameraStem(seqNumber, ctx.originalFileName, 'DSC');
   }
 
+  const cameraStem = buildDefaultCameraStem(
+    seqNumber,
+    ctx.originalFileName,
+    config.customText,
+  );
+
   const presetDef = LIGHTROOM_PRESETS.find((item) => item.id === config.preset);
-  const activeTemplate =
+  let activeTemplate =
     config.preset === 'custom_template'
       ? config.template || '{custom_text}_{seq:0001}'
       : presetDef?.template || config.template || '{filename}';
+
+  const hasCustomTextOverride =
+    Boolean(config.customText && config.customText.trim()) &&
+    config.customText.trim() !== 'DSC';
+
+  if (config.preset === 'custom_name' && config.startNumber > 1) {
+    activeTemplate = '{custom_text}_{seq:0001}';
+  } else if (
+    (config.preset === 'shoot_date_time_seq' ||
+      config.preset === 'metadata_camera_seq') &&
+    hasCustomTextOverride &&
+    !activeTemplate.includes('{custom_text}')
+  ) {
+    activeTemplate = `{custom_text}_${activeTemplate}`;
+  }
 
   const dateObj =
     ctx.timestamp instanceof Date

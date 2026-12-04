@@ -6,7 +6,7 @@ import { useViewportLayout } from '../../hooks/useViewportLayout'
 import type { GenerationParams } from '../types'
 import type { Skill, SkillSlotValue } from '../../types'
 import { useStore } from '../../store'
-import { isImageModelConfigured } from '../../lib/apiProfiles'
+import { formatCompactModelName, isImageModelConfigured } from '../../lib/apiProfiles'
 import {
   addCustomHomeBgItem,
   compressHomeBgImageFileWithMeta,
@@ -370,7 +370,8 @@ export function HomeHubView({
     return () => window.clearTimeout(timer)
   }, [skillEntryGuideHighlight])
   const canGenerate = Boolean(prompt.trim() || activeSkill) && !isGenerating
-  const sizeLabel = sizeOptions.find((item) => item.res === params.dimension)?.label ?? params.dimension
+  const rawSizeLabel = sizeOptions.find((item) => item.res === params.dimension)?.label ?? params.dimension
+  const sizeLabel = rawSizeLabel.replace('（跟随参考图或模型决定）', '')
 
   useEffect(() => {
     let cancelled = false
@@ -585,7 +586,8 @@ export function HomeHubView({
         {showBgPopover && (
           <div
             data-home-bg-popover
-            className="absolute right-0 top-full mt-2 w-[312px] sm:w-[344px] max-w-[calc(100vw-28px)] max-h-[82vh] overflow-y-auto rounded-2xl border border-black/[0.08] bg-white/95 p-4 text-caption shadow-2xl backdrop-blur-2xl dark:border-white/[0.12] dark:bg-[#161925]/95 space-y-3.5"
+            className="
+              absolute right-0 top-full mt-2 w-[336px] sm:w-[356px] max-w-[calc(100vw-24px)] max-h-[82vh] overflow-y-auto no-scrollbar rounded-2xl border border-black/[0.08] bg-white/95 p-4 text-caption shadow-2xl backdrop-blur-2xl dark:border-white/[0.12] dark:bg-[#161925]/95 space-y-3.5"
           >
             <div className="flex items-center justify-between gap-2">
               <div>
@@ -593,7 +595,7 @@ export function HomeHubView({
                   首页背景与毛玻璃
                 </div>
                 <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                  支持持续上传多张背景图，长按自定义图可批量勾选删除
+                  支持持续上传多张背景图，长按可勾选删除
                 </div>
               </div>
               {(homeBgPreset !== DEFAULT_HOME_BG_PRESET || homeBgBlur !== DEFAULT_HOME_BG_BLUR || settings.homeBgTransparentBars) && (
@@ -1528,29 +1530,47 @@ export function HomeHubView({
                   ref={modelRef}
                   type="button"
                   onClick={() => setActiveMenu(activeMenu === 'model' ? null : 'model')}
+                  title={params.model}
                   className="flex h-7 items-center gap-1 rounded-full bg-black/[0.04] px-2.5 text-caption font-medium text-slate-700 transition hover:bg-black/[0.07] dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.1]"
                 >
-                  <span className="max-w-[120px] truncate font-mono">{params.model}</span>
+                  <span
+                    data-compact-label={formatCompactModelName(params.model)}
+                    className="max-w-[132px] truncate font-mono after:content-[attr(data-compact-label)]"
+                  >
+                    <span className="sr-only">{params.model}</span>
+                  </span>
                   <ChevronDown className="h-3 w-3 text-slate-400" />
                 </button>
-                <PopMenu open={activeMenu === 'model'} anchorRef={modelRef} width={220} onClose={() => setActiveMenu(null)}>
-                  {modelOptions.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => {
-                        onParamsChange({ ...params, model: item.id })
-                        setActiveMenu(null)
-                      }}
-                      className={`w-full rounded-md px-2 py-1 text-left text-caption transition ${
-                        params.model === item.id
-                          ? 'bg-black/[0.08] font-medium text-slate-900 dark:bg-white/[0.12] dark:text-white'
-                          : 'text-slate-700 hover:bg-black/5 dark:text-slate-200 dark:hover:bg-white/10'
-                      }`}
-                    >
-                      {item.label}
-                    </button>
-                  ))}
+                <PopMenu open={activeMenu === 'model'} anchorRef={modelRef} width={236} onClose={() => setActiveMenu(null)}>
+                  {modelOptions.map((item) => {
+                    const compact = formatCompactModelName(item.label)
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        aria-label={item.label}
+                        onClick={() => {
+                          onParamsChange({ ...params, model: item.id })
+                          setActiveMenu(null)
+                        }}
+                        className={`flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-caption transition ${
+                          params.model === item.id
+                            ? 'bg-black/[0.08] font-medium text-slate-900 dark:bg-white/[0.12] dark:text-white'
+                            : 'text-slate-700 hover:bg-black/5 dark:text-slate-200 dark:hover:bg-white/10'
+                        }`}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate font-semibold">{compact}</div>
+                          {compact !== item.label && (
+                            <div className="truncate font-mono text-micro text-slate-400 dark:text-slate-500">
+                              {item.label}
+                            </div>
+                          )}
+                        </div>
+                        {params.model === item.id && <Check className="h-3 w-3 shrink-0 stroke-[2.4]" />}
+                      </button>
+                    )
+                  })}
                 </PopMenu>
               </div>
 
@@ -1756,7 +1776,7 @@ export function HomeHubView({
               )}
             </div>
 
-            <div className="flex w-full flex-wrap items-center justify-end gap-1.5 sm:w-auto sm:shrink-0 sm:flex-nowrap sm:gap-2">
+            <div className="flex w-full flex-nowrap items-center justify-end gap-1.5 sm:w-auto sm:shrink-0 sm:gap-2">
             <label
               htmlFor="home-prompt-ref-upload"
               role="button"
@@ -1813,7 +1833,7 @@ export function HomeHubView({
               type="button"
               onClick={() => submit()}
               disabled={!canGenerate}
-              className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-black px-4 text-[12px] font-medium text-white shadow-sm transition hover:opacity-90 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-25 dark:bg-white dark:text-black sm:px-5"
+              className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-black px-3.5 text-[12px] font-medium text-white shadow-sm transition hover:opacity-90 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-25 dark:bg-white dark:text-black sm:px-5"
             >
               {isGenerating ? (
                 <>

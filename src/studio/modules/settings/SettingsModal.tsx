@@ -283,6 +283,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [saveDirInput, setSaveDirInput] = useState('');
   const [saveDirSaving, setSaveDirSaving] = useState(false);
   const [isLrTemplateEditorOpen, setIsLrTemplateEditorOpen] = useState(false);
+  const [isLrPresetPickerOpen, setIsLrPresetPickerOpen] = useState(false);
 
   // Import modal
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
@@ -320,7 +321,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
   const lrPreviewStem = formatLightroomFileStem(fileNaming, {
     index: 0,
-    originalFileName: 'DSC_0001.jpg',
     timestamp: new Date(2026, 3, 12, 14, 30, 5),
     title: fileNaming.metaTitle || '月色山水',
     author: fileNaming.metaAuthor || 'Siluna',
@@ -609,6 +609,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   useCloseOnEscape(isProfileDropdownOpen, () => setIsProfileDropdownOpen(false));
   useCloseOnEscape(Boolean(profileContextMenu), () => setProfileContextMenu(null));
   useCloseOnEscape(isSaveDirEditorOpen, () => setIsSaveDirEditorOpen(false));
+  useCloseOnEscape(isLrPresetPickerOpen, () => setIsLrPresetPickerOpen(false));
+  useCloseOnEscape(isLrTemplateEditorOpen, () => setIsLrTemplateEditorOpen(false));
 
   const handleSelectTheme = (mode: 'light' | 'dark' | 'system') => {
     setSettings({ colorMode: mode });
@@ -1767,22 +1769,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                 }
                               }}
                               placeholder="在此粘贴 sk- 开头的密钥..."
-                              className={`w-full h-10 pl-3.5 pr-20 rounded-xl border bg-[#f8f9fc] dark:bg-[#1a1d2a] font-mono text-caption text-slate-900 dark:text-white outline-none focus:border-black/50 dark:focus:border-white/50 focus:ring-2 focus:ring-black/[0.06] dark:focus:ring-white/[0.08] transition ${
+                              className={`w-full h-10 pl-3.5 pr-10 rounded-xl border bg-[#f8f9fc] dark:bg-[#1a1d2a] font-mono text-caption text-slate-900 dark:text-white outline-none focus:border-black/50 dark:focus:border-white/50 focus:ring-2 focus:ring-black/[0.06] dark:focus:ring-white/[0.08] transition ${
                                 highlightModelConfigGuide
                                   ? 'border-amber-500 ring-2 ring-amber-500/20'
                                   : 'border-black/[0.08] dark:border-white/[0.1]'
                               }`}
                             />
-                            <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
-                              <button
-                                type="button"
-                                onClick={handlePasteApiKey}
-                                className="px-2 py-1 rounded-md text-caption font-medium text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.08] flex items-center gap-1 cursor-pointer transition"
-                                title="从剪贴板粘贴"
-                              >
-                                <ClipboardPaste className="w-3 h-3" />
-                                <span>粘贴</span>
-                              </button>
+                            <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center">
                               <button
                                 type="button"
                                 onClick={() => setShowApiKey(!showApiKey)}
@@ -2229,13 +2222,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     </div>
 
                     <div className="flex items-center justify-between gap-4 pt-3.5 border-t border-black/[0.05] dark:border-white/[0.06]">
-                      <div>
-                        <div className="font-medium text-slate-800 dark:text-slate-200 text-caption">
-                          鼠标滚轮直接缩放画布
-                        </div>
-                        <div className="text-micro text-slate-400 mt-0.5">
-                          关闭后滚轮用于上下平移，按住 Ctrl / ⌘ + 滚轮缩放
-                        </div>
+                      <div className="font-medium text-slate-800 dark:text-slate-200 text-caption">
+                        鼠标滚轮直接缩放画布
                       </div>
                       <MonoSwitch
                         checked={wheelZoomDirect}
@@ -2283,13 +2271,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       {isSaveDirEditorOpen && (
                         <div className="rounded-xl bg-[#f3f4f8] dark:bg-white/[0.05] p-3 space-y-2.5">
                           <div className="text-caption font-medium text-slate-700 dark:text-slate-200">
-                            修改保存目录（变更后若原目录有文件，将按官方规则询问是否迁移）
+                            修改保存目录
                           </div>
                           {isAndroid && (
                             <div className="flex flex-wrap gap-1.5">
                               {[
                                 {
-                                  label: '系统相册 / Pictures（推荐）',
+                                  label: '系统相册 / Pictures',
                                   path: '/storage/emulated/0/Pictures/Siluna',
                                 },
                                 {
@@ -2323,11 +2311,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             placeholder={isIOS ? '输入应用文档内的子目录完整路径' : '/storage/emulated/0/Pictures/Siluna'}
                             className="w-full h-9 px-3 rounded-lg bg-white dark:bg-[#141620] border border-black/[0.08] dark:border-white/[0.1] text-caption font-mono text-slate-800 dark:text-slate-100 outline-none focus:border-black dark:focus:border-white"
                           />
-                          {isAndroid && (
-                            <div className="text-micro text-slate-400">
-                              提示：可在上述目录后自定义任意子文件夹名（例如把 Siluna 改为自定义名称）；Android 11+ 系统限制直接写入 /Pictures 根目录。
-                            </div>
-                          )}
                           <div className="flex items-center justify-end gap-2">
                             <button
                               type="button"
@@ -2350,22 +2333,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       )}
                     </div>
 
-                    {/* Lightroom Classic（传统版）下载文件命名与冲突策略 */}
+                    {/* 下载文件命名与冲突策略 */}
                     <div
                       data-lr-file-naming-card
                       className="space-y-3.5 pb-3.5 border-b border-black/[0.05] dark:border-white/[0.06]"
                     >
                       <div className="flex items-center justify-between gap-3">
-                        <div className="min-w-0">
-                          <div className="font-medium text-slate-800 dark:text-slate-200 text-caption flex items-center gap-2 flex-wrap">
-                            <span>下载文件命名（Lightroom Classic 传统版）</span>
-                            <span className="px-2 py-0.5 rounded-full text-micro font-medium bg-black/[0.05] dark:bg-white/[0.08] text-slate-600 dark:text-slate-300">
-                              {fileNaming.renameEnabled ? '按模板重命名' : '沿用原始文件名'}
-                            </span>
-                          </div>
-                          <div className="text-micro text-slate-400 mt-0.5">
-                            不勾选重命名时直接沿用相机出厂原始文件名（如 DSC_0001.jpg）；勾选后可使用预设或自由拼接变量
-                          </div>
+                        <div className="font-medium text-slate-800 dark:text-slate-200 text-caption flex items-center gap-2 flex-wrap">
+                          <span>下载文件命名</span>
+                          <span className="px-2 py-0.5 rounded-full text-micro font-medium bg-black/[0.05] dark:bg-white/[0.08] text-slate-600 dark:text-slate-300">
+                            {fileNaming.renameEnabled ? '按模板重命名' : '沿用原始文件名'}
+                          </span>
                         </div>
                         <div data-lr-rename-toggle>
                           <MonoSwitch
@@ -2405,32 +2383,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                               <label className="block text-micro font-medium text-slate-500 dark:text-slate-400 mb-1">
                                 内置预设模板
                               </label>
-                              <div className="flex items-center gap-2">
-                                <select
-                                  data-lr-preset-select
-                                  value={fileNaming.preset}
-                                  onChange={(e) => {
-                                    const nextPreset = e.target.value as LightroomPresetId;
-                                    const found = LIGHTROOM_PRESETS.find((p) => p.id === nextPreset);
-                                    updateFileNaming({
-                                      preset: nextPreset,
-                                      ...(found && nextPreset !== 'custom_template'
-                                        ? { template: found.template }
-                                        : {}),
-                                    });
-                                    if (nextPreset === 'custom_template') {
-                                      setIsLrTemplateEditorOpen(true);
-                                    }
-                                  }}
-                                  className="w-full h-9 px-2.5 rounded-lg bg-white dark:bg-[#141620] border border-black/[0.08] dark:border-white/[0.1] text-caption text-slate-800 dark:text-slate-100 outline-none"
-                                >
-                                  {LIGHTROOM_PRESETS.map((preset) => (
-                                    <option key={preset.id} value={preset.id}>
-                                      {preset.label}（{preset.description}）
-                                    </option>
-                                  ))}
-                                </select>
-                              </div>
+                              <button
+                                type="button"
+                                data-lr-preset-select
+                                onClick={() => setIsLrPresetPickerOpen(true)}
+                                className="w-full h-9 px-3 rounded-lg bg-white dark:bg-[#141620] border border-black/[0.08] dark:border-white/[0.1] hover:border-black/25 dark:hover:border-white/25 text-caption text-slate-800 dark:text-slate-100 flex items-center justify-between gap-2 transition cursor-pointer"
+                              >
+                                <span className="truncate font-medium">
+                                  {LIGHTROOM_PRESETS.find((p) => p.id === fileNaming.preset)?.label ?? '选择预设模板'}
+                                </span>
+                                <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                              </button>
                             </div>
 
                             <div className="grid grid-cols-2 gap-2">
@@ -2476,13 +2439,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           <span className="text-caption font-medium text-slate-800 dark:text-slate-200">
                             目标重名冲突策略
                           </span>
-                          <span className="text-micro text-slate-400">
-                            {
-                              LIGHTROOM_CONFLICT_OPTIONS.find(
-                                (item) => item.id === fileNaming.conflictStrategy,
-                              )?.description
-                            }
-                          </span>
                         </div>
                         <div
                           data-lr-conflict-options
@@ -2526,13 +2482,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                     <div className="pt-3 border-t border-black/[0.06] dark:border-white/[0.07] space-y-3">
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                        <div>
-                          <div className="font-medium text-slate-800 dark:text-slate-200 text-caption">
-                            并发生成默认模式
-                          </div>
-                          <div className="text-micro text-slate-500 dark:text-slate-400">
-                            选择并发多张时默认是单纯生成多张，还是按子任务逐张注入单图锁定指令（防止多图合并成拼图）
-                          </div>
+                        <div className="font-medium text-slate-800 dark:text-slate-200 text-caption">
+                          并发生成默认模式
                         </div>
                         <div
                           data-settings-concurrency-mode-group
@@ -2560,19 +2511,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                 : 'text-slate-600 dark:text-slate-300 hover:text-black dark:hover:text-white'
                             }`}
                           >
-                            默认子任务（单图锁定）
+                            默认子任务
                           </button>
                         </div>
                       </div>
 
                       <div className="flex items-center justify-between gap-4">
-                        <div>
-                          <div className="font-medium text-slate-800 dark:text-slate-200 text-caption">
-                            连续提交并发数（自定义输入）
-                          </div>
-                          <div className="text-micro text-slate-500 dark:text-slate-400">
-                            控制连续提交与批量任务的并行执行上限（1 ~ 50）
-                          </div>
+                        <div className="font-medium text-slate-800 dark:text-slate-200 text-caption">
+                          连续提交并发数
                         </div>
                         <div className="flex items-center gap-1.5">
                           <input
@@ -2635,37 +2581,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <div className="px-5 pb-5 pt-4 border-t border-black/[0.05] dark:border-white/[0.06] space-y-4 text-caption">
                         <div className="flex items-center justify-between">
                           <div className="font-medium text-slate-800 dark:text-slate-200">
-                            连续提交并发数
-                          </div>
-                          <div className="flex items-center gap-1.5">
-                            <input
-                              type="number"
-                              min={1}
-                              max={50}
-                              inputMode="numeric"
-                              value={concurrencyInputText}
-                              onChange={(e) => {
-                                const raw = e.target.value;
-                                setConcurrencyInputText(raw);
-                                const parsed = Number.parseInt(raw, 10);
-                                if (Number.isFinite(parsed) && parsed >= 1) {
-                                  setConcurrency(parsed);
-                                }
-                              }}
-                              onBlur={() => {
-                                const parsed = Number.parseInt(concurrencyInputText, 10);
-                                const valid = Number.isFinite(parsed) && parsed >= 1 ? Math.min(50, parsed) : concurrency;
-                                setConcurrency(valid);
-                                setConcurrencyInputText(String(valid));
-                              }}
-                              className="w-20 h-8 px-2.5 rounded-xl border border-black/[0.1] dark:border-white/[0.12] bg-[#f8f9fc] dark:bg-[#1a1d2a] text-center font-mono text-caption text-slate-800 dark:text-slate-100 outline-none focus:border-black dark:focus:border-white"
-                            />
-                            <span className="text-micro text-slate-500 dark:text-slate-400">并发</span>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center justify-between">
-                          <div className="font-medium text-slate-800 dark:text-slate-200">
                             重试任务方式
                           </div>
                           <select
@@ -2701,7 +2616,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                               className="h-8 px-3 rounded-xl border border-black/[0.08] dark:border-white/[0.1] bg-[#f8f9fc] dark:bg-[#1a1d2a] outline-none cursor-pointer"
                             >
                               <option value="system">跟随系统代理</option>
-                              <option value="direct">直连（不用代理）</option>
+                              <option value="direct">直连</option>
                               <option value="custom">自定义端口</option>
                             </select>
                           </div>
@@ -3435,7 +3350,102 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       )}
 
       {/* =========================================================================
-          LIGHTROOM CLASSIC (传统版) 文件名模板编辑器弹窗
+          内置预设模板选择弹窗（优雅卡片列表 + 实时预览）
+          ========================================================================= */}
+      {isLrPresetPickerOpen && (
+        <div
+          onClick={() => setIsLrPresetPickerOpen(false)}
+          className="fixed inset-0 z-60 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div
+            data-lr-preset-modal
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[420px] max-h-[82dvh] overflow-y-auto no-scrollbar rounded-2xl bg-white dark:bg-[#181b26] border border-black/10 dark:border-white/10 shadow-2xl p-4 space-y-3"
+          >
+            <div className="flex items-center justify-between gap-3 px-1">
+              <h4 className="text-body font-bold text-slate-900 dark:text-white">
+                选择命名预设模板
+              </h4>
+              <button
+                type="button"
+                onClick={() => setIsLrPresetPickerOpen(false)}
+                className="w-7 h-7 rounded-full hover:bg-black/5 dark:hover:bg-white/10 flex items-center justify-center text-slate-400 cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-1.5">
+              {LIGHTROOM_PRESETS.map((preset) => {
+                const isSelected = fileNaming.preset === preset.id;
+                const itemPreview = formatLightroomFileStem(
+                  {
+                    ...fileNaming,
+                    renameEnabled: true,
+                    preset: preset.id,
+                    ...(preset.id !== 'custom_template' ? { template: preset.template } : {}),
+                  },
+                  {
+                    index: 0,
+                    timestamp: new Date(2026, 3, 12, 14, 30, 5),
+                    title: fileNaming.metaTitle || '月色山水',
+                    author: fileNaming.metaAuthor || 'Siluna',
+                    camera: fileNaming.metaCamera || 'ILCE-7RM5',
+                    iso: fileNaming.metaIso || 'ISO100',
+                    dimensions: '1024x1024',
+                    copyName: fileNaming.copyName || '副本',
+                  },
+                );
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    data-lr-preset-option={preset.id}
+                    onClick={() => {
+                      updateFileNaming({
+                        preset: preset.id,
+                        ...(preset.id !== 'custom_template'
+                          ? { template: preset.template }
+                          : {}),
+                      });
+                      setIsLrPresetPickerOpen(false);
+                      if (preset.id === 'custom_template') {
+                        setIsLrTemplateEditorOpen(true);
+                      }
+                    }}
+                    className={`w-full px-3.5 py-2.5 rounded-xl border text-left flex items-center justify-between gap-3 transition cursor-pointer ${
+                      isSelected
+                        ? 'bg-black text-white dark:bg-white dark:text-black border-black dark:border-white shadow-xs'
+                        : 'bg-[#f8f9fc] dark:bg-white/[0.04] text-slate-800 dark:text-slate-100 border-black/[0.06] dark:border-white/[0.08] hover:border-black/20 dark:hover:border-white/20'
+                    }`}
+                  >
+                    <div className="min-w-0 flex items-center gap-2">
+                      <span className="text-caption font-semibold truncate">
+                        {preset.label}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span
+                        className={`text-micro font-mono px-2 py-0.5 rounded-md max-w-[180px] truncate ${
+                          isSelected
+                            ? 'bg-white/15 text-white dark:bg-black/10 dark:text-black'
+                            : 'bg-black/[0.05] dark:bg-white/[0.08] text-slate-500 dark:text-slate-400'
+                        }`}
+                      >
+                        {itemPreview}.jpg
+                      </span>
+                      {isSelected && <Check className="w-3.5 h-3.5 stroke-[2.4] shrink-0" />}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* =========================================================================
+          文件名模板编辑器弹窗
           ========================================================================= */}
       {isLrTemplateEditorOpen && (
         <div
@@ -3445,17 +3455,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           <div
             data-lr-template-editor
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[560px] max-h-[88dvh] overflow-y-auto rounded-2xl bg-white dark:bg-[#181b26] border border-black/10 dark:border-white/10 shadow-2xl p-5 space-y-4"
+            className="w-full max-w-[560px] max-h-[88dvh] overflow-y-auto no-scrollbar rounded-2xl bg-white dark:bg-[#181b26] border border-black/10 dark:border-white/10 shadow-2xl p-5 space-y-4"
           >
             <div className="flex items-center justify-between gap-3">
-              <div>
-                <h4 className="text-body font-bold text-slate-900 dark:text-white">
-                  文件名模板编辑器（Lightroom Classic 传统版）
-                </h4>
-                <p className="text-micro text-slate-400 mt-0.5">
-                  自由拼接图像名称、序号、拍摄日期时间、相机/ISO 元数据与自定义文字
-                </p>
-              </div>
+              <h4 className="text-body font-bold text-slate-900 dark:text-white">
+                文件名模板编辑器
+              </h4>
               <button
                 type="button"
                 data-lr-template-editor-close
@@ -3494,7 +3499,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             {/* 模板公式编辑框 */}
             <div>
               <label className="block text-micro font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                模板表达式（可直接输入或点击下方变量芯片插入）
+                模板表达式
               </label>
               <input
                 type="text"
@@ -3514,10 +3519,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             {/* 变量分类插入面板 */}
             <div className="space-y-3">
               {[
-                { key: 'image', title: '图像名称（文件名 / 副本名称）' },
-                { key: 'sequence', title: '编号（序号格式）' },
-                { key: 'datetime', title: '拍摄日期与时间（多种格式）' },
-                { key: 'metadata', title: '元数据与自定义文字（标题 / 作者 / 相机 / ISO）' },
+                { key: 'image', title: '图像名称' },
+                { key: 'sequence', title: '编号序号' },
+                { key: 'datetime', title: '日期与时间' },
+                { key: 'metadata', title: '元数据与自定义文字' },
               ].map((group) => (
                 <div key={group.key} className="space-y-1.5">
                   <div className="text-micro font-semibold text-slate-500 dark:text-slate-400">

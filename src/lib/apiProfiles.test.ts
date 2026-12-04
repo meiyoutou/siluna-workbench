@@ -8,6 +8,7 @@ import {
   DEFAULT_SETTINGS,
   createDefaultOpenAIProfile,
   createDefaultFalProfile,
+  formatCompactModelName,
   getApiProviderLabel,
   getActiveApiProfile,
   getCustomProviderDefinition,
@@ -31,6 +32,17 @@ afterEach(() => {
 })
 
 describe('validateApiProfile', () => {
+  it('compresses long model names into concise recognizable badges and deduplicates model lists', () => {
+    expect(formatCompactModelName('gpt-image-2.6-sunburst')).toBe('GPT 2.6·Sunburst')
+    expect(formatCompactModelName('gpt-image-2.5')).toBe('GPT 2.5')
+    expect(formatCompactModelName('gpt-image-1')).toBe('GPT 1')
+    expect(formatCompactModelName('dall-e-3')).toBe('DALL·E 3')
+    expect(splitModelList('gpt-image-2.5, GPT-IMAGE-2.5, gpt-image-1')).toEqual([
+      'gpt-image-2.5',
+      'gpt-image-1',
+    ])
+  })
+
   it('allows empty API URL when API proxy is enabled and available', () => {
     vi.stubEnv('VITE_API_PROXY_AVAILABLE', 'true')
 

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { RotateCcw, Search, Sparkles, Star, X } from 'lucide-react'
+import { ChevronDown, RotateCcw, Search, Sparkles, Star, X } from 'lucide-react'
 import { useCloseOnEscape } from '../../hooks/useCloseOnEscape'
+import SizePickerModal from '../../components/SizePickerModal'
 import type { Skill, SkillSlot, SkillSlotValue } from '../../types'
 import { createInputImageFromFile, useStore } from '../../store'
 import { composeSkillPrompt, defaultSkillValues, formatSkillCategory, loadBuiltinSkills, pruneDetachedSkillImages, validateSkillValues } from '../../lib/capabilitySkills'
@@ -40,6 +41,7 @@ export function SkillPickerModal({ onClose, onApply, onApplyAndGenerate, onSave,
   const [category, setCategory] = useState('全部')
   const [selected, setSelected] = useState<Skill | null>(null)
   const [values, setValues] = useState<Record<string, SkillSlotValue>>({})
+  const [sizePickerSlotKey, setSizePickerSlotKey] = useState<string | null>(null)
   const [basePrompt, setBasePrompt] = useState('')
   const [previews, setPreviews] = useState<Record<string, string>>({})
   const [error, setError] = useState('')
@@ -442,7 +444,7 @@ export function SkillPickerModal({ onClose, onApply, onApplyAndGenerate, onSave,
                             </div>
                             <div className="p-2">
                               <p className="truncate text-body-sm font-medium">{skill.name}</p>
-                              <p className="mt-0.5 max-h-11 overflow-y-auto overscroll-contain touch-pan-y no-scrollbar text-caption leading-snug text-slate-500 dark:text-slate-400">{skill.description}</p>
+                              <p className="mt-0.5 max-h-9 overflow-y-auto overscroll-contain touch-pan-y no-scrollbar text-caption leading-normal text-slate-500 dark:text-slate-400">{skill.description}</p>
                               <p className="mt-1 text-[10px] text-slate-400">{formatSkillCategory(skill.category)}</p>
                             </div>
                           </button>
@@ -591,7 +593,7 @@ export function SkillPickerModal({ onClose, onApply, onApplyAndGenerate, onSave,
                       </div>
                     </div>
                   )}
-                  <div className="mt-4 space-y-3">
+                  <div className="mt-4 grid grid-cols-2 gap-2.5">
                     {selected.slots.map((slot) => (
                       <SkillSlotField
                         key={slot.key}
@@ -599,6 +601,7 @@ export function SkillPickerModal({ onClose, onApply, onApplyAndGenerate, onSave,
                         value={values[slot.key]}
                         previews={previews}
                         onChange={(value) => setValue(slot.key, value)}
+                        onOpenSizePicker={() => setSizePickerSlotKey(slot.key)}
                         onFiles={(files) => addImages(slot, files)}
                         onRemoveImage={(imageId) => { void removeImage(slot, imageId) }}
                       />
@@ -606,18 +609,18 @@ export function SkillPickerModal({ onClose, onApply, onApplyAndGenerate, onSave,
                   </div>
                   <div className="mt-4 rounded-xl border border-black/[0.06] bg-black/[0.02] p-3 dark:border-white/[0.08] dark:bg-white/[0.03]">
                     <p className="text-caption font-medium text-slate-500">最终提示词预览</p>
-                    <pre className="mt-1 max-h-40 overflow-y-auto whitespace-pre-wrap text-caption leading-relaxed text-slate-600 dark:text-slate-300">{preview}</pre>
+                    <pre className="mt-1 max-h-40 overflow-y-auto no-scrollbar whitespace-pre-wrap text-caption leading-relaxed text-slate-600 dark:text-slate-300">{preview}</pre>
                   </div>
                   {error && <p className="mt-2 text-caption text-red-500">{error}</p>}
                 </div>
-                <footer className="flex shrink-0 items-center justify-end gap-2.5 border-t border-black/[0.06] px-4 py-3 dark:border-white/[0.08]">
-                  <Button variant="ghost" size="md" className="h-10 min-w-[88px] px-4" onClick={onClose}>取消</Button>
+                <footer className="flex shrink-0 items-center justify-end gap-2 border-t border-black/[0.06] px-4 py-3 dark:border-white/[0.08]">
+                  <Button variant="ghost" size="md" className="h-9 sm:h-10 min-w-[72px] sm:min-w-[88px] px-3 sm:px-4 shrink-0 whitespace-nowrap" onClick={onClose}>取消</Button>
                   {detailOnly && onSave && selected && (
-                    <Button variant="primary" size="md" className="h-10 min-w-[96px] px-4" onClick={() => onSave({ ...selected, basePrompt })}>保存</Button>
+                    <Button variant="primary" size="md" className="h-9 sm:h-10 min-w-[80px] sm:min-w-[96px] px-3 sm:px-4 shrink-0 whitespace-nowrap" onClick={() => onSave({ ...selected, basePrompt })}>保存</Button>
                   )}
-                  {!detailOnly && <Button variant="primary" size="md" className="h-10 min-w-[104px] px-4" onClick={apply}>应用技能</Button>}
+                  {!detailOnly && <Button variant="primary" size="md" className="h-9 sm:h-10 min-w-[88px] sm:min-w-[104px] px-3 sm:px-4 shrink-0 whitespace-nowrap" onClick={apply}>应用技能</Button>}
                   {!detailOnly && onApplyAndGenerate && (
-                    <Button variant="secondary" size="md" className="h-10 min-w-[104px] px-4" onClick={() => {
+                    <Button variant="secondary" size="md" className="h-9 sm:h-10 min-w-[96px] sm:min-w-[104px] px-3 sm:px-4 shrink-0 whitespace-nowrap" onClick={() => {
                       if (!selected) return
                       const errors = validateSkillValues(selected, values)
                       if (errors.length) {
@@ -633,33 +636,73 @@ export function SkillPickerModal({ onClose, onApply, onApplyAndGenerate, onSave,
           </div>
         </div>
       </div>
+
+      {selected && sizePickerSlotKey && (
+        <SizePickerModal
+          currentSize={String(values[sizePickerSlotKey] ?? 'auto')}
+          onSelect={(size) => {
+            useStore.getState().setParams({ size })
+          }}
+          onSelectRatioOrSize={({ size, ratioLabel }) => {
+            setValue(sizePickerSlotKey, ratioLabel)
+            useStore.getState().setParams({ size })
+          }}
+          onClose={() => setSizePickerSlotKey(null)}
+        />
+      )}
     </div>
   )
 }
 
-function SkillSlotField({ slot, value, previews, onChange, onFiles, onRemoveImage }: {
+function SkillSlotField({ slot, value, previews, onChange, onOpenSizePicker, onFiles, onRemoveImage }: {
   slot: SkillSlot
   value: SkillSlotValue | undefined
   previews: Record<string, string>
   onChange: (value: SkillSlotValue) => void
+  onOpenSizePicker?: () => void
   onFiles: (files: FileList | null) => Promise<void> | void
   onRemoveImage: (imageId: string) => void
 }) {
-  const inputClass = 'h-8 w-full rounded-lg border border-black/10 bg-white px-2 text-body-sm outline-none focus:border-black/30 dark:border-white/15 dark:bg-black/20 dark:focus:border-white/30'
+  const inputClass = 'h-8 w-full rounded-lg border border-black/10 bg-white px-2 text-caption outline-none focus:border-black/30 dark:border-white/15 dark:bg-black/20 dark:focus:border-white/30'
+  const isAspectSlot =
+    slot.type === 'enum' &&
+    (/^(ratio|aspect_ratio|size|dimension)$/i.test(slot.key) || /画幅|比例|尺寸/.test(slot.label))
 
   if (slot.type === 'bool') {
     return (
-      <label className="flex items-center gap-2 text-body-sm">
+      <label className="col-span-1 flex items-center gap-2 text-caption">
         <input type="checkbox" checked={Boolean(value)} onChange={(event) => onChange(event.target.checked)} />
-        {slot.label}
+        <span className="truncate">{slot.label}</span>
       </label>
+    )
+  }
+
+  if (isAspectSlot && onOpenSizePicker) {
+    const currentText = String(value ?? '').trim() || (slot.options?.[0] ?? '自动')
+    return (
+      <div className="col-span-1">
+        <span className="mb-1 block truncate text-caption text-slate-500">{slot.label}{slot.required ? ' *' : ''}</span>
+        <button
+          type="button"
+          data-skill-slot-size-picker={slot.key}
+          onClick={onOpenSizePicker}
+          aria-label={slot.label}
+          className={`${inputClass} flex items-center justify-between gap-1.5 cursor-pointer hover:border-black/25 dark:hover:border-white/25`}
+        >
+          <span className="font-mono truncate">{currentText}</span>
+          <span className="inline-flex items-center gap-0.5 text-[11px] text-slate-400 shrink-0">
+            <span>更多尺寸</span>
+            <ChevronDown size={12} />
+          </span>
+        </button>
+      </div>
     )
   }
 
   if (slot.type === 'enum') {
     return (
-      <label className="block">
-        <span className="mb-1 block text-caption text-slate-500">{slot.label}{slot.required ? ' *' : ''}</span>
+      <label className="col-span-1 block">
+        <span className="mb-1 block truncate text-caption text-slate-500">{slot.label}{slot.required ? ' *' : ''}</span>
         <select className={inputClass} value={String(value ?? '')} onChange={(event) => onChange(event.target.value)} aria-label={slot.label}>
           <option value="">请选择</option>
           {(slot.options ?? []).map((option) => <option key={option} value={option}>{option}</option>)}
@@ -671,7 +714,7 @@ function SkillSlotField({ slot, value, previews, onChange, onFiles, onRemoveImag
   if (slot.type === 'multi') {
     const selected = Array.isArray(value) ? value : []
     return (
-      <div>
+      <div className="col-span-2">
         <span className="mb-1 block text-caption text-slate-500">{slot.label}{slot.required ? ' *' : ''}</span>
         <div className="flex flex-wrap gap-1.5">
           {(slot.options ?? []).map((option) => {
@@ -695,7 +738,7 @@ function SkillSlotField({ slot, value, previews, onChange, onFiles, onRemoveImag
   if (slot.type === 'image' || slot.type === 'multi-image') {
     const selected = Array.isArray(value) ? value : typeof value === 'string' && value ? [value] : []
     return (
-      <div>
+      <div className="col-span-2">
         <span className="mb-1 block text-caption text-slate-500">{slot.label}{slot.required ? ' *' : ''}</span>
         <div className="flex flex-wrap items-center gap-2">
           {selected.map((imageId) => (
@@ -725,8 +768,8 @@ function SkillSlotField({ slot, value, previews, onChange, onFiles, onRemoveImag
   }
 
   return (
-    <label className="block">
-      <span className="mb-1 block text-caption text-slate-500">{slot.label}{slot.required ? ' *' : ''}</span>
+    <label className={`${slot.type === 'number' ? 'col-span-1' : 'col-span-2'} block`}>
+      <span className="mb-1 block truncate text-caption text-slate-500">{slot.label}{slot.required ? ' *' : ''}</span>
       <input
         className={inputClass}
         type={slot.type === 'number' ? 'number' : 'text'}

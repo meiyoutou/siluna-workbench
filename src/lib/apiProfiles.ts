@@ -967,9 +967,128 @@ export function importCustomProviderDefinitionFromJson(jsonText: string, existin
   return result.customProviders[0]
 }
 
-/** 拆分模型列表，兼容中英文逗号并去重 */
+/** 拆分模型列表，兼容中英文逗号并按大小写无关去重 */
 export function splitModelList(value: string) {
-  return Array.from(new Set(value.split(/[,，]/).map((item) => item.trim()).filter(Boolean)))
+  const seen = new Set<string>()
+  const result: string[] = []
+  for (const raw of value.split(/[,，]/)) {
+    const trimmed = raw.trim()
+    if (!trimmed) continue
+    const key = trimmed.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    result.push(trimmed)
+  }
+  return result
+}
+
+/**
+ * 精准提取模型核心识别信息（家族 + 版本号 + 特征代号），去除冗余的 image/generate/日期后缀等噪音，
+ * 例如：
+ * - "gpt-image-2.6-sunburst" -> "GPT 2.6·Sunburst"
+ * - "gpt-image-2.5" -> "GPT 2.5"
+ * - "gemini-2.5-flash-image-preview" -> "Gemini 2.5·Flash"
+ * - "flux-1.1-pro-ultra" -> "Flux 1.1·Ultra"
+ */
+export function formatCompactModelName(modelId: string): string {
+  const raw = (modelId || '').trim()
+  if (!raw) return '默认模型'
+
+  // 去掉常见厂商路径前缀（如 openai/gpt-image-2 -> gpt-image-2）
+  const withoutVendor = raw.includes('/') ? raw.split('/').pop()!.trim() : raw
+
+  // 去掉末尾纯日期或构建编号（如 -20250514、-2024-11-20、-001）
+  const withoutDate = withoutVendor
+    .replace(/[-_]\d{4}-\d{2}-\d{2}$/i, '')
+    .replace(/[-_]20\d{6}$/i, '')
+    .replace(/[-_]00\d$/i, '')
+
+  const tokens = withoutDate
+    .split(/[-_\s]+/)
+    .map((t) => t.trim())
+    .filter(Boolean)
+
+  if (tokens.length === 0) return raw
+
+  const NOISE_TOKENS = new Set([
+    'image',
+    'images',
+    'img',
+    'generate',
+    'generation',
+    'generator',
+    'preview',
+    'latest',
+    'model',
+  ])
+
+  const FAMILY_MAP: Record<string, string> = {
+    gpt: 'GPT',
+    dalle: 'DALL·E',
+    'dall-e': 'DALL·E',
+    gemini: 'Gemini',
+    imagen: 'Imagen',
+    flux: 'Flux',
+    sd: 'SD',
+    sdxl: 'SDXL',
+    midjourney: 'MJ',
+    mj: 'MJ',
+    ideogram: 'Ideogram',
+    recraft: 'Recraft',
+    seedream: 'Seedream',
+    kling: 'Kling',
+    wan: 'Wan',
+    qwen: 'Qwen',
+  }
+
+  // 处理 dall-e 这种拆成 dall + e 的情况
+  const mergedTokens: string[] = []
+  for (let i = 0; i < tokens.length; i++) {
+    const cur = tokens[i].toLowerCase()
+    const next = tokens[i + 1]?.toLowerCase()
+    if (cur === 'dall' && next === 'e') {
+      mergedTokens.push('dall-e')
+      i++
+      continue
+    }
+    if (cur === 'stable' && next === 'diffusion') {
+      mergedTokens.push('sd')
+      i++
+      continue
+    }
+    mergedTokens.push(tokens[i])
+  }
+
+  const coreTokens = mergedTokens.filter((t, idx) => {
+    const lower = t.toLowerCase()
+    if (idx === 0) return true
+    return !NOISE_TOKENS.has(lower)
+  })
+
+  if (coreTokens.length === 0) return withoutDate
+
+  const formatToken = (token: string, isFirst: boolean): string => {
+    const lower = token.toLowerCase()
+    if (FAMILY_MAP[lower]) return FAMILY_MAP[lower]
+    if (/^v?\d+(\.\d+)*[a-z]?$/i.test(token)) return token
+    if (token.length <= 3 && /^[a-z]+$/i.test(token) && isFirst) return token.toUpperCase()
+    return token.charAt(0).toUpperCase() + token.slice(1)
+  }
+
+  const family = formatToken(coreTokens[0], true)
+  const rest = coreTokens.slice(1).map((t) => formatToken(t, false))
+
+  if (rest.length === 0) return family
+
+  const firstRest = rest[0]
+  const isVersion = /^v?\d+(\.\d+)*[a-z]?$/i.test(firstRest)
+  if (isVersion) {
+    const head = `${family} ${firstRest}`
+    const tail = rest.slice(1)
+    return tail.length > 0 ? `${head}·${tail.join('·')}` : head
+  }
+
+  return `${family}·${rest.join('·')}`
 }
 
 export function normalizeModelList(value: string) {

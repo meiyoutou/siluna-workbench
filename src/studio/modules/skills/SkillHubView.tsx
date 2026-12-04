@@ -15,8 +15,10 @@ import {
   Download,
   RotateCcw,
   Wand2,
+  ChevronDown,
 } from 'lucide-react';
 import { useStore } from '../../../store';
+import SizePickerModal from '../../../components/SizePickerModal';
 import type { SkillItem, SkillVariable } from './types';
 
 /**
@@ -246,6 +248,7 @@ export const SkillHubView: React.FC<SkillHubViewProps> = ({
   // Pure-Text Variable Slot Inspector Modal
   const [inspectingSkill, setInspectingSkill] = useState<SkillItem | null>(null);
   const [variableValues, setVariableValues] = useState<Record<string, string>>({});
+  const [sizePickerVarKey, setSizePickerVarKey] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   // Create Custom Skill Modal
@@ -668,7 +671,7 @@ export const SkillHubView: React.FC<SkillHubViewProps> = ({
                         data-skill-card-description
                         onPointerDown={() => clearSkillLongPress()}
                         onWheel={(e) => e.stopPropagation()}
-                        className="max-h-[42px] overflow-y-auto overscroll-contain touch-pan-y no-scrollbar text-caption leading-snug text-slate-400 dark:text-slate-500"
+                        className="max-h-9 overflow-y-auto overscroll-contain touch-pan-y no-scrollbar text-caption leading-normal text-slate-400 dark:text-slate-500"
                       >
                         {skill.description}
                       </p>
@@ -742,7 +745,7 @@ export const SkillHubView: React.FC<SkillHubViewProps> = ({
                     data-skill-card-formula
                     onPointerDown={() => clearSkillLongPress()}
                     onWheel={(e) => e.stopPropagation()}
-                    className="max-h-[96px] overflow-y-auto overscroll-contain touch-pan-y no-scrollbar rounded-xl bg-[#f7f8fb] dark:bg-black/30 border border-black/[0.04] dark:border-white/[0.06] px-3.5 py-2.5 text-caption leading-relaxed text-slate-700 dark:text-slate-300"
+                    className="max-h-[92px] overflow-y-auto overscroll-contain touch-pan-y no-scrollbar rounded-xl bg-[#f7f8fb] dark:bg-black/30 border border-black/[0.04] dark:border-white/[0.06] px-3.5 py-2 text-caption leading-normal text-slate-700 dark:text-slate-300"
                   >
                     {renderFormulaWithVariables(skill.promptTemplate)}
                   </div>
@@ -963,26 +966,31 @@ export const SkillHubView: React.FC<SkillHubViewProps> = ({
                 </div>
 
                 {inspectingSkill.variables && inspectingSkill.variables.length > 0 ? (
-                  <div className="p-3.5 rounded-2xl bg-[#f3f4f8] dark:bg-white/[0.04] space-y-3 flex-1">
+                  <div className="p-3.5 rounded-2xl bg-[#f3f4f8] dark:bg-white/[0.04] space-y-2.5 flex-1">
                     <div className="flex items-center justify-between text-caption font-bold text-slate-800 dark:text-slate-200">
                       <span>可调参数槽</span>
                       <span className="text-micro font-normal text-slate-400">
-                        修改后右侧实时合成
+                        修改后实时合成
                       </span>
                     </div>
 
-                    <div className="space-y-2.5">
+                    <div className="grid grid-cols-2 gap-2">
                       {inspectingSkill.variables.map((v) => {
                         const rawVal = variableValues[v.key] ?? v.defaultValue ?? '';
+                        const isAspectVar =
+                          v.type !== 'multi' &&
+                          (/^(ratio|aspect_ratio|size|dimension)$/i.test(v.key) ||
+                            /画幅|比例|尺寸/.test(v.label));
+
                         if (v.type === 'multi' && v.options && v.options.length > 0) {
                           const selectedParts = rawVal
                             .split(/[、,，]/)
                             .map((s) => s.trim())
                             .filter(Boolean);
                           return (
-                            <div key={v.key} className="space-y-1.5">
+                            <div key={v.key} className="col-span-2 space-y-1.5">
                               <label className="text-micro text-slate-500 dark:text-slate-400 flex items-center justify-between">
-                                <span>{v.label}（可多选）</span>
+                                <span>{v.label}</span>
                                 <span className="font-mono opacity-75">{`{${v.key}}`}</span>
                               </label>
                               <div className="flex flex-wrap gap-1.5">
@@ -1018,9 +1026,12 @@ export const SkillHubView: React.FC<SkillHubViewProps> = ({
                         if (v.type === 'bool') {
                           const checked = rawVal === '是' || rawVal === 'true';
                           return (
-                            <div key={v.key} className="space-y-1">
-                              <label className="flex items-center justify-between gap-2 h-8.5 px-2.5 rounded-xl bg-white dark:bg-[#141620] border border-black/[0.08] dark:border-white/[0.08] text-caption text-slate-800 dark:text-slate-200 cursor-pointer">
-                                <span>{v.label}</span>
+                            <div key={v.key} className="col-span-1 space-y-1">
+                              <label className="text-micro text-slate-500 dark:text-slate-400 flex items-center justify-between">
+                                <span className="truncate">{v.label}</span>
+                              </label>
+                              <label className="flex items-center justify-between gap-2 h-8 px-2.5 rounded-xl bg-white dark:bg-[#141620] border border-black/[0.08] dark:border-white/[0.08] text-caption text-slate-800 dark:text-slate-200 cursor-pointer">
+                                <span className="truncate">{checked ? '是' : '否'}</span>
                                 <input
                                   type="checkbox"
                                   checked={checked}
@@ -1035,11 +1046,37 @@ export const SkillHubView: React.FC<SkillHubViewProps> = ({
                             </div>
                           );
                         }
+                        if (isAspectVar) {
+                          return (
+                            <div key={v.key} className="col-span-1 space-y-1">
+                              <label className="text-micro text-slate-500 dark:text-slate-400 flex items-center justify-between gap-1">
+                                <span className="truncate">{v.label}</span>
+                                <span className="font-mono opacity-75 shrink-0">{`{${v.key}}`}</span>
+                              </label>
+                              <button
+                                type="button"
+                                data-skill-size-picker={v.key}
+                                onClick={() => setSizePickerVarKey(v.key)}
+                                className="w-full h-8 bg-white dark:bg-[#141620] border border-black/[0.08] dark:border-white/[0.08] hover:border-black/25 dark:hover:border-white/25 rounded-xl px-2.5 text-caption text-slate-800 dark:text-slate-200 flex items-center justify-between gap-1.5 cursor-pointer transition"
+                              >
+                                <span className="font-mono truncate">{rawVal || '自动'}</span>
+                                <span className="inline-flex items-center gap-0.5 text-micro text-slate-400 shrink-0">
+                                  <span>更多尺寸</span>
+                                  <ChevronDown className="w-3 h-3" />
+                                </span>
+                              </button>
+                            </div>
+                          );
+                        }
+                        const isFreeText = (!v.options || v.options.length === 0) && v.type !== 'number';
                         return (
-                          <div key={v.key} className="space-y-1">
-                            <label className="text-micro text-slate-500 dark:text-slate-400 flex items-center justify-between">
-                              <span>{v.label}</span>
-                              <span className="font-mono opacity-75">{`{${v.key}}`}</span>
+                          <div
+                            key={v.key}
+                            className={`${isFreeText ? 'col-span-2' : 'col-span-1'} space-y-1`}
+                          >
+                            <label className="text-micro text-slate-500 dark:text-slate-400 flex items-center justify-between gap-1">
+                              <span className="truncate">{v.label}</span>
+                              <span className="font-mono opacity-75 shrink-0">{`{${v.key}}`}</span>
                             </label>
 
                             {v.options && v.options.length > 0 ? (
@@ -1048,7 +1085,7 @@ export const SkillHubView: React.FC<SkillHubViewProps> = ({
                                 onChange={(e) =>
                                   setVariableValues({ ...variableValues, [v.key]: e.target.value })
                                 }
-                                className="w-full h-8.5 bg-white dark:bg-[#141620] border border-black/[0.08] dark:border-white/[0.08] rounded-xl px-2.5 text-caption text-slate-800 dark:text-slate-200 outline-none"
+                                className="w-full h-8 bg-white dark:bg-[#141620] border border-black/[0.08] dark:border-white/[0.08] rounded-xl px-2 text-caption text-slate-800 dark:text-slate-200 outline-none"
                               >
                                 {v.options.map((opt, i) => (
                                   <option key={i} value={opt}>
@@ -1064,7 +1101,7 @@ export const SkillHubView: React.FC<SkillHubViewProps> = ({
                                   setVariableValues({ ...variableValues, [v.key]: e.target.value })
                                 }
                                 placeholder={v.placeholder || '输入自定义内容...'}
-                                className="w-full h-8.5 bg-white dark:bg-[#141620] border border-black/[0.08] dark:border-white/[0.08] rounded-xl px-2.5 text-caption text-slate-800 dark:text-slate-200 outline-none"
+                                className="w-full h-8 bg-white dark:bg-[#141620] border border-black/[0.08] dark:border-white/[0.08] rounded-xl px-2.5 text-caption text-slate-800 dark:text-slate-200 outline-none"
                               />
                             )}
                           </div>
@@ -1145,16 +1182,16 @@ export const SkillHubView: React.FC<SkillHubViewProps> = ({
             </div>
 
             {/* Modal Footer */}
-            <div className="h-14 px-5 border-t border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between shrink-0">
-              <span className="text-caption text-slate-400">
+            <div className="h-14 px-5 border-t border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between gap-2 shrink-0">
+              <span className="hidden sm:inline text-caption text-slate-400 truncate">
                 可追加到当前底栏提示词末尾，或直接替换
               </span>
 
-              <div className="flex items-center gap-2">
+              <div className="ml-auto flex items-center gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => setInspectingSkill(null)}
-                  className="h-8.5 px-3.5 rounded-full bg-[#f3f4f8] dark:bg-white/[0.08] text-slate-600 dark:text-slate-300 hover:bg-black/10 transition text-caption font-medium cursor-pointer"
+                  className="h-8.5 px-3.5 rounded-full bg-[#f3f4f8] dark:bg-white/[0.08] text-slate-600 dark:text-slate-300 hover:bg-black/10 transition text-caption font-medium cursor-pointer shrink-0 whitespace-nowrap"
                 >
                   关闭
                 </button>
@@ -1164,9 +1201,9 @@ export const SkillHubView: React.FC<SkillHubViewProps> = ({
                     onApplySkill(inspectingSkill, assembledPrompt, 'append', variableValues);
                     setInspectingSkill(null);
                   }}
-                  className="h-8.5 px-3.5 rounded-full bg-[#f3f4f8] dark:bg-white/[0.08] hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black text-slate-800 dark:text-slate-100 font-semibold text-caption flex items-center gap-1 transition cursor-pointer"
+                  className="h-8.5 px-3.5 rounded-full bg-[#f3f4f8] dark:bg-white/[0.08] hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black text-slate-800 dark:text-slate-100 font-semibold text-caption flex items-center gap-1 transition cursor-pointer shrink-0 whitespace-nowrap"
                 >
-                  <Plus className="w-3.5 h-3.5" />
+                  <Plus className="w-3.5 h-3.5 shrink-0" />
                   <span>追加</span>
                 </button>
                 <button
@@ -1175,15 +1212,33 @@ export const SkillHubView: React.FC<SkillHubViewProps> = ({
                     onApplySkill(inspectingSkill, assembledPrompt, 'replace', variableValues);
                     setInspectingSkill(null);
                   }}
-                  className="h-8.5 px-4 rounded-full bg-black text-white dark:bg-white dark:text-black font-semibold text-caption flex items-center gap-1.5 hover:opacity-90 active:scale-95 transition cursor-pointer"
+                  className="h-8.5 px-4 rounded-full bg-black text-white dark:bg-white dark:text-black font-semibold text-caption flex items-center gap-1.5 hover:opacity-90 active:scale-95 transition cursor-pointer shrink-0 whitespace-nowrap"
                 >
-                  <Zap className="w-3.5 h-3.5 fill-current stroke-none" />
+                  <Zap className="w-3.5 h-3.5 fill-current stroke-none shrink-0" />
                   <span>替换</span>
                 </button>
               </div>
             </div>
           </div>
         </div>
+      )}
+
+      {inspectingSkill && sizePickerVarKey && (
+        <SizePickerModal
+          currentSize={
+            variableValues[sizePickerVarKey] ??
+            inspectingSkill.variables?.find((item) => item.key === sizePickerVarKey)?.defaultValue ??
+            'auto'
+          }
+          onSelect={(size) => {
+            useStore.getState().setParams({ size });
+          }}
+          onSelectRatioOrSize={({ size, ratioLabel }) => {
+            setVariableValues((prev) => ({ ...prev, [sizePickerVarKey]: ratioLabel }));
+            useStore.getState().setParams({ size });
+          }}
+          onClose={() => setSizePickerVarKey(null)}
+        />
       )}
 
       {/* =========================================================================

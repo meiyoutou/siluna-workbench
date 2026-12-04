@@ -1632,17 +1632,19 @@ export default function CanvasBoard({ tasks: providedTasks, allTaskCount, canvas
         onClick={(event) => event.stopPropagation()}
       >
         {import.meta.env.DEV && (
-          <button
-            type="button"
-            className={`h-8 rounded-full px-2 ${showPerf ? 'bg-black text-white dark:bg-white dark:text-black' : 'hover:bg-black/[0.06] dark:hover:bg-white/[0.1]'}`}
-            onClick={() => setShowPerf((value) => !value)}
-            title="显示 FPS 与渲染节点数"
-            aria-label="显示 FPS 与渲染节点数"
-          >
-            FPS
-          </button>
+          <>
+            <button
+              type="button"
+              className={`h-8 rounded-full px-2 ${showPerf ? 'bg-black text-white dark:bg-white dark:text-black' : 'hover:bg-black/[0.06] dark:hover:bg-white/[0.1]'}`}
+              onClick={() => setShowPerf((value) => !value)}
+              title="显示 FPS 与渲染节点数"
+              aria-label="显示 FPS 与渲染节点数"
+            >
+              FPS
+            </button>
+            <span className="mx-1 h-5 w-px bg-black/10 dark:bg-white/10" />
+          </>
         )}
-        <span className="mx-1 h-5 w-px bg-black/10 dark:bg-white/10" />
         <button
           type="button"
           className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-black/[0.06] dark:hover:bg-white/[0.1]"

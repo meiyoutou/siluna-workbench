@@ -22,6 +22,7 @@ const RATIOS = [
 interface Props {
   currentSize: string
   onSelect: (size: string) => void
+  onSelectRatioOrSize?: (info: { size: string; ratioLabel: string }) => void
   onClose: () => void
   allowAuto?: boolean
   codexCli?: boolean
@@ -33,6 +34,15 @@ function parseSize(size: string) {
   const match = size.match(/^\s*(\d+)\s*[xX×]\s*(\d+)\s*$/)
   if (!match) return null
   return { width: match[1], height: match[2] }
+}
+
+function extractDirectRatio(raw: string): string | null {
+  const trimmed = raw.trim()
+  const direct = RATIOS.find((item) => item.value === trimmed)
+  if (direct) return direct.value
+  const prefixMatch = trimmed.match(/^(\d+(?:\.\d+)?:\d+(?:\.\d+)?)/)
+  if (prefixMatch && parseRatio(prefixMatch[1])) return prefixMatch[1]
+  return null
 }
 
 function findPresetForSize(size: string) {
@@ -47,7 +57,7 @@ function findPresetForSize(size: string) {
   return null
 }
 
-export default function SizePickerModal({ currentSize, onSelect, onClose, allowAuto = true, codexCli = false }: Props) {
+export default function SizePickerModal({ currentSize, onSelect, onSelectRatioOrSize, onClose, allowAuto = true, codexCli = false }: Props) {
   usePreventBackgroundScroll(true)
   useCloseOnEscape(true, onClose)
 
@@ -74,18 +84,27 @@ export default function SizePickerModal({ currentSize, onSelect, onClose, allowA
     mouseDownTargetRef.current = null
   }
 
+  const currentDirectRatio = extractDirectRatio(currentSize)
   const currentPreset = findPresetForSize(currentSize)
   const currentParsedSize = parseSize(currentSize)
   const [mode, setMode] = useState<Mode>(() => {
-    if (!currentSize || currentSize === 'auto') return allowAuto ? 'auto' : 'ratio'
-    if (currentPreset) return 'ratio'
+    if (!currentSize || currentSize === 'auto' || currentSize === '自动') return allowAuto ? 'auto' : 'ratio'
+    if (currentPreset || currentDirectRatio) return 'ratio'
     return 'resolution'
   })
 
   // Ratio mode state
   const [tier, setTier] = useState<SizeTier>(currentPreset?.tier ?? '1K')
-  const [ratio, setRatio] = useState(currentPreset?.ratio ?? (allowAuto ? '1:1' : '4:3'))
-  const [customRatio, setCustomRatio] = useState('16:9')
+  const [ratio, setRatio] = useState(() => {
+    if (currentPreset) return currentPreset.ratio
+    if (currentDirectRatio) {
+      return RATIOS.some((r) => r.value === currentDirectRatio) ? currentDirectRatio : 'custom'
+    }
+    return allowAuto ? '1:1' : '4:3'
+  })
+  const [customRatio, setCustomRatio] = useState(
+    currentDirectRatio && !RATIOS.some((r) => r.value === currentDirectRatio) ? currentDirectRatio : '16:9',
+  )
 
   // Resolution mode state
   const [customW, setCustomW] = useState(currentParsedSize?.width ?? '1024')
@@ -166,6 +185,15 @@ export default function SizePickerModal({ currentSize, onSelect, onClose, allowA
 
   const applySize = () => {
     if (!previewSize) return
+    const ratioLabel =
+      mode === 'auto'
+        ? '自动'
+        : mode === 'ratio'
+          ? tier === '1K'
+            ? activeRatio
+            : `${activeRatio} (${previewSize})`
+          : previewSize
+    onSelectRatioOrSize?.({ size: previewSize, ratioLabel })
     onSelect(previewSize)
     onClose()
   }
@@ -229,7 +257,7 @@ export default function SizePickerModal({ currentSize, onSelect, onClose, allowA
             </button>
           </div>
 
-          <div className="h-[380px] max-h-[55vh] overflow-y-auto scrollbar-thin scrollbar-thumb-gray-200 dark:scrollbar-thumb-white/10 pr-1 -mr-1 pb-2">
+          <div className="h-[380px] max-h-[55vh] overflow-y-auto no-scrollbar pr-1 -mr-1 pb-2">
             {mode === 'auto' && (
               <div className="flex h-full animate-fade-in items-center justify-center pt-8 pb-4 text-center">
                 <div>

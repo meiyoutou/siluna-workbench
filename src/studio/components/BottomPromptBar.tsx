@@ -19,7 +19,7 @@ import { useCloseOnEscape } from '../../hooks/useCloseOnEscape';
 import { useViewportLayout } from '../../hooks/useViewportLayout';
 import type { GenerationParams, ReferenceImage } from '../types.ts';
 import type { Skill, SkillSlotValue } from '../../types';
-import { isImageModelConfigured } from '../../lib/apiProfiles';
+import { formatCompactModelName, isImageModelConfigured } from '../../lib/apiProfiles';
 import { getAtImageQuery, imageMentionMatches } from '../../lib/promptImageMentions';
 import { normalizeDeepLinkDimension, normalizeDeepLinkQuality, parseGenerateDeepLink } from '../../lib/importLink';
 import { MAX_PROMPT_LENGTH, clampPrompt } from '../../lib/promptLimits';
@@ -181,7 +181,6 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
   const startPromptHeightRef = useRef(64);
 
   const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
-  const [mobileParamsExpanded, setMobileParamsExpanded] = useState(false);
   const [showSizePicker, setShowSizePicker] = useState(false);
   const [showSkillPicker, setShowSkillPicker] = useState(false);
   const [builtinSkills, setBuiltinSkills] = useState<Skill[]>([]);
@@ -1039,11 +1038,6 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
                 setIsComposing(false);
                 setPromptScrollTop(e.currentTarget.scrollTop);
               }}
-              onFocus={() => {
-                if (compactMobile) {
-                  setMobileParamsExpanded(false);
-                }
-              }}
               onBlur={() => {
                 isComposingRef.current = false;
                 setIsComposing(false);
@@ -1065,56 +1059,68 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
           )}
         </div>
 
-        {/* Single-line Pill Options Row (Strictly matching user screenshot) */}
-        <div data-params-row className="flex flex-wrap items-center gap-2 pt-1.5 border-t border-black/[0.04] dark:border-white/[0.05] relative text-caption select-none">
-          {compactMobile && (
-            <button
-              type="button"
-              onClick={() => setMobileParamsExpanded((v) => !v)}
-              aria-expanded={mobileParamsExpanded}
-              className="flex min-w-0 flex-1 items-center gap-1.5 px-2.5 py-1 min-h-[30px] max-w-[54%] rounded-full bg-black/[0.04] dark:bg-white/[0.07] text-slate-700 dark:text-slate-200 text-caption font-medium transition cursor-pointer"
-              title="展开或收起生成参数"
-            >
-              <span className="truncate font-mono">
-                {params.model} · {aspectRatios.find((item) => item.res === params.dimension)?.label ?? params.dimension} · {params.count}张
-              </span>
-              <ChevronDown className={`w-3.5 h-3.5 shrink-0 text-slate-400 transition-transform ${mobileParamsExpanded ? 'rotate-180' : ''}`} />
-            </button>
-          )}
-          {/* Left: Scrollable single row of pills (no wrap, strictly 1 line) */}
-          <div className={compactMobile && !mobileParamsExpanded ? 'hidden' : 'contents'}>
-            {/* 1. Model Capsule: gpt-image-2.5 ⌵ */}
+        {/* Single-line Pill Options Row + Action Row */}
+        <div
+          data-params-row
+          className="flex flex-col gap-2 pt-1.5 border-t border-black/[0.04] dark:border-white/[0.05] relative text-caption select-none sm:flex-row sm:items-center sm:gap-2"
+        >
+          {/* Left: Scrollable single row of parameter pills (no duplicate summary button) */}
+          <div
+            className={
+              compactKeyboardOpen
+                ? 'hidden'
+                : 'flex min-w-0 w-full items-center gap-1.5 overflow-x-auto no-scrollbar sm:flex-1'
+            }
+          >
+            {/* 1. Model Capsule */}
             <div className="relative shrink-0">
               <button
                 ref={modelMenuRef}
                 onClick={() => setActiveDropdown(activeDropdown === 'model' ? null : 'model')}
+                title={params.model}
                 className="flex items-center gap-1 px-2.5 py-0.5 h-[28px] rounded-full bg-black/[0.04] dark:bg-white/[0.07] hover:bg-black/[0.07] dark:hover:bg-white/[0.1] text-slate-700 dark:text-slate-200 text-caption font-medium transition cursor-pointer"
               >
-                <span className="font-mono">{params.model}</span>
+                <span
+                  data-compact-label={formatCompactModelName(params.model)}
+                  className="max-w-[132px] truncate font-mono after:content-[attr(data-compact-label)]"
+                >
+                  <span className="sr-only">{params.model}</span>
+                </span>
                 <ChevronDown className="w-3 h-3 text-slate-400 stroke-[1.8]" />
               </button>
-              <PopMenu open={activeDropdown === 'model'} anchorRef={modelMenuRef} width={220} onClose={() => setActiveDropdown(null)}>
-                {modelOptions.map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    role="menuitem"
-                    tabIndex={-1}
-                    data-active={params.model === m.id ? 'true' : undefined}
-                    onClick={() => {
-                      setParams({ ...params, model: m.id });
-                      setActiveDropdown(null);
-                    }}
-                    className={`text-caption w-full text-left px-2 py-1 rounded-md cursor-pointer transition flex items-center justify-between ${
-                      params.model === m.id
-                        ? 'bg-black/[0.08] dark:bg-white/[0.12] text-slate-900 dark:text-white font-medium'
-                        : 'hover:bg-black/5 dark:hover:bg-white/10 text-slate-700 dark:text-slate-200'
-                    }`}
-                  >
-                    <span>{m.label}</span>
-                    {params.model === m.id && <Check className="w-3 h-3 stroke-[2.5]" />}
-                  </button>
-                ))}
+              <PopMenu open={activeDropdown === 'model'} anchorRef={modelMenuRef} width={236} onClose={() => setActiveDropdown(null)}>
+                {modelOptions.map((m) => {
+                  const compact = formatCompactModelName(m.label);
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      role="menuitem"
+                      aria-label={m.label}
+                      tabIndex={-1}
+                      data-active={params.model === m.id ? 'true' : undefined}
+                      onClick={() => {
+                        setParams({ ...params, model: m.id });
+                        setActiveDropdown(null);
+                      }}
+                      className={`text-caption w-full text-left px-2 py-1.5 rounded-md cursor-pointer transition flex items-center justify-between gap-2 ${
+                        params.model === m.id
+                          ? 'bg-black/[0.08] dark:bg-white/[0.12] text-slate-900 dark:text-white font-medium'
+                          : 'hover:bg-black/5 dark:hover:bg-white/10 text-slate-700 dark:text-slate-200'
+                      }`}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate font-semibold">{compact}</div>
+                        {compact !== m.label && (
+                          <div className="truncate font-mono text-micro text-slate-400 dark:text-slate-500">
+                            {m.label}
+                          </div>
+                        )}
+                      </div>
+                      {params.model === m.id && <Check className="w-3 h-3 shrink-0 stroke-[2.5]" />}
+                    </button>
+                  );
+                })}
                 {onManageModels && (
                   <button
                     type="button"
@@ -1140,7 +1146,9 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
                 className="flex items-center gap-1 px-2.5 py-0.5 h-[28px] rounded-full bg-black/[0.04] dark:bg-white/[0.07] hover:bg-black/[0.07] dark:hover:bg-white/[0.1] text-slate-700 dark:text-slate-200 text-caption font-medium transition cursor-pointer"
               >
                 <span className="text-slate-400">尺寸</span>
-                <span className="font-mono">{aspectRatios.find((item) => item.res === params.dimension)?.label ?? params.dimension}</span>
+                <span className="font-mono">
+                  {(aspectRatios.find((item) => item.res === params.dimension)?.label ?? params.dimension).replace('（跟随参考图或模型决定）', '')}
+                </span>
                 <ChevronDown className="w-3 h-3 text-slate-400 stroke-[1.8]" />
               </button>
               <PopMenu open={activeDropdown === 'dimension'} anchorRef={sizeMenuRef} width={220} onClose={() => setActiveDropdown(null)}>
@@ -1398,7 +1406,7 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
           </div>
 
           {/* Right Action Buttons: [+] Upload Reference, [◨] Canvas Pick, [✦] Skill, [↑] Generate */}
-          <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1.5 pl-1 sm:shrink-0 sm:flex-nowrap">
+          <div className="flex w-full flex-nowrap items-center justify-end gap-1.5 sm:ml-auto sm:w-auto sm:shrink-0">
             {/* [+] Button: Trigger reference image upload via native label association for reliable mobile WebView activation */}
             <label
               htmlFor="bottom-prompt-ref-upload"

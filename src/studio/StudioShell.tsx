@@ -1239,37 +1239,74 @@ export default function StudioShell() {
                     : 'border-black/[0.06] bg-white/95 dark:border-white/[0.08] dark:bg-[#10121a]/95'
               }`}
             >
-              {activeActivity === 'projects' ? (
-                <button
-                  type="button"
-                  onClick={() => setSidebarCollapsed((value) => !value)}
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-slate-700 hover:bg-black/[0.05] dark:text-slate-200 dark:hover:bg-white/[0.08]"
-                  title="打开项目抽屉"
-                  aria-label="打开项目抽屉"
-                >
-                  <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
-                    <path d="M2.5 5h13M2.5 9h13M2.5 13h9" />
-                  </svg>
-                </button>
-              ) : (
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center" aria-hidden="true">
-                  <AppLogo size={24} className="h-6 w-6" />
-                </div>
-              )}
+              <div className="flex min-w-0 items-center gap-1">
+                {activeActivity === 'projects' ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setSidebarCollapsed((value) => !value)}
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-slate-700 hover:bg-black/[0.05] dark:text-slate-200 dark:hover:bg-white/[0.08]"
+                      title="打开项目抽屉"
+                      aria-label="打开项目抽屉"
+                    >
+                      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
+                        <path d="M2.5 5h13M2.5 9h13M2.5 13h9" />
+                      </svg>
+                    </button>
+                    {activeCanvas && !isFavoritesCanvas(activeCanvas.id) && (
+                      <button
+                        type="button"
+                        onClick={() => setMobileCanvasSheetOpen(true)}
+                        className="flex min-w-0 max-w-[92px] items-center gap-1 rounded-full border border-black/[0.08] bg-black/[0.03] px-2.5 py-1 text-[12px] font-medium text-slate-800 dark:border-white/[0.1] dark:bg-white/[0.06] dark:text-slate-100"
+                        aria-label="切换画布"
+                      >
+                        <span className="truncate">{activeCanvas.name}</span>
+                        <span className="text-[10px] text-slate-400 shrink-0">▾</span>
+                      </button>
+                    )}
+                  </>
+                ) : (
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center" aria-hidden="true">
+                    <AppLogo size={24} className="h-6 w-6" />
+                  </div>
+                )}
+              </div>
 
-              {activeActivity === 'projects' && activeCanvas && !isFavoritesCanvas(activeCanvas.id) ? (
-                <button
-                  type="button"
-                  onClick={() => setMobileCanvasSheetOpen(true)}
-                  className="flex min-w-0 max-w-[54%] items-center gap-1.5 rounded-full border border-black/[0.08] bg-black/[0.03] px-3 py-1.5 text-[13px] font-medium text-slate-800 dark:border-white/[0.1] dark:bg-white/[0.06] dark:text-slate-100"
-                  aria-label="切换画布"
+              {activeActivity === 'projects' && activeCanvas ? (
+                <div
+                  role="tablist"
+                  aria-label="移动端视图切换"
+                  className="absolute left-1/2 -translate-x-1/2 flex h-8 items-center rounded-full border border-black/[0.07] bg-black/[0.04] p-0.5 dark:border-white/[0.1] dark:bg-white/[0.07]"
                 >
-                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-slate-900 dark:bg-white" />
-                  <span className="truncate">
-                    {settings.customAppName?.trim() ? `${appDisplayName} · ${activeCanvas.name}` : activeCanvas.name}
-                  </span>
-                  <span className="text-[11px] text-slate-400">▾</span>
-                </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={workspace.viewMode === 'canvas'}
+                    onClick={() => useWorkspaceStore.getState().setViewMode('canvas')}
+                    className={`flex h-7 items-center rounded-full px-3 text-[12px] font-semibold transition ${
+                      workspace.viewMode === 'canvas'
+                        ? 'bg-black text-white shadow-xs dark:bg-white dark:text-black'
+                        : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+                    }`}
+                    title="切换到无限画布"
+                  >
+                    画布
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={workspace.viewMode === 'grid'}
+                    onClick={() => useWorkspaceStore.getState().setViewMode('grid')}
+                    className={`flex h-7 items-center rounded-full px-3 text-[12px] font-semibold transition ${
+                      workspace.viewMode === 'grid'
+                        ? 'bg-black text-white shadow-xs dark:bg-white dark:text-black'
+                        : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+                    }`}
+                    title="切换到卡片网格"
+                  >
+                    网格
+                  </button>
+                </div>
               ) : (
                 <span
                   data-mobile-topbar-title
@@ -1288,18 +1325,8 @@ export default function StudioShell() {
               )}
 
               <div className="flex shrink-0 items-center gap-1">
-                <BillingEntry variant="mobile" />
+                <BillingEntry variant="mobile" darkChrome={isDarkTransparentChrome} />
                 <UpdateEntry variant="mobile" />
-                {activeActivity === 'projects' && activeCanvas && (
-                  <button
-                    type="button"
-                    onClick={() => useWorkspaceStore.getState().setViewMode(workspace.viewMode === 'canvas' ? 'grid' : 'canvas')}
-                    className="flex h-10 items-center justify-center rounded-xl px-2.5 text-[12px] font-medium text-slate-600 hover:bg-black/[0.05] dark:text-slate-300 dark:hover:bg-white/[0.08]"
-                    title={workspace.viewMode === 'canvas' ? '切换到卡片网格' : '切换到无限画布'}
-                  >
-                    {workspace.viewMode === 'canvas' ? '网格' : '画布'}
-                  </button>
-                )}
                 <button
                   type="button"
                   onClick={() => setShowSettings(true)}

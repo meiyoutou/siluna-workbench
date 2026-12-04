@@ -283,14 +283,16 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
               >
                 <Search className="h-3.5 w-3.5 stroke-[1.8]" />
               </button>
-              <button
-                onClick={onCollapse}
-                className={SIDEBAR_ICON_BUTTON_CLASS}
-                title="收起侧栏"
-                aria-label="收起方案侧栏"
-              >
-                <PanelLeftClose className="h-3.5 w-3.5 stroke-[1.8]" />
-              </button>
+              {!overlayDrawer && (
+                <button
+                  onClick={onCollapse}
+                  className={SIDEBAR_ICON_BUTTON_CLASS}
+                  title="收起侧栏"
+                  aria-label="收起方案侧栏"
+                >
+                  <PanelLeftClose className="h-3.5 w-3.5 stroke-[1.8]" />
+                </button>
+              )}
             </div>
           </div>
 

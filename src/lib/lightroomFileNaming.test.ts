@@ -104,4 +104,46 @@ describe('lightroomFileNaming（Lightroom Classic 传统版命名规则）', () 
     expect(appendLightroomDashSuffix('DSC_0001.jpg', 1)).toBe('DSC_0001-1.jpg');
     expect(appendLightroomDashSuffix('DSC_0001.jpg', 2)).toBe('DSC_0001-2.jpg');
   });
+
+  it('选择任意内置预设模版时，下方的自定义文字与起始编号均遵循自定义规则', () => {
+    const ts = new Date(2026, 3, 12, 9, 5, 8);
+    expect(
+      formatLightroomFileStem(
+        {
+          ...DEFAULT_LIGHTROOM_FILE_NAMING,
+          renameEnabled: true,
+          preset: 'filename',
+          customText: '棚拍',
+          startNumber: 12,
+        },
+        { index: 0, timestamp: ts },
+      ),
+    ).toBe('棚拍_0012');
+
+    expect(
+      formatLightroomFileStem(
+        {
+          ...DEFAULT_LIGHTROOM_FILE_NAMING,
+          renameEnabled: true,
+          preset: 'custom_name_original',
+          customText: '客片',
+          startNumber: 25,
+        },
+        { index: 1, timestamp: ts },
+      ),
+    ).toBe('客片_0026');
+
+    expect(
+      formatLightroomFileStem(
+        {
+          ...DEFAULT_LIGHTROOM_FILE_NAMING,
+          renameEnabled: true,
+          preset: 'shoot_date_time_seq',
+          customText: '夜景',
+          startNumber: 5,
+        },
+        { index: 0, timestamp: ts },
+      ),
+    ).toBe('夜景_2026-04-12_090508_005');
+  });
 });

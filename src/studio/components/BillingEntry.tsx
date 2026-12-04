@@ -4,9 +4,10 @@ import { computeBillingSummary, formatCurrencyAmount, useBillingConfig } from '.
 
 interface BillingEntryProps {
   variant?: 'rail' | 'mobile'
+  darkChrome?: boolean
 }
 
-export function BillingEntry({ variant = 'rail' }: BillingEntryProps) {
+export function BillingEntry({ variant = 'rail', darkChrome = false }: BillingEntryProps) {
   const tasks = useStore((s) => s.tasks)
   const activeProfileId = useStore((s) => s.settings.activeProfileId)
   const activeModelId = useStore((s) => s.settings.model)
@@ -55,7 +56,11 @@ export function BillingEntry({ variant = 'rail' }: BillingEntryProps) {
         onClick={openBilling}
         title={tooltip}
         aria-label="查看账单"
-        className="flex h-8 shrink-0 items-center justify-center rounded-full border border-black/[0.07] bg-black/[0.03] px-2.5 text-micro font-mono font-bold tabular-nums text-slate-700 transition hover:bg-black/[0.07] active:scale-95 dark:border-white/[0.1] dark:bg-white/[0.06] dark:text-slate-200"
+        className={`flex h-8 shrink-0 items-center justify-center rounded-full border px-2.5 text-micro font-mono font-bold tabular-nums transition active:scale-95 ${
+          darkChrome
+            ? 'border-white/20 bg-white/12 text-white hover:bg-white/20'
+            : 'border-black/[0.07] bg-black/[0.03] text-slate-700 hover:bg-black/[0.07] dark:border-white/[0.1] dark:bg-white/[0.06] dark:text-slate-200'
+        }`}
       >
         <span>{compactAmount}</span>
       </button>
