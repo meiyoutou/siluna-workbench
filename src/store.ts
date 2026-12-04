@@ -727,6 +727,8 @@ export interface AppState {
   modelConfigGuideHighlight: boolean
   /** 仅当从新手指南「画布接图与账单保障」点击进入账单页时为 true，触发分步高亮查远端与选择功能 */
   billingGuideHighlight: boolean
+  /** 仅当从新手指南或说明中点击进入「并发生成模式配置」时为 true，触发分步高亮选择提示 */
+  concurrencyGuideHighlight: boolean
   /** 仅当从新手指南「选技能或填提示词」点击时为 true，高亮提醒输入框下方的「选用技能」入口 */
   skillEntryGuideHighlight: boolean
   /** 新手指南与使用说明弹窗开关 */
@@ -734,6 +736,7 @@ export interface AppState {
   setShowSettings: (v: boolean, tab?: SettingsTab) => void
   openModelConfigWithHighlight: () => void
   openBillingWithHighlight: () => void
+  openConcurrencyGuideWithHighlight: () => void
   setSkillEntryGuideHighlight: (v: boolean) => void
   setBeginnerGuideModalOpen: (v: boolean) => void
   supportPromptOpen: boolean
@@ -1418,6 +1421,7 @@ export const useStore = create<AppState>()(
       settingsTabRequest: null,
       modelConfigGuideHighlight: false,
       billingGuideHighlight: false,
+      concurrencyGuideHighlight: false,
       skillEntryGuideHighlight: false,
       beginnerGuideModalOpen: false,
       setShowSettings: (showSettings, settingsTabRequest) => {
@@ -1426,6 +1430,7 @@ export const useStore = create<AppState>()(
           showSettings,
           modelConfigGuideHighlight: false,
           billingGuideHighlight: false,
+          concurrencyGuideHighlight: false,
           ...(settingsTabRequest ? { settingsTabRequest } : {}),
           ...(!showSettings ? { settingsTabRequest: null } : {}),
         })
@@ -1442,6 +1447,7 @@ export const useStore = create<AppState>()(
           settingsTabRequest: 'api',
           modelConfigGuideHighlight: true,
           billingGuideHighlight: false,
+          concurrencyGuideHighlight: false,
           beginnerGuideModalOpen: false,
         })
       },
@@ -1457,6 +1463,23 @@ export const useStore = create<AppState>()(
           settingsTabRequest: 'billing',
           modelConfigGuideHighlight: false,
           billingGuideHighlight: true,
+          concurrencyGuideHighlight: false,
+          beginnerGuideModalOpen: false,
+        })
+      },
+      openConcurrencyGuideWithHighlight: () => {
+        dismissAllTooltips()
+        try {
+          localStorage.setItem('siluna_beginner_guide_dismissed_v1', '1')
+        } catch {
+          // ignore
+        }
+        set({
+          showSettings: true,
+          settingsTabRequest: 'general',
+          modelConfigGuideHighlight: false,
+          billingGuideHighlight: false,
+          concurrencyGuideHighlight: true,
           beginnerGuideModalOpen: false,
         })
       },
@@ -1543,6 +1566,7 @@ export const useStore = create<AppState>()(
             settingsTabRequest: null,
             modelConfigGuideHighlight: false,
             billingGuideHighlight: false,
+            concurrencyGuideHighlight: false,
             confirmDialog: null,
             settingsModalEpoch: state.settingsModalEpoch + 1,
           }),

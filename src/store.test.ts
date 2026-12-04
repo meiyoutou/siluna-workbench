@@ -6648,6 +6648,35 @@ describe('agent batch reference resolution', () => {
   })
 })
 
+describe('onboarding guide highlights', () => {
+  it('opens settings on general tab with concurrencyGuideHighlight enabled and resets on close', () => {
+    useStore.setState({
+      showSettings: false,
+      settingsTabRequest: null,
+      concurrencyGuideHighlight: false,
+      modelConfigGuideHighlight: true,
+      billingGuideHighlight: true,
+      beginnerGuideModalOpen: true,
+    })
+
+    useStore.getState().openConcurrencyGuideWithHighlight()
+
+    const opened = useStore.getState()
+    expect(opened.showSettings).toBe(true)
+    expect(opened.settingsTabRequest).toBe('general')
+    expect(opened.concurrencyGuideHighlight).toBe(true)
+    expect(opened.modelConfigGuideHighlight).toBe(false)
+    expect(opened.billingGuideHighlight).toBe(false)
+    expect(opened.beginnerGuideModalOpen).toBe(false)
+
+    useStore.getState().setShowSettings(false)
+    const closed = useStore.getState()
+    expect(closed.showSettings).toBe(false)
+    expect(closed.concurrencyGuideHighlight).toBe(false)
+  })
+})
+
+
 describe('agent assistant regeneration', () => {
   const responsesProfile = createDefaultOpenAIProfile({ id: 'openai-responses', apiKey: 'openai-key', apiMode: 'responses' })
   let response: ReturnType<typeof deferred<Awaited<ReturnType<typeof callAgentResponsesApi>>>>

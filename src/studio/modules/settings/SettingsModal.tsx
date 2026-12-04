@@ -183,6 +183,7 @@ interface SettingsModalProps {
   initialTab?: SettingsTab;
   highlightModelConfigGuide?: boolean;
   highlightBillingGuide?: boolean;
+  highlightConcurrencyGuide?: boolean;
 }
 
 type SettingsTab = 'api' | 'billing' | 'general' | 'appearance' | 'data' | 'about';
@@ -198,11 +199,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   initialTab,
   highlightModelConfigGuide = false,
   highlightBillingGuide = false,
+  highlightConcurrencyGuide = false,
 }) => {
   const [activeTab, setActiveTab] = useState<SettingsTab>(initialTab ?? 'api');
   const [apiConfigTourStep, setApiConfigTourStep] = useState<1 | 2 | 3 | null>(
     highlightModelConfigGuide ? 1 : null,
   );
+  const [concurrencyTourStep, setConcurrencyTourStep] = useState<1 | 2 | null>(
+    highlightConcurrencyGuide ? 1 : null,
+  );
+  const concurrencySectionRef = useRef<HTMLElement>(null);
+  const concurrencyStep2Ref = useRef<HTMLDivElement>(null);
 
   // 打开设置时若来自「查看」之类的外部跳转，切到请求的页签
   useEffect(() => {
@@ -227,6 +234,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     if (!isOpen || !highlightBillingGuide) return;
     setActiveTab('billing');
   }, [highlightBillingGuide, isOpen]);
+
+  useEffect(() => {
+    if (!isOpen || !highlightConcurrencyGuide) {
+      setConcurrencyTourStep(null);
+      return;
+    }
+    setActiveTab('general');
+    setConcurrencyTourStep(1);
+    const timer = window.setTimeout(() => {
+      concurrencySectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [highlightConcurrencyGuide, isOpen]);
 
   // API Profiles State (Persisted to localStorage)
   const [profiles, setProfiles] = useState<ApiProfile[]>(() => {
@@ -2455,48 +2475,290 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         onChange={() => void handleToggleFinishNotify()}
                       />
                     </div>
+                  </section>
 
-                    <div className="pt-3 border-t border-black/[0.06] dark:border-white/[0.07] space-y-3">
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                        <div className="font-medium text-slate-800 dark:text-slate-200 text-caption">
-                          并发生成默认模式
-                        </div>
-                        <div
-                          data-settings-concurrency-mode-group
-                          className="inline-flex p-0.5 rounded-xl bg-[#f3f4f8] dark:bg-white/[0.06] border border-black/[0.06] dark:border-white/[0.08] shrink-0"
-                        >
-                          <button
-                            type="button"
-                            data-concurrency-mode="multiple"
-                            onClick={() => setConcurrencyMode('multiple')}
-                            className={`px-3 py-1.5 rounded-lg text-micro font-medium transition cursor-pointer ${
-                              concurrencyMode === 'multiple'
-                                ? 'bg-black text-white dark:bg-white dark:text-black shadow-sm'
-                                : 'text-slate-600 dark:text-slate-300 hover:text-black dark:hover:text-white'
-                            }`}
-                          >
-                            单纯多生成多张
-                          </button>
-                          <button
-                            type="button"
-                            data-concurrency-mode="subtask"
-                            onClick={() => setConcurrencyMode('subtask')}
-                            className={`px-3 py-1.5 rounded-lg text-micro font-medium transition cursor-pointer ${
-                              concurrencyMode === 'subtask'
-                                ? 'bg-black text-white dark:bg-white dark:text-black shadow-sm'
-                                : 'text-slate-600 dark:text-slate-300 hover:text-black dark:hover:text-white'
-                            }`}
-                          >
-                            默认子任务
-                          </button>
-                        </div>
+                  {/* Card 2: 并发生成选择模式（独立排版卡片 + 分步高亮选型引导） */}
+                  <section
+                    ref={concurrencySectionRef}
+                    data-concurrency-mode-section
+                    data-highlighted={concurrencyTourStep !== null ? 'true' : 'false'}
+                    className={`rounded-2xl bg-white dark:bg-[#141620] soft-card-shadow p-5 space-y-4 transition-all ${
+                      concurrencyTourStep !== null
+                        ? 'border-2 border-amber-500 ring-4 ring-amber-500/20 dark:border-amber-400 dark:ring-amber-400/20'
+                        : 'border border-black/[0.06] dark:border-white/[0.07]'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2 min-w-0">
+                        <h4 className="text-body font-bold text-slate-900 dark:text-white">
+                          并发生成选择模式
+                        </h4>
+                        <span className="px-2.5 py-0.5 rounded-full text-micro font-semibold bg-black/[0.05] dark:bg-white/[0.08] text-slate-700 dark:text-slate-200">
+                          {concurrencyMode === 'subtask'
+                            ? '当前：默认子任务（防拼图 · 多图分修）'
+                            : '当前：单纯多生成多张（同词抽卡）'}
+                        </span>
                       </div>
 
-                      <div className="flex items-center justify-between gap-4">
-                        <div className="font-medium text-slate-800 dark:text-slate-200 text-caption">
-                          连续提交并发数
+                      <button
+                        type="button"
+                        data-open-concurrency-tour
+                        onClick={() => setConcurrencyTourStep((prev) => (prev === null ? 1 : null))}
+                        className={`h-7 px-3 rounded-full text-micro font-semibold transition cursor-pointer shrink-0 ${
+                          concurrencyTourStep !== null
+                            ? 'bg-amber-500 text-black shadow-2xs'
+                            : 'bg-amber-500/15 text-amber-900 dark:text-amber-300 hover:bg-amber-500/25'
+                        }`}
+                      >
+                        {concurrencyTourStep !== null ? '收起选型引导' : '怎么选？高亮引导'}
+                      </button>
+                    </div>
+
+                    {concurrencyTourStep !== null && (
+                      <div
+                        data-concurrency-tour-banner
+                        data-concurrency-guide-highlight-banner
+                        data-concurrency-tour-window={String(concurrencyTourStep)}
+                        className="rounded-2xl border-2 border-amber-500 bg-amber-500/10 dark:bg-amber-500/16 p-3.5 space-y-2.5 shadow-xs"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5">
+                            {[
+                              { step: 1 as const, label: '1. 选择生成模式' },
+                              { step: 2 as const, label: '2. 并发数与清空习惯' },
+                            ].map((item) => (
+                              <button
+                                key={item.step}
+                                type="button"
+                                onClick={() => setConcurrencyTourStep(item.step)}
+                                className={`h-6.5 px-2.5 rounded-full text-micro font-bold transition cursor-pointer ${
+                                  concurrencyTourStep === item.step
+                                    ? 'bg-amber-500 text-black shadow-2xs'
+                                    : 'bg-white/75 dark:bg-white/[0.08] text-amber-900 dark:text-amber-200 hover:bg-amber-500/20'
+                                }`}
+                              >
+                                {item.label}
+                              </button>
+                            ))}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setConcurrencyTourStep(null)}
+                            className="text-micro font-semibold text-amber-800/80 dark:text-amber-200/80 hover:underline cursor-pointer"
+                          >
+                            关闭引导
+                          </button>
                         </div>
-                        <div className="flex items-center gap-1.5">
+
+                        {concurrencyTourStep === 1 ? (
+                          <>
+                            <div className="text-caption font-bold text-amber-950 dark:text-amber-100">
+                              步骤 1 / 2 · 当单次生成张数设为 ×2 ~ ×10 时，应该选哪种模式？
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-micro leading-relaxed text-amber-950/90 dark:text-amber-100/90">
+                              <div className="rounded-xl bg-white/80 dark:bg-black/25 px-3 py-2 border border-amber-500/30">
+                                <span className="font-bold text-slate-900 dark:text-white">
+                                  👉 选「单纯多生成多张」：
+                                </span>
+                                适合<strong>同一段提示词或单张图</strong>想一次抽多张不同随机画面，从中挑选最满意的一张。
+                              </div>
+                              <div className="rounded-xl bg-white/80 dark:bg-black/25 px-3 py-2 border border-amber-500/30">
+                                <span className="font-bold text-slate-900 dark:text-white">
+                                  👉 选「默认子任务」：
+                                </span>
+                                适合上传了<strong>多张参考图想分别调整每一张</strong>，或防止模型把多张图合并画成<strong>四宫格拼图</strong>。
+                              </div>
+                            </div>
+                            <div className="flex items-center justify-end pt-0.5">
+                              <button
+                                type="button"
+                                data-concurrency-tour-next="2"
+                                onClick={() => {
+                                  setConcurrencyTourStep(2);
+                                  window.setTimeout(() => {
+                                    concurrencyStep2Ref.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                                  }, 60);
+                                }}
+                                className="h-7 px-3 rounded-lg bg-amber-500 hover:bg-amber-400 text-black text-micro font-bold transition cursor-pointer shadow-2xs"
+                              >
+                                下一步：确认并发数与清空习惯 (1/2) →
+                              </button>
+                            </div>
+                          </>
+                        ) : (
+                          <>
+                            <div className="text-caption font-bold text-amber-950 dark:text-amber-100">
+                              步骤 2 / 2 · 设置后台并发数与提交后是否保留输入
+                            </div>
+                            <p className="text-micro leading-relaxed text-amber-950/90 dark:text-amber-100/90">
+                              ① <strong>连续提交并发数</strong>决定后台同时并行请求的最大任务数（推荐设为 <code className="font-mono font-bold">2–4</code>，过高可能触发中转站 <code className="font-mono">429</code> 速率限制）；输入框底栏的 <code className="font-mono">×1~×10</code> 仅调整单次生成张数。<br />
+                              ② 若常在同一批参考图与提示词上反复微调，建议<strong>关闭「提交任务后自动清空」</strong>，需要清空时点输入框内右上角红色图标即可。
+                            </p>
+                            <div className="flex items-center justify-between gap-2 pt-0.5">
+                              <button
+                                type="button"
+                                onClick={() => setConcurrencyTourStep(1)}
+                                className="h-7 px-2.5 rounded-lg border border-amber-600/30 text-micro font-semibold text-amber-900 dark:text-amber-200 hover:bg-amber-500/15 transition cursor-pointer"
+                              >
+                                ← 上一步
+                              </button>
+                              <button
+                                type="button"
+                                data-concurrency-tour-finish
+                                data-concurrency-tour-done
+                                onClick={() => setConcurrencyTourStep(null)}
+                                className="h-7 px-3 rounded-lg bg-amber-500 hover:bg-amber-400 text-black text-micro font-bold transition cursor-pointer shadow-2xs"
+                              >
+                                完成配置引导
+                              </button>
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    )}
+
+                    {/* 模式选择双卡片 */}
+                    <div
+                      data-settings-concurrency-mode-group
+                      data-step-active={concurrencyTourStep === 1 ? 'true' : 'false'}
+                      className={`grid grid-cols-1 sm:grid-cols-2 gap-3 transition-all ${
+                        concurrencyTourStep === 1
+                          ? 'p-2 rounded-2xl ring-2 ring-amber-500 bg-amber-500/[0.05] dark:bg-amber-500/[0.08]'
+                          : ''
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        data-concurrency-mode="multiple"
+                        aria-pressed={concurrencyMode === 'multiple'}
+                        onClick={() => setConcurrencyMode('multiple')}
+                        className={`p-3.5 rounded-2xl border text-left flex flex-col justify-between gap-2 transition-all cursor-pointer ${
+                          concurrencyMode === 'multiple'
+                            ? 'border-black dark:border-white bg-black text-white dark:bg-white dark:text-black shadow-sm'
+                            : 'border-black/[0.08] dark:border-white/[0.1] bg-[#f8f9fc] dark:bg-white/[0.03] text-slate-800 dark:text-slate-100 hover:border-black/25 dark:hover:border-white/25'
+                        }`}
+                      >
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-caption font-bold flex items-center gap-1.5">
+                              <span>单纯多生成多张</span>
+                              {concurrencyMode === 'multiple' && (
+                                <Check className="w-3.5 h-3.5 stroke-[2.6] shrink-0" />
+                              )}
+                            </span>
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-micro font-semibold shrink-0 ${
+                                concurrencyMode === 'multiple'
+                                  ? 'bg-white/20 text-white dark:bg-black/15 dark:text-black'
+                                  : 'bg-black/[0.06] text-slate-600 dark:bg-white/[0.08] dark:text-slate-300'
+                              }`}
+                            >
+                              同词抽卡
+                            </span>
+                          </div>
+                          <p
+                            className={`text-micro leading-relaxed ${
+                              concurrencyMode === 'multiple'
+                                ? 'text-white/85 dark:text-black/80'
+                                : 'text-slate-500 dark:text-slate-400'
+                            }`}
+                          >
+                            保持原始提示词不变，并发发起 N 次相同生图请求，生成 N 张不同构图与细节的随机变体供对比挑选。
+                          </p>
+                        </div>
+
+                        <div
+                          className={`rounded-xl px-2.5 py-1.5 text-micro font-medium ${
+                            concurrencyTourStep === 1
+                              ? concurrencyMode === 'multiple'
+                                ? 'bg-amber-400 text-black font-semibold'
+                                : 'bg-amber-500/15 text-amber-900 dark:text-amber-200 border border-amber-500/30 font-semibold'
+                              : concurrencyMode === 'multiple'
+                              ? 'bg-white/12 text-white/90 dark:bg-black/10 dark:text-black/85'
+                              : 'bg-black/[0.03] text-slate-600 dark:bg-white/[0.04] dark:text-slate-300'
+                          }`}
+                        >
+                          适用：单段提示词想一次抽多张不同效果挑最满意的一张
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        data-concurrency-mode="subtask"
+                        aria-pressed={concurrencyMode === 'subtask'}
+                        onClick={() => setConcurrencyMode('subtask')}
+                        className={`p-3.5 rounded-2xl border text-left flex flex-col justify-between gap-2 transition-all cursor-pointer ${
+                          concurrencyMode === 'subtask'
+                            ? 'border-black dark:border-white bg-black text-white dark:bg-white dark:text-black shadow-sm'
+                            : 'border-black/[0.08] dark:border-white/[0.1] bg-[#f8f9fc] dark:bg-white/[0.03] text-slate-800 dark:text-slate-100 hover:border-black/25 dark:hover:border-white/25'
+                        }`}
+                      >
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-caption font-bold flex items-center gap-1.5">
+                              <span>默认子任务</span>
+                              {concurrencyMode === 'subtask' && (
+                                <Check className="w-3.5 h-3.5 stroke-[2.6] shrink-0" />
+                              )}
+                            </span>
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-micro font-semibold shrink-0 ${
+                                concurrencyMode === 'subtask'
+                                  ? 'bg-white/20 text-white dark:bg-black/15 dark:text-black'
+                                  : 'bg-black/[0.06] text-slate-600 dark:bg-white/[0.08] dark:text-slate-300'
+                              }`}
+                            >
+                              防拼图 · 多图分修
+                            </span>
+                          </div>
+                          <p
+                            className={`text-micro leading-relaxed ${
+                              concurrencyMode === 'subtask'
+                                ? 'text-white/85 dark:text-black/80'
+                                : 'text-slate-500 dark:text-slate-400'
+                            }`}
+                          >
+                            自动拆分为 1/N…N/N 子任务并注入单图锁定指令：多参考图按 @图1、@图2 逐张独立处理，严禁合并成四宫格拼图。
+                          </p>
+                        </div>
+
+                        <div
+                          className={`rounded-xl px-2.5 py-1.5 text-micro font-medium ${
+                            concurrencyTourStep === 1
+                              ? concurrencyMode === 'subtask'
+                                ? 'bg-amber-400 text-black font-semibold'
+                                : 'bg-amber-500/15 text-amber-900 dark:text-amber-200 border border-amber-500/30 font-semibold'
+                              : concurrencyMode === 'subtask'
+                              ? 'bg-white/12 text-white/90 dark:bg-black/10 dark:text-black/85'
+                              : 'bg-black/[0.03] text-slate-600 dark:bg-white/[0.04] dark:text-slate-300'
+                          }`}
+                        >
+                          适用：上传多张照片分别调整，或防止模型画成四宫格拼图
+                        </div>
+                      </button>
+                    </div>
+
+                    {/* 并发数与提交后清空设置 */}
+                    <div
+                      ref={concurrencyStep2Ref}
+                      data-concurrency-step2-box
+                      data-step-active={concurrencyTourStep === 2 ? 'true' : 'false'}
+                      className={`pt-3 border-t border-black/[0.06] dark:border-white/[0.07] space-y-3 transition-all ${
+                        concurrencyTourStep === 2
+                          ? 'p-3 rounded-2xl ring-2 ring-amber-500 bg-amber-500/[0.06] dark:bg-amber-500/[0.1]'
+                          : ''
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-4">
+                        <div className="min-w-0">
+                          <div className="font-medium text-slate-800 dark:text-slate-200 text-caption">
+                            连续提交并发数
+                          </div>
+                          <div className="text-micro text-slate-500 dark:text-slate-400 mt-0.5">
+                            后台同时并行请求的最大任务数（建议 2–4，避免触发接口 429 限流）
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
                           <input
                             type="number"
                             min={1}
@@ -2524,9 +2786,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         </div>
                       </div>
 
-                      <div className="flex items-center justify-between gap-4">
-                        <div className="font-medium text-slate-800 dark:text-slate-200 text-caption">
-                          提交任务后自动清空提示词与参考图
+                      <div className="flex items-center justify-between gap-4 pt-2.5 border-t border-black/[0.04] dark:border-white/[0.05]">
+                        <div className="min-w-0">
+                          <div className="font-medium text-slate-800 dark:text-slate-200 text-caption">
+                            提交任务后自动清空提示词与参考图
+                          </div>
+                          <div className="text-micro text-slate-500 dark:text-slate-400 mt-0.5">
+                            关闭后提交仍保留当前内容方便微调；可点输入框右上角红色图标一键清空
+                          </div>
                         </div>
                         <MonoSwitch
                           checked={settings.clearInputAfterSubmit !== false}

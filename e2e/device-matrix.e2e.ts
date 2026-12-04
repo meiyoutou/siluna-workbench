@@ -285,8 +285,9 @@ for (const device of DEVICE_PROFILES) {
       await page.goto('/')
       await expect(page.getByRole('heading', { name: /让每一个画面构想/ })).toBeVisible({ timeout: 30_000 })
 
-      // 0. 断言未配置新用户首次进入自动弹出新手指南弹窗（含 URL 与 MCP 指南），关闭后首页不显示任何常驻新手指南条
+      // 0. 断言未配置新用户首次进入自动弹出新手指南弹窗（含并发模式选型引导、URL 与 MCP 指南），关闭后首页不显示任何常驻新手指南条
       await expect(page.locator('[data-beginner-guide-modal]')).toBeVisible()
+      await expect(page.locator('[data-beginner-guide-modal] [data-guide-card="concurrency"]')).toBeVisible()
       await expect(page.locator('[data-beginner-guide-modal] [data-guide-card="4"]')).toBeVisible()
       await expect(page.locator('[data-beginner-guide-bar]')).toHaveCount(0)
       const unconfiguredReminder = page.locator('[data-beginner-guide-modal] [data-unconfigured-model-reminder]').first()
@@ -515,12 +516,22 @@ for (const device of DEVICE_PROFILES) {
       await interact(lrCard.locator('[data-lr-rename-toggle] button'), device.hasTouch)
       await expect(lrCard.locator('[data-lr-filename-preview]')).toHaveText('DSC_0001.jpg')
 
-      // 验证通用页签中的并发模式切换与自定义并发数量输入
+      // 验证通用页签中的并发模式切换、选型高亮引导与自定义并发数量输入
+      const concurrencyModeSection = settingsDialog.locator('[data-concurrency-mode-section]')
+      await expect(concurrencyModeSection).toBeVisible()
       const concurrencyModeGroup = settingsDialog.locator('[data-settings-concurrency-mode-group]')
       await expect(concurrencyModeGroup).toBeVisible()
       await expect(concurrencyModeGroup.locator('[data-concurrency-mode="multiple"]')).toBeVisible()
       await expect(concurrencyModeGroup.locator('[data-concurrency-mode="subtask"]')).toBeVisible()
       await expect(settingsDialog.locator('[data-settings-concurrency-input]')).toBeVisible()
+      const openConcurrencyTourBtn = concurrencyModeSection.locator('[data-open-concurrency-tour]')
+      await expect(openConcurrencyTourBtn).toBeVisible()
+      await interact(openConcurrencyTourBtn, device.hasTouch)
+      await expect(concurrencyModeSection.locator('[data-concurrency-guide-highlight-banner]')).toBeVisible()
+      await expect(concurrencyModeSection.locator('[data-concurrency-tour-window="1"]')).toBeVisible()
+      await interact(concurrencyModeSection.locator('[data-concurrency-tour-next="2"]'), device.hasTouch)
+      await expect(concurrencyModeSection.locator('[data-concurrency-tour-window="2"]')).toBeVisible()
+      await interact(concurrencyModeSection.locator('[data-concurrency-tour-done]'), device.hasTouch)
 
       // 切换到外观页签，验证水墨四色与历史图标切换器（默认古印朱砂红）
       await interact(settingsDialog.getByRole('button', { name: '外观' }), device.hasTouch)
