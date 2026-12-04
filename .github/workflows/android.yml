@@ -526,7 +526,16 @@ jobs:
           fi
           # Ensure monotonically increasing versionCode so new APKs upgrade in-place and preserve user data
           APP_VERSION=$(node -p "require('./package.json').version")
-          VERSION_CODE=$((10000 + ${{ github.run_number }}))
+          VERSION_CODE=$((1009000 + ${{ github.run_number }}))
+          node -e "
+            const fs = require('fs');
+            const p = 'src-tauri/tauri.conf.json';
+            const c = JSON.parse(fs.readFileSync(p, 'utf8'));
+            c.bundle = c.bundle || {};
+            c.bundle.android = c.bundle.android || {};
+            c.bundle.android.versionCode = ${VERSION_CODE};
+            fs.writeFileSync(p, JSON.stringify(c, null, 2) + '\n');
+          "
           PROPS_FILE="src-tauri/gen/android/app/tauri.properties"
           if [ -f "$PROPS_FILE" ]; then
             sed -i "s/^tauri\.android\.versionCode=.*/tauri.android.versionCode=${VERSION_CODE}/" "$PROPS_FILE"

@@ -1757,13 +1757,13 @@ export function HomeHubView({
               )}
             </div>
 
-            <div className="flex shrink-0 items-center justify-end gap-2">
+            <div className="flex w-full flex-wrap items-center justify-end gap-1.5 sm:w-auto sm:shrink-0 sm:flex-nowrap sm:gap-2">
             {hasAnyDraftInput && (
               <button
                 type="button"
                 data-clear-all-input
                 onClick={handleClearAllInput}
-                className="flex h-9 shrink-0 cursor-pointer items-center gap-1 rounded-full bg-rose-500/[0.08] px-3 text-caption font-medium text-rose-600 transition hover:bg-rose-500/[0.15] dark:bg-rose-500/[0.14] dark:text-rose-300 dark:hover:bg-rose-500/[0.22]"
+                className="flex h-9 shrink-0 cursor-pointer items-center gap-1 rounded-full bg-rose-500/[0.08] px-2.5 text-caption font-medium text-rose-600 transition hover:bg-rose-500/[0.15] dark:bg-rose-500/[0.14] dark:text-rose-300 dark:hover:bg-rose-500/[0.22] sm:px-3"
                 title="一键清空当前提示词、参考图与选定技能"
                 aria-label="一键清空"
               >
@@ -1781,7 +1781,7 @@ export function HomeHubView({
                   fileInputRef.current?.click()
                 }
               }}
-              className="flex h-9 shrink-0 cursor-pointer items-center gap-1 rounded-full bg-black/[0.04] px-3 text-caption text-slate-600 transition hover:bg-black/[0.08] dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.12]"
+              className="flex h-9 shrink-0 cursor-pointer items-center gap-1 rounded-full bg-black/[0.04] px-2.5 text-caption text-slate-600 transition hover:bg-black/[0.08] dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.12] sm:px-3"
               title="添加本地参考图（同步加入画布并随提示词发送）"
               aria-label="添加本地参考图"
             >
@@ -1798,7 +1798,7 @@ export function HomeHubView({
                 setSkillEntryGuideHighlight(false)
                 setShowSkillPicker(true)
               }}
-              className={`flex h-9 shrink-0 items-center gap-1 rounded-full px-3 text-caption transition cursor-pointer ${
+              className={`flex h-9 shrink-0 items-center gap-1 rounded-full px-2.5 text-caption transition cursor-pointer sm:px-3 ${
                 skillEntryGuideHighlight
                   ? 'border-2 border-amber-500 bg-amber-500/20 font-bold text-amber-950 ring-4 ring-amber-500/30 dark:border-amber-400 dark:bg-amber-500/25 dark:text-amber-200 dark:ring-amber-400/25'
                   : 'bg-black/[0.04] text-slate-600 hover:bg-black/[0.08] dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.12]'
@@ -1827,7 +1827,7 @@ export function HomeHubView({
               type="button"
               onClick={() => submit()}
               disabled={!canGenerate}
-              className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-black px-5 text-[12px] font-medium text-white shadow-sm transition hover:opacity-90 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-25 dark:bg-white dark:text-black"
+              className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-black px-4 text-[12px] font-medium text-white shadow-sm transition hover:opacity-90 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-25 dark:bg-white dark:text-black sm:px-5"
             >
               {isGenerating ? (
                 <>

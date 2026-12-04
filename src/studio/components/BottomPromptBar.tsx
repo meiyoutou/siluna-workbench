@@ -1403,7 +1403,7 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
           </div>
 
           {/* Right Action Buttons: [一键清空], [+] Upload Reference, [◨] Canvas Pick, [✦] Skill, [↑] Generate */}
-          <div className="ml-auto flex shrink-0 items-center gap-1.5 pl-1">
+          <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1.5 pl-1 sm:shrink-0 sm:flex-nowrap">
             {hasAnyDraftInput && (
               <button
                 type="button"

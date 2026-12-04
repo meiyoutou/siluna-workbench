@@ -328,10 +328,14 @@ for (const device of DEVICE_PROFILES) {
       await interact(homeBgTrigger, device.hasTouch)
       await expect(homeBgPopover).toBeHidden()
 
-      // 0c. 触控端验证首页弹出软键盘时不遮挡首页输入框 [data-input-card]
+      // 0c. 验证首页输入提示词后「一键清空」按钮完全在卡片/视口内可见且无左侧裁切，触控端软键盘弹起时不遮挡首页输入框 [data-input-card]
+      const homePromptCard = page.locator('[data-input-card]')
+      const homeTextarea = homePromptCard.locator('textarea')
+      await homeTextarea.fill('测试一键清空与移动端按钮排布')
+      const homeClearBtn = homePromptCard.locator('[data-clear-all-input]')
+      await expect(homeClearBtn).toBeVisible()
+      await assertOutsideSafeArea(homeClearBtn, device, '首页「一键清空」按钮', page)
       if (device.hasTouch) {
-        const homePromptCard = page.locator('[data-input-card]')
-        const homeTextarea = homePromptCard.locator('textarea')
         await interact(homeTextarea, device.hasTouch)
         const SIMULATED_KB_HEIGHT = 280
         await page.evaluate((kb) => {
@@ -350,6 +354,8 @@ for (const device of DEVICE_PROFILES) {
           ;(window as unknown as { __setSimulatedKeyboardHeight: (n: number) => void }).__setSimulatedKeyboardHeight(0)
         })
       }
+      await interact(homeClearBtn, device.hasTouch)
+      await expect(homeTextarea).toHaveValue('')
 
       if (device.isMobile && device.safeArea.top > 0) {
         const safeAreaState = await page.evaluate(() => {
