@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Download, PanelLeftClose, PanelLeftOpen, RotateCcw, Upload } from 'lucide-react'
+import { useGooeyTabIndicator, useScrollEdgeFade } from '../../hooks/useMotionEffects'
 import { importData, useStore } from '../../store'
 import { defaultSkillValues, formatSkillCategory, loadBuiltinSkills, resolveSkillParamPatch } from '../../lib/capabilitySkills'
 import { isFavoritesCanvas } from '../../lib/favorites'
@@ -420,6 +421,10 @@ export function SkillHubHost({ onApplied }: { onApplied: () => void }) {
     }
   }, [collapsed, allCategoryLabels.length, items.length])
 
+  const mobileCategoryGooey = useGooeyTabIndicator<HTMLDivElement>(category, { size: 'sm', variant: 'solid' })
+  const { scrollFadeRef: mobileCatScrollRef } = useScrollEdgeFade<HTMLDivElement>()
+  const desktopCategoryGooey = useGooeyTabIndicator<HTMLDivElement>(`${category}:${collapsed}`, { size: 'sm', variant: 'solid' })
+
   const getCategoryCount = (label: string) =>
     label === 'all'
       ? items.length
@@ -437,6 +442,8 @@ export function SkillHubHost({ onApplied }: { onApplied: () => void }) {
       <button
         key={label}
         type="button"
+        data-gooey-item
+        data-active={active ? 'true' : undefined}
         onClick={() => setCategory(label)}
         className={`${SIDEBAR_ITEM_CLASS} justify-between text-left ${active ? SIDEBAR_ITEM_ACTIVE_CLASS : SIDEBAR_ITEM_IDLE_CLASS}`}
       >
@@ -462,7 +469,15 @@ export function SkillHubHost({ onApplied }: { onApplied: () => void }) {
         onChange={(e) => { void handleImportSkillPack(e) }}
       />
       <div className="relative flex min-[680px]:hidden shrink-0 items-center border-b border-black/[0.05] bg-[#fbfcfd] dark:border-white/[0.06] dark:bg-[#12141c]">
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar px-3 py-2 pr-8">
+        <div
+          ref={(node) => {
+            mobileCategoryGooey.containerRef.current = node
+            mobileCatScrollRef.current = node
+          }}
+          {...mobileCategoryGooey.hostProps}
+          className="siluna-gooey-host relative flex items-center gap-1.5 overflow-x-auto no-scrollbar px-3 py-2"
+        >
+          {mobileCategoryGooey.gooeyOverlay}
           {['all', 'mine', 'favorites', ...allCategoryLabels].map((label, idx) => {
             const title = label === 'all' ? '全部技能' : label === 'mine' ? '我的技能' : label === 'favorites' ? '我的收藏' : label
             const count = getCategoryCount(label)
@@ -472,7 +487,12 @@ export function SkillHubHost({ onApplied }: { onApplied: () => void }) {
                 {idx === 3 && <span className="mx-1 h-4 w-px shrink-0 bg-black/[0.08] dark:bg-white/[0.1]" aria-hidden="true" />}
                 <button
                   type="button"
-                  onClick={() => setCategory(label)}
+                  data-gooey-item
+                  data-active={active ? 'true' : undefined}
+                  onClick={(e) => {
+                    setCategory(label)
+                    e.currentTarget.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
+                  }}
                   className={`shrink-0 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-caption font-medium transition ${
                     active
                       ? 'bg-black text-white shadow-sm dark:bg-white dark:text-black'
@@ -486,7 +506,6 @@ export function SkillHubHost({ onApplied }: { onApplied: () => void }) {
             )
           })}
         </div>
-        <div className="pointer-events-none absolute inset-y-0 right-0 w-7 bg-gradient-to-l from-[#fbfcfd] to-transparent dark:from-[#12141c]" aria-hidden="true" />
       </div>
       <aside
         data-skill-rail
@@ -519,7 +538,15 @@ export function SkillHubHost({ onApplied }: { onApplied: () => void }) {
                   aria-hidden="true"
                 />
               )}
-              <div ref={scrollBodyRef} className={SIDEBAR_BODY_CLASS}>
+              <div
+                ref={(node) => {
+                  scrollBodyRef.current = node
+                  desktopCategoryGooey.containerRef.current = node
+                }}
+                {...desktopCategoryGooey.hostProps}
+                className={`siluna-gooey-host relative ${SIDEBAR_BODY_CLASS}`}
+              >
+                {desktopCategoryGooey.gooeyOverlay}
                 <div className="space-y-1">
                   <div className={SIDEBAR_GROUP_TITLE_CLASS}>常用视图</div>
                   {['all', 'mine', 'favorites'].map(renderSidebarItem)}

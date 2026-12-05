@@ -197,16 +197,16 @@ export const CardGridView: React.FC<CardGridViewProps> = ({
   };
 
   return (
-    <div ref={scrollRef} className="ui-scale-chrome relative flex-1 h-full overflow-y-auto no-scrollbar px-3 pb-56 pt-14 md:px-6 md:pt-24 text-slate-800 dark:text-slate-100 select-none">
+    <div ref={scrollRef} className="ui-scale-chrome relative flex-1 h-full overflow-y-auto no-scrollbar px-3 pb-56 pt-14 md:px-6 md:pt-24 bg-[#f3f4f8] dark:bg-[#0c0e14] text-slate-800 dark:text-slate-100 select-none">
       {/* Seamless Dot Matrix Background */}
-      <div className="absolute inset-0 bg-[#f3f4f8] dark:bg-[#0c0e14]" />
+      <div className="pointer-events-none absolute inset-0 bg-[#f3f4f8] dark:bg-[#0c0e14]" />
 
       <div className="max-w-[1400px] mx-auto space-y-4 relative z-10">
         {!hydrated ? (
           <SkeletonGrid count={6} label="正在加载生成记录" />
         ) : artboards.length === 0 ? (
           <EmptyState
-            className="py-24"
+            className="py-12 sm:py-24"
             icon={<Sparkles size={20} />}
             title={emptyTitle ?? (isGenerating ? '正在生成' : '还没有生成记录')}
             description={emptyDescription ?? '在下方输入提示词或选择参考图，生成结果会按卡片汇总到这里。'}

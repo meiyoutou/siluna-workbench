@@ -533,7 +533,7 @@ export const SkillHubView: React.FC<SkillHubViewProps> = ({
           <div
             ref={skillActionsScrollRef}
             data-skill-hub-actions
-            className="flex items-center gap-2 overflow-x-auto no-scrollbar max-w-full min-w-0 touch-pan-x pb-0.5 sm:pb-0"
+            className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar max-w-full min-w-0 touch-pan-x pb-0.5 sm:pb-0"
           >
             {onImportSkillPack && (
               <button
@@ -542,10 +542,10 @@ export const SkillHubView: React.FC<SkillHubViewProps> = ({
                 title="导入技能包（支持 .json / siluna-pro-skills.zip）"
                 className={`${
                   isSidebarCollapsed ? 'flex' : 'flex min-[680px]:hidden'
-                } h-9 px-3 rounded-full bg-white dark:bg-[#141620] border border-black/[0.06] dark:border-white/[0.1] soft-card-shadow items-center gap-1.5 text-caption font-medium text-slate-700 dark:text-slate-200 hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black transition cursor-pointer shrink-0 whitespace-nowrap`}
+                } h-9 px-2.5 sm:px-3 rounded-full bg-white dark:bg-[#141620] border border-black/[0.06] dark:border-white/[0.1] soft-card-shadow items-center gap-1 sm:gap-1.5 text-caption font-medium text-slate-700 dark:text-slate-200 hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black transition cursor-pointer shrink-0 whitespace-nowrap`}
               >
                 <Upload className="w-3.5 h-3.5 shrink-0" />
-                <span>导入技能包</span>
+                <span>导入<span className="sr-only sm:not-sr-only">技能包</span></span>
               </button>
             )}
 
@@ -556,10 +556,10 @@ export const SkillHubView: React.FC<SkillHubViewProps> = ({
                 title="导出自定义技能与精调配置 (.json)"
                 className={`${
                   isSidebarCollapsed ? 'flex' : 'flex min-[680px]:hidden'
-                } h-9 px-3 rounded-full bg-white dark:bg-[#141620] border border-black/[0.06] dark:border-white/[0.1] soft-card-shadow items-center gap-1.5 text-caption font-medium text-slate-700 dark:text-slate-200 hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black transition cursor-pointer shrink-0 whitespace-nowrap`}
+                } h-9 px-2.5 sm:px-3 rounded-full bg-white dark:bg-[#141620] border border-black/[0.06] dark:border-white/[0.1] soft-card-shadow items-center gap-1 sm:gap-1.5 text-caption font-medium text-slate-700 dark:text-slate-200 hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black transition cursor-pointer shrink-0 whitespace-nowrap`}
               >
                 <Download className="w-3.5 h-3.5 shrink-0" />
-                <span>导出技能包</span>
+                <span>导出<span className="sr-only sm:not-sr-only">技能包</span></span>
               </button>
             )}
 
@@ -570,7 +570,7 @@ export const SkillHubView: React.FC<SkillHubViewProps> = ({
                 title="还原为官方默认内置技能提示词"
                 className={`${
                   isSidebarCollapsed ? 'flex' : 'flex min-[680px]:hidden'
-                } h-9 px-3 rounded-full bg-white dark:bg-[#141620] border border-black/[0.06] dark:border-white/[0.1] soft-card-shadow items-center gap-1.5 text-caption font-medium text-slate-600 dark:text-slate-300 hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black transition cursor-pointer shrink-0 whitespace-nowrap`}
+                } h-9 px-2.5 sm:px-3 rounded-full bg-white dark:bg-[#141620] border border-black/[0.06] dark:border-white/[0.1] soft-card-shadow items-center gap-1 sm:gap-1.5 text-caption font-medium text-slate-600 dark:text-slate-300 hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black transition cursor-pointer shrink-0 whitespace-nowrap`}
               >
                 <RotateCcw className="w-3.5 h-3.5 shrink-0" />
                 <span>恢复默认</span>

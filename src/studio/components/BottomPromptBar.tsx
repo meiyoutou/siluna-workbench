@@ -253,6 +253,18 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
     }
   }, [builtinLoaded, activeSkillId, activeSkill, clearSkillChip]);
 
+  const skillPrevDimensionRef = useRef<string | null>(null);
+  const handleRemoveSkillChip = () => {
+    clearSkillChip();
+    if (skillPrevDimensionRef.current !== null) {
+      const prevDim = skillPrevDimensionRef.current;
+      skillPrevDimensionRef.current = null;
+      if (params.dimension !== prevDim) {
+        onParamsChange?.({ ...params, dimension: prevDim });
+      }
+    }
+  };
+
   const applySkill = async (skill: Skill, values: Record<string, SkillSlotValue>) => {
     for (const imageId of skillSlotImageIds(skill, values)) {
       if (useStore.getState().inputImages.some((image) => image.id === imageId)) continue;
@@ -260,6 +272,9 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
       if (dataUrl) useStore.getState().addInputImage({ id: imageId, dataUrl });
     }
     const patch = resolveSkillParamPatch(skill, values);
+    if (patch.size && skillPrevDimensionRef.current === null) {
+      skillPrevDimensionRef.current = params.dimension;
+    }
     const nextParams = {
       ...params,
       ...(patch.size ? { dimension: patch.size } : {}),
@@ -366,7 +381,7 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
     onPromptChange('');
     onClearReferenceImages?.();
     useStore.getState().clearMaskDraft();
-    clearSkillChip();
+    handleRemoveSkillChip();
     setAtMenuOpen(false);
     setAtMenuIndex(0);
     useStore.getState().showToast('已一键清空提示词与参考图', 'info');
@@ -980,7 +995,7 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={clearSkillChip}
+                  onClick={handleRemoveSkillChip}
                   className="ml-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full hover:bg-black/10 dark:hover:bg-white/15"
                   title="移除技能（保留输入文字）"
                   aria-label="移除技能"
@@ -1186,7 +1201,14 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
             <div className="relative shrink-0">
               <button
                 ref={sizeMenuRef}
-                onClick={() => setActiveDropdown(activeDropdown === 'dimension' ? null : 'dimension')}
+                onClick={() => {
+                  if (compactMobile) {
+                    setActiveDropdown(null);
+                    setShowSizePicker(true);
+                    return;
+                  }
+                  setActiveDropdown(activeDropdown === 'dimension' ? null : 'dimension');
+                }}
                 className="flex items-center gap-1 px-2.5 py-0.5 h-[28px] rounded-full bg-black/[0.04] dark:bg-white/[0.07] hover:bg-black/[0.07] dark:hover:bg-white/[0.1] text-slate-700 dark:text-slate-200 text-caption font-medium transition cursor-pointer"
               >
                 <span className="sr-only sm:inline text-slate-400">尺寸</span>
@@ -1204,6 +1226,7 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
                     tabIndex={-1}
                     data-active={params.dimension === d.res ? 'true' : undefined}
                     onClick={() => {
+                      skillPrevDimensionRef.current = null;
                       setParams({ ...params, dimension: d.res });
                       setActiveDropdown(null);
                     }}
@@ -1597,7 +1620,10 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
       {showSizePicker && (
         <SizePickerModal
           currentSize={params.dimension}
-          onSelect={(size) => setParams({ ...params, dimension: size })}
+          onSelect={(size) => {
+            skillPrevDimensionRef.current = null;
+            setParams({ ...params, dimension: size });
+          }}
           onClose={() => setShowSizePicker(false)}
         />
       )}

@@ -312,7 +312,11 @@ export function SkillPickerModal({ onClose, onApply, onApplyAndGenerate, onSave,
                         type="button"
                         data-gooey-item
                         data-active={active ? 'true' : undefined}
-                        onClick={() => { setCategory(item); setSelected(null) }}
+                        onClick={(e) => {
+                          setCategory(item)
+                          setSelected(null)
+                          e.currentTarget.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
+                        }}
                         className={`shrink-0 inline-flex items-center gap-1 rounded-full px-3 py-1 text-caption font-medium transition-colors ${
                           active
                             ? 'bg-black text-white shadow-sm dark:bg-white dark:text-black'
@@ -326,7 +330,6 @@ export function SkillPickerModal({ onClose, onApply, onApplyAndGenerate, onSave,
                   )
                 })}
               </div>
-              <div className="pointer-events-none absolute inset-y-0 right-0 w-7 bg-gradient-to-l from-white to-transparent dark:from-[#161822]" aria-hidden="true" />
             </div>
           )}
 

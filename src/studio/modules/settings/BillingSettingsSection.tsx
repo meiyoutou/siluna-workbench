@@ -47,8 +47,8 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
   const [config, updateConfig] = useBillingConfig()
   const [selectedProfileId, setSelectedProfileId] = useState<string>('all')
   const [isProbingBalance, setIsProbingBalance] = useState(false)
-  const capsuleModeGooey = useGooeyTabIndicator<HTMLDivElement>(config.capsuleMode, { variant: 'pill' })
-  const currencyGooey = useGooeyTabIndicator<HTMLDivElement>(config.currency, { variant: 'pill' })
+  const capsuleModeGooey = useGooeyTabIndicator<HTMLDivElement>(config.capsuleMode, { variant: 'solid' })
+  const currencyGooey = useGooeyTabIndicator<HTMLDivElement>(config.currency, { variant: 'solid' })
 
   // 账单分步高亮引导窗口（步骤 1：先查远端；步骤 2：再选择胶囊/币种/筛选功能）
   const [billingTourStep, setBillingTourStep] = useState<1 | 2 | null>(
@@ -410,7 +410,8 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
           {/* 胶囊显示切换：已扣 vs 剩余 */}
           <div
             ref={capsuleModeGooey.containerRef}
-            className="inline-flex items-center rounded-xl border border-black/[0.06] bg-black/[0.03] p-0.5 dark:border-white/[0.08] dark:bg-white/[0.05]"
+            {...capsuleModeGooey.hostProps}
+            className="siluna-gooey-host inline-flex items-center rounded-xl border border-black/[0.06] bg-black/[0.03] p-0.5 dark:border-white/[0.08] dark:bg-white/[0.05]"
           >
             {capsuleModeGooey.gooeyOverlay}
             <button
@@ -442,7 +443,8 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
           {/* 币种切换（默认 $ USD 与中转站额度 1:1 对齐） */}
           <div
             ref={currencyGooey.containerRef}
-            className="inline-flex items-center rounded-xl border border-black/[0.06] bg-black/[0.03] p-0.5 dark:border-white/[0.08] dark:bg-white/[0.05]"
+            {...currencyGooey.hostProps}
+            className="siluna-gooey-host inline-flex items-center rounded-xl border border-black/[0.06] bg-black/[0.03] p-0.5 dark:border-white/[0.08] dark:bg-white/[0.05]"
           >
             {currencyGooey.gooeyOverlay}
             <button

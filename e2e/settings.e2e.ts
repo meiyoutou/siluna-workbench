@@ -59,7 +59,7 @@ test('设置：五个页签可切换，通用页不再有技能设置', async ({
   await page.screenshot({ path: 'artifacts/e2e/verify-mcp-wakeup-prompt.png' })
 
   await page.getByText('外观', { exact: true }).first().click()
-  await expect(page.getByText('颜色主题')).toBeVisible()
+  await expect(page.getByText('界面字体')).toBeVisible()
   await expect(page.getByText('界面缩放比例')).toBeVisible()
 
   const customNameInput = page.getByPlaceholder('月帛')

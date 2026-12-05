@@ -17,18 +17,18 @@
  * #1 scroll-edge-fade · 动态滚动边缘渐隐 (CSS mask-image，完美适配深浅色与自定义壁纸)
  * ============================================================================ */
 [data-scroll-fade="right"] {
-  -webkit-mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 28px), transparent 100%);
-  mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 28px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 14px), transparent 100%);
+  mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 14px), transparent 100%);
 }
 
 [data-scroll-fade="left"] {
-  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 28px, #000 100%);
-  mask-image: linear-gradient(to right, transparent 0%, #000 28px, #000 100%);
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 14px, #000 100%);
+  mask-image: linear-gradient(to right, transparent 0%, #000 14px, #000 100%);
 }
 
 [data-scroll-fade="both"] {
-  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 24px, #000 calc(100% - 24px), transparent 100%);
-  mask-image: linear-gradient(to right, transparent 0%, #000 24px, #000 calc(100% - 24px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 14px, #000 calc(100% - 14px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0%, #000 14px, #000 calc(100% - 14px), transparent 100%);
 }
 
 [data-scroll-fade="none"] {
@@ -127,26 +127,71 @@ html.dark .siluna-gooey-blob[data-gooey-variant="soft"] {
   background: rgba(255, 255, 255, 0.12);
 }
 
-/* 当 JS 已完成测量并激活融球层后，隐藏按钮自身的冗余实心底色，交由融球层渲染 */
-.siluna-gooey-host[data-gooey-ready="true"] > [role="tab"],
-.siluna-gooey-host[data-gooey-ready="true"] > [data-gooey-item],
-[data-gooey-host][data-gooey-ready="true"] > [data-gooey-tab] {
+/* 当 JS 已完成测量并激活融球层后，确保所有层级的切换项都在融球层 (z-index: 0) 之上，并隐藏按钮自身的冗余实心底色 */
+.siluna-gooey-host > *:not(.siluna-gooey-layer):not(.contents),
+[data-gooey-host] > *:not(.siluna-gooey-layer):not(.contents),
+.siluna-gooey-host [role="tab"],
+.siluna-gooey-host [data-gooey-item],
+.siluna-gooey-host [data-gooey-tab],
+[data-gooey-host] [role="tab"],
+[data-gooey-host] [data-gooey-item],
+[data-gooey-host] [data-gooey-tab] {
   position: relative;
-  z-index: 1;
+  z-index: 2;
 }
 
-.siluna-gooey-host[data-gooey-ready="true"] > [role="tab"][aria-selected="true"],
-.siluna-gooey-host[data-gooey-ready="true"] > [data-gooey-item][data-active="true"],
-.siluna-gooey-host[data-gooey-ready="true"] > [data-gooey-item][aria-current="page"],
-.siluna-gooey-host[data-gooey-ready="true"] > [data-gooey-item][aria-pressed="true"],
+.siluna-gooey-host[data-gooey-ready="true"] [role="tab"][aria-selected="true"],
+.siluna-gooey-host[data-gooey-ready="true"] [data-gooey-item][data-active="true"],
+.siluna-gooey-host[data-gooey-ready="true"] [data-gooey-item][aria-current="page"],
+.siluna-gooey-host[data-gooey-ready="true"] [data-gooey-item][aria-pressed="true"],
+.siluna-gooey-host[data-gooey-ready="true"] [data-gooey-tab="active"],
+[data-gooey-host][data-gooey-ready="true"] [role="tab"][aria-selected="true"],
+[data-gooey-host][data-gooey-ready="true"] [data-gooey-item][data-active="true"],
+[data-gooey-host][data-gooey-ready="true"] [data-gooey-item][aria-current="page"],
+[data-gooey-host][data-gooey-ready="true"] [data-gooey-item][aria-pressed="true"],
 [data-gooey-host][data-gooey-ready="true"] [data-gooey-tab="active"] {
   background-color: transparent !important;
   box-shadow: none !important;
 }
 
+/* 强制保障激活态前景文字/图标与融球底色的高对比度，杜绝白底白字或黑底黑字 */
+[data-gooey-host][data-gooey-ready="true"][data-gooey-host-variant="solid"] [role="tab"][aria-selected="true"],
+[data-gooey-host][data-gooey-ready="true"][data-gooey-host-variant="solid"] [data-gooey-item][data-active="true"],
+[data-gooey-host][data-gooey-ready="true"][data-gooey-host-variant="solid"] [data-gooey-item][aria-current="page"],
+[data-gooey-host][data-gooey-ready="true"][data-gooey-host-variant="solid"] [data-gooey-item][aria-pressed="true"],
+[data-gooey-host][data-gooey-ready="true"][data-gooey-host-variant="solid"] [data-gooey-tab="active"] {
+  color: #ffffff !important;
+}
+
+html.dark [data-gooey-host][data-gooey-ready="true"][data-gooey-host-variant="solid"] [role="tab"][aria-selected="true"],
+html.dark [data-gooey-host][data-gooey-ready="true"][data-gooey-host-variant="solid"] [data-gooey-item][data-active="true"],
+html.dark [data-gooey-host][data-gooey-ready="true"][data-gooey-host-variant="solid"] [data-gooey-item][aria-current="page"],
+html.dark [data-gooey-host][data-gooey-ready="true"][data-gooey-host-variant="solid"] [data-gooey-item][aria-pressed="true"],
+html.dark [data-gooey-host][data-gooey-ready="true"][data-gooey-host-variant="solid"] [data-gooey-tab="active"] {
+  color: #090a0f !important;
+}
+
+[data-gooey-host][data-gooey-ready="true"][data-gooey-host-variant="light-pill"] [role="tab"][aria-selected="true"],
+[data-gooey-host][data-gooey-ready="true"][data-gooey-host-variant="light-pill"] [data-gooey-item][data-active="true"],
+[data-gooey-host][data-gooey-ready="true"][data-gooey-host-variant="light-pill"] [data-gooey-item][aria-current="page"],
+[data-gooey-host][data-gooey-ready="true"][data-gooey-host-variant="light-pill"] [data-gooey-item][aria-pressed="true"],
+[data-gooey-host][data-gooey-ready="true"][data-gooey-host-variant="light-pill"] [data-gooey-tab="active"] {
+  color: #0f172a !important;
+}
+
+html.dark [data-gooey-host][data-gooey-ready="true"][data-gooey-host-variant="light-pill"] [role="tab"][aria-selected="true"],
+html.dark [data-gooey-host][data-gooey-ready="true"][data-gooey-host-variant="light-pill"] [data-gooey-item][data-active="true"],
+html.dark [data-gooey-host][data-gooey-ready="true"][data-gooey-host-variant="light-pill"] [data-gooey-item][aria-current="page"],
+html.dark [data-gooey-host][data-gooey-ready="true"][data-gooey-host-variant="light-pill"] [data-gooey-item][aria-pressed="true"],
+html.dark [data-gooey-host][data-gooey-ready="true"][data-gooey-host-variant="light-pill"] [data-gooey-tab="active"] {
+  color: #ffffff !important;
+}
+
 /* 移动端底部导航栏内嵌融球图标槽 */
 .siluna-gooey-host[data-gooey-ready="true"] [data-gooey-badge-active="true"],
 [data-gooey-host][data-gooey-ready="true"] [data-gooey-badge-active="true"] {
+  position: relative;
+  z-index: 2;
   background-color: transparent !important;
   box-shadow: none !important;
 }

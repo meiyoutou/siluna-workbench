@@ -109,11 +109,18 @@ export function useGooeyTabIndicator<T extends HTMLElement = HTMLDivElement>(
     if (cRect.width <= 0 || cRect.height <= 0 || tRect.width <= 0 || tRect.height <= 0) {
       return null
     }
+    let y = tRect.top - cRect.top + container.scrollTop
+    let h = tRect.height
+    const isVerticallyScrollable = container.scrollHeight > container.clientHeight + 4
+    if (!isVerticallyScrollable && h > cRect.height) {
+      h = Math.max(16, cRect.height - 4)
+      y = (cRect.height - h) / 2
+    }
     return {
       x: tRect.left - cRect.left + container.scrollLeft,
-      y: tRect.top - cRect.top + container.scrollTop,
+      y,
       w: tRect.width,
-      h: tRect.height,
+      h,
     }
   }, [activeSelector])
 
@@ -143,8 +150,11 @@ export function useGooeyTabIndicator<T extends HTMLElement = HTMLDivElement>(
 
   useLayoutEffect(() => {
     const container = containerRef.current
-    if (container && !container.hasAttribute('data-gooey-host')) {
-      container.setAttribute('data-gooey-host', '')
+    if (container) {
+      if (!container.hasAttribute('data-gooey-host')) {
+        container.setAttribute('data-gooey-host', '')
+      }
+      container.setAttribute('data-gooey-host-variant', variant)
     }
     const nextBox = measureActiveBox()
     if (!nextBox) {
@@ -341,6 +351,8 @@ export function useGooeyTabIndicator<T extends HTMLElement = HTMLDivElement>(
     layer,
     gooeyOverlay: layer,
     hostProps: {
+      'data-gooey-host': '',
+      'data-gooey-host-variant': variant,
       'data-gooey-ready': ready ? 'true' : undefined,
     } as Record<string, string | undefined>,
   }
@@ -357,12 +369,12 @@ export function useScrollEdgeFade<T extends HTMLElement = HTMLDivElement>(deps: 
     const el = ref.current
     if (!el) return
     const maxScroll = el.scrollWidth - el.clientWidth
-    if (maxScroll <= 3) {
+    if (maxScroll <= 6) {
       el.setAttribute('data-scroll-fade', 'none')
       return
     }
-    const hasLeft = el.scrollLeft > 3
-    const hasRight = el.scrollLeft < maxScroll - 3
+    const hasLeft = el.scrollLeft > 6
+    const hasRight = el.scrollLeft < maxScroll - 6
     const state = hasLeft && hasRight ? 'both' : hasLeft ? 'left' : hasRight ? 'right' : 'none'
     el.setAttribute('data-scroll-fade', state)
   }, [])

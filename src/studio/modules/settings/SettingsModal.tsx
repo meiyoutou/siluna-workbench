@@ -6,9 +6,6 @@ import {
   Palette,
   Database,
   Info,
-  Sun,
-  Moon,
-  Monitor,
   Check,
   ChevronDown,
   Plus,
@@ -41,7 +38,7 @@ import {
 } from '../../../lib/appIcons';
 import { BillingSettingsSection } from './BillingSettingsSection';
 import { useCloseOnEscape } from '../../../hooks/useCloseOnEscape';
-import { runThemeCircleReveal, useGooeyTabIndicator, useScrollEdgeFade } from '../../../hooks/useMotionEffects';
+import { useGooeyTabIndicator, useScrollEdgeFade } from '../../../hooks/useMotionEffects';
 import { invoke } from '@tauri-apps/api/core';
 import { isAndroid, isIOS, isMobile, isNonWindowsDesktop, isTauri, openExternal } from '../../../lib/platform';
 import { REPO_ISSUES_URL } from '../../../lib/repoLinks';
@@ -380,7 +377,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const setConcurrencyMode = (mode: 'multiple' | 'subtask') => {
     setSettings({ concurrencyMode: mode });
   };
-  const themePreference = (settings.colorMode ?? 'system') as 'light' | 'dark' | 'system';
   const uiFontMode = settings.uiFont === 'system' ? 'system' : 'builtin';
   const setUiFontMode = (value: 'builtin' | 'system') => setSettings({ uiFont: value });
   const [networkProxy, setNetworkProxy] = useState<'system' | 'direct' | 'custom'>(
@@ -418,10 +414,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const importInputRef = useRef<HTMLInputElement>(null);
   const modalRef = useRef<HTMLDivElement>(null);
+  const contentScrollRef = useRef<HTMLDivElement>(null);
   const step1Ref = useRef<HTMLDivElement>(null);
   const step2Ref = useRef<HTMLDivElement>(null);
   const step3Ref = useRef<HTMLDivElement>(null);
-  const { scrollFadeRef: settingsTabScrollRef } = useScrollEdgeFade<HTMLDivElement>([isOpen]);
+  const { scrollFadeRef: settingsTabScrollRef } = useScrollEdgeFade<HTMLDivElement>([isOpen, activeTab]);
   const settingsTabGooey = useGooeyTabIndicator<HTMLDivElement>(`${activeTab}:${isOpen}`, {
     activeSelector: '[data-active="true"]',
     size: 'md',
@@ -446,11 +443,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     size: 'sm',
     variant: 'solid',
   });
-  const themeCardsGooey = useGooeyTabIndicator<HTMLDivElement>(`${themePreference}:${activeTab}:${isOpen}`, {
-    activeSelector: '[data-active="true"]',
-    size: 'lg',
-    variant: 'solid',
-  });
+
+  useEffect(() => {
+    if (!isOpen) return;
+    if (contentScrollRef.current) {
+      contentScrollRef.current.scrollTop = 0;
+    }
+    const tabHost = settingsTabScrollRef.current;
+    const activeBtn = tabHost?.querySelector<HTMLElement>('[data-active="true"]');
+    activeBtn?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }, [activeTab, isOpen, settingsTabScrollRef]);
 
   // Sync draft when switching saved profile
   useEffect(() => {
@@ -673,12 +675,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   useCloseOnEscape(isSaveDirEditorOpen, () => setIsSaveDirEditorOpen(false));
   useCloseOnEscape(isLrPresetPickerOpen, () => setIsLrPresetPickerOpen(false));
   useCloseOnEscape(isLrTemplateEditorOpen, () => setIsLrTemplateEditorOpen(false));
-
-  const handleSelectTheme = (mode: 'light' | 'dark' | 'system', triggerEl?: HTMLElement | null) => {
-    runThemeCircleReveal(() => {
-      setSettings({ colorMode: mode });
-    }, triggerEl);
-  };
 
   const handleToggleFinishNotify = async () => {
     if (settings.taskCompletionNotification) {
@@ -1177,7 +1173,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <div
               ref={setSettingsTabNodes}
               {...settingsTabGooey.hostProps}
-              className="siluna-gooey-host sidebar-scroll-hint flex md:flex-col items-center md:items-stretch gap-1 md:gap-0 overflow-x-auto md:overflow-x-hidden md:overflow-y-auto no-scrollbar text-caption w-full md:flex-1 md:min-h-0 pr-6 md:pr-0"
+              className="siluna-gooey-host sidebar-scroll-hint flex md:flex-col items-center md:items-stretch gap-1 md:gap-0 overflow-x-auto md:overflow-x-hidden md:overflow-y-auto no-scrollbar text-caption w-full md:flex-1 md:min-h-0"
             >
               {settingsTabGooey.layer}
               <div className="hidden md:block px-2.5 pb-1 pt-0.5 text-micro font-semibold tracking-wider text-slate-400 dark:text-slate-500 select-none">
@@ -1295,15 +1291,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </button>
               </div>
             </div>
-            <div
-              className="md:hidden pointer-events-none absolute inset-y-0 right-0 w-7 bg-gradient-to-l from-white to-transparent dark:from-[#11131b]"
-              aria-hidden="true"
-            />
           </aside>
 
           {/* Right Content Stage */}
           <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden bg-[#f3f4f8] dark:bg-[#0c0e14]">
-            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 md:p-6 space-y-5 studio-safe-bottom">
+            <div ref={contentScrollRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 md:p-6 space-y-5 studio-safe-bottom">
               {/* =====================================================================
                   TAB 1: API CONFIGURATION
                   ===================================================================== */}
@@ -3007,49 +2999,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               )}
 
               {/* =====================================================================
-                  TAB 3: 外观 (三卡视觉切换 + 精简字体)
+                  TAB 3: 外观 (字体、缩放、图标与背景个性化)
                   ===================================================================== */}
               {activeTab === 'appearance' && (
                 <div className="space-y-4">
-                  <section className="rounded-2xl bg-white dark:bg-[#141620] border border-black/[0.06] dark:border-white/[0.07] soft-card-shadow p-5 space-y-4">
-                    <h4 className="text-body font-bold text-slate-900 dark:text-white">
-                      颜色主题
-                    </h4>
-
-                    <div
-                      ref={themeCardsGooey.containerRef}
-                      {...themeCardsGooey.hostProps}
-                      className="siluna-gooey-host grid grid-cols-3 gap-3"
-                    >
-                      {themeCardsGooey.layer}
-                      {[
-                        { id: 'light', label: '浅色质感', icon: Sun },
-                        { id: 'dark', label: '黑曜石深色', icon: Moon },
-                        { id: 'system', label: '跟随系统', icon: Monitor },
-                      ].map((opt) => {
-                        const Icon = opt.icon;
-                        const active = themePreference === opt.id;
-                        return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            data-gooey-item
-                            data-active={active ? 'true' : undefined}
-                            onClick={(e) => handleSelectTheme(opt.id as 'light' | 'dark' | 'system', e.currentTarget)}
-                            className={`p-4 rounded-2xl border flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                              active
-                                ? 'border-black dark:border-white bg-black text-white dark:bg-white dark:text-black shadow-sm'
-                                : 'border-black/[0.08] dark:border-white/[0.1] bg-[#f8f9fc] dark:bg-white/[0.03] text-slate-600 dark:text-slate-300 hover:border-black/25 dark:hover:border-white/25'
-                            }`}
-                          >
-                            <Icon className="w-4.5 h-4.5 stroke-[1.8]" />
-                            <span className="text-caption font-semibold mt-0.5">{opt.label}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </section>
-
                   <section className="rounded-2xl bg-white dark:bg-[#141620] border border-black/[0.06] dark:border-white/[0.07] soft-card-shadow p-5 space-y-4">
                     <div className="flex items-center justify-between gap-4 pb-3.5 border-b border-black/[0.05] dark:border-white/[0.06]">
                       <h4 className="text-body font-bold text-slate-900 dark:text-white">

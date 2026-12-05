@@ -354,12 +354,23 @@ export function HomeHubView({
   }
 
   const clearMaskDraft = useStore((s) => s.clearMaskDraft)
+  const skillPrevDimensionRef = useRef<string | null>(null)
+  const handleRemoveSkillChip = () => {
+    clearSkillChip()
+    if (skillPrevDimensionRef.current !== null) {
+      const prevDim = skillPrevDimensionRef.current
+      skillPrevDimensionRef.current = null
+      if (params.dimension !== prevDim) {
+        onParamsChange({ ...params, dimension: prevDim })
+      }
+    }
+  }
   const hasAnyDraftInput = Boolean(prompt.trim() || inputImages.length > 0 || activeSkillId)
   const handleClearAllInput = () => {
     setPrompt('')
     clearInputImages()
     clearMaskDraft()
-    clearSkillChip()
+    handleRemoveSkillChip()
     setAtMenuOpen(false)
     setAtMenuIndex(0)
     useStore.getState().showToast('已一键清空提示词与参考图', 'info')
@@ -507,6 +518,9 @@ export function HomeHubView({
       if (dataUrl) useStore.getState().addInputImage({ id: imageId, dataUrl })
     }
     const patch = resolveSkillParamPatch(skill, values)
+    if (patch.size && skillPrevDimensionRef.current === null) {
+      skillPrevDimensionRef.current = params.dimension
+    }
     const nextParams = {
       ...params,
       ...(patch.size ? { dimension: patch.size } : {}),
@@ -1400,7 +1414,7 @@ export function HomeHubView({
                 </button>
                 <button
                   type="button"
-                  onClick={clearSkillChip}
+                  onClick={handleRemoveSkillChip}
                   className="ml-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full hover:bg-black/10 dark:hover:bg-white/15"
                   title="移除技能（保留输入文字）"
                   aria-label="移除技能"
@@ -1555,7 +1569,7 @@ export function HomeHubView({
           <div className="flex flex-col gap-2.5 border-t border-black/[0.04] pt-3 dark:border-white/[0.05] sm:flex-row sm:items-center sm:gap-2">
             <div
               ref={homeParamsScrollRef}
-              className="flex min-w-0 w-full items-center gap-2 overflow-x-auto no-scrollbar sm:flex-1"
+              className="flex min-w-0 w-full items-center gap-1.5 overflow-x-auto no-scrollbar sm:flex-1 sm:gap-2"
             >
               <div className="relative shrink-0">
                 <button
@@ -1563,11 +1577,11 @@ export function HomeHubView({
                   type="button"
                   onClick={() => setActiveMenu(activeMenu === 'model' ? null : 'model')}
                   title={params.model}
-                  className="flex h-7 items-center gap-1 rounded-full bg-black/[0.04] px-2.5 text-caption font-medium text-slate-700 transition hover:bg-black/[0.07] dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.1]"
+                  className="flex h-7 items-center gap-1 rounded-full bg-black/[0.04] px-2 text-caption font-medium text-slate-700 transition hover:bg-black/[0.07] dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.1] sm:px-2.5"
                 >
                   <span
                     data-compact-label={formatCompactModelName(params.model)}
-                    className="max-w-[116px] sm:max-w-[144px] truncate font-sans font-semibold tracking-tight after:content-[attr(data-compact-label)]"
+                    className="max-w-[96px] sm:max-w-[144px] truncate font-sans font-semibold tracking-tight after:content-[attr(data-compact-label)]"
                   >
                     <span className="sr-only">{params.model}</span>
                   </span>
@@ -1610,8 +1624,15 @@ export function HomeHubView({
                 <button
                   ref={sizeRef}
                   type="button"
-                  onClick={() => setActiveMenu(activeMenu === 'size' ? null : 'size')}
-                  className="flex h-7 max-w-[168px] items-center gap-1 rounded-full bg-black/[0.04] px-2.5 text-caption font-medium text-slate-700 transition hover:bg-black/[0.07] dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.1]"
+                  onClick={() => {
+                    if (viewportLayout.isPhone) {
+                      setActiveMenu(null)
+                      setShowSizePicker(true)
+                      return
+                    }
+                    setActiveMenu(activeMenu === 'size' ? null : 'size')
+                  }}
+                  className="flex h-7 max-w-[168px] items-center gap-1 rounded-full bg-black/[0.04] px-2 text-caption font-medium text-slate-700 transition hover:bg-black/[0.07] dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.1] sm:px-2.5"
                 >
                   <span className="truncate font-sans font-semibold tracking-tight">{sizeLabel}</span>
                   <ChevronDown className="h-3 w-3 shrink-0 text-slate-400" />
@@ -1622,6 +1643,7 @@ export function HomeHubView({
                       key={item.res}
                       type="button"
                       onClick={() => {
+                        skillPrevDimensionRef.current = null
                         onParamsChange({ ...params, dimension: item.res })
                         setActiveMenu(null)
                       }}
@@ -1652,7 +1674,7 @@ export function HomeHubView({
                   ref={countRef}
                   type="button"
                   onClick={() => setActiveMenu(activeMenu === 'count' ? null : 'count')}
-                  className="flex h-7 items-center gap-1 rounded-full bg-black/[0.04] px-2.5 text-caption font-medium text-slate-700 transition hover:bg-black/[0.07] dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.1]"
+                  className="flex h-7 items-center gap-1 rounded-full bg-black/[0.04] px-2 text-caption font-medium text-slate-700 transition hover:bg-black/[0.07] dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.1] sm:px-2.5"
                 >
                   <span className="text-slate-400">数量</span>
                   <span>{params.count}</span>
@@ -1726,9 +1748,9 @@ export function HomeHubView({
                   ref={formatRef}
                   type="button"
                   onClick={() => setActiveMenu(activeMenu === 'format' ? null : 'format')}
-                  className="flex h-7 items-center gap-1 rounded-full bg-black/[0.04] px-2.5 text-caption font-medium text-slate-700 transition hover:bg-black/[0.07] dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.1]"
+                  className="flex h-7 items-center gap-1 rounded-full bg-black/[0.04] px-2 text-caption font-medium text-slate-700 transition hover:bg-black/[0.07] dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.1] sm:px-2.5"
                 >
-                  <span className="text-slate-400">格式</span>
+                  <span className="sr-only sm:not-sr-only text-slate-400">格式</span>
                   <span className="font-mono">{params.format}</span>
                   <ChevronDown className="h-3 w-3 text-slate-400" />
                 </button>
@@ -1764,9 +1786,9 @@ export function HomeHubView({
                   ref={qualityRef}
                   type="button"
                   onClick={() => setActiveMenu(activeMenu === 'quality' ? null : 'quality')}
-                  className="flex h-7 items-center gap-1 rounded-full bg-black/[0.04] px-2.5 text-caption font-medium text-slate-700 transition hover:bg-black/[0.07] dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.1]"
+                  className="flex h-7 items-center gap-1 rounded-full bg-black/[0.04] px-2 text-caption font-medium text-slate-700 transition hover:bg-black/[0.07] dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.1] sm:px-2.5"
                 >
-                  <span className="text-slate-400">质量</span>
+                  <span className="sr-only sm:not-sr-only text-slate-400">质量</span>
                   <span className="font-mono">{params.quality}</span>
                   <ChevronDown className="h-3 w-3 text-slate-400" />
                 </button>
@@ -1934,7 +1956,10 @@ export function HomeHubView({
       {showSizePicker && (
         <SizePickerModal
           currentSize={params.dimension}
-          onSelect={(size) => onParamsChange({ ...params, dimension: size })}
+          onSelect={(size) => {
+            skillPrevDimensionRef.current = null
+            onParamsChange({ ...params, dimension: size })
+          }}
           onClose={() => setShowSizePicker(false)}
         />
       )}

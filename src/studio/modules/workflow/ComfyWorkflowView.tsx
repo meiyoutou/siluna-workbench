@@ -230,7 +230,7 @@ export const ComfyWorkflowView: React.FC<ComfyWorkflowViewProps> = ({
   const [splitPercent, setSplitPercent] = useState<number>(48);
   const [draggingSplitScope, setDraggingSplitScope] = useState<'node' | 'modal' | null>(null);
   const [compareDisplayMode, setCompareDisplayMode] = useState<'split' | 'after' | 'before'>('split');
-  const compareModeGooey = useGooeyTabIndicator<HTMLDivElement>(compareDisplayMode, { variant: 'pill' });
+  const compareModeGooey = useGooeyTabIndicator<HTMLDivElement>(compareDisplayMode, { variant: 'solid', size: 'sm' });
   const { scrollFadeRef: topActionsScrollRef } = useScrollEdgeFade<HTMLDivElement>();
   const nodeCompareBoxRef = useRef<HTMLDivElement>(null);
   const modalCompareBoxRef = useRef<HTMLDivElement>(null);
@@ -1632,7 +1632,8 @@ export const ComfyWorkflowView: React.FC<ComfyWorkflowViewProps> = ({
                         {!isCutoutMode ? (
                           <div
                             ref={compareModeGooey.containerRef}
-                            className="flex items-center gap-0.5 p-0.5 rounded-full bg-[#f0f1f6] dark:bg-white/[0.08] text-[9.5px]"
+                            {...compareModeGooey.hostProps}
+                            className="siluna-gooey-host relative flex items-center gap-0.5 p-0.5 rounded-full bg-[#f0f1f6] dark:bg-white/[0.08] text-[9.5px]"
                           >
                             {compareModeGooey.gooeyOverlay}
                             {[

@@ -147,11 +147,11 @@ html.dark .glass-panel {
 .studio-root :is(svg.w-3\.5) { width: var(--icon-sm); height: var(--icon-sm); }
 .studio-root :is(svg.w-4) { width: var(--icon-md); height: var(--icon-md); }
 .studio-root :is(svg.w-5) { width: var(--icon-lg); height: var(--icon-lg); }
-.studio-root button.h-6 { min-height: var(--tap-sm); }
-.studio-root button.h-7 { min-height: var(--tap-md); }
-.studio-root button.w-6.h-6 { width: var(--tap-sm); height: var(--tap-sm); }
-.studio-root button.h-\[26px\] { min-height: var(--tap-sm); }
-.studio-root button.h-\[28px\] { min-height: var(--tap-md); }
+.studio-root button.h-6:not([data-gooey-item]):not([data-gooey-tab]):not([role="tab"]) { min-height: var(--tap-sm); }
+.studio-root button.h-7:not([data-gooey-item]):not([data-gooey-tab]):not([role="tab"]) { min-height: var(--tap-md); }
+.studio-root button.w-6.h-6:not([data-gooey-item]):not([data-gooey-tab]):not([role="tab"]) { width: var(--tap-sm); height: var(--tap-sm); }
+.studio-root button.h-\[26px\]:not([data-gooey-item]):not([data-gooey-tab]):not([role="tab"]) { min-height: var(--tap-sm); }
+.studio-root button.h-\[28px\]:not([data-gooey-item]):not([data-gooey-tab]):not([role="tab"]) { min-height: var(--tap-md); }
 
 /* 触屏/窄窗下限：移动端与触控平板禁用 zoom 防止坐标系偏移，提升触控热区并防止 iOS 聚焦放大 */
 @media (max-width: 960px) {

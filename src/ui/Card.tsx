@@ -60,9 +60,9 @@ interface EmptyStateProps {
 export function EmptyState({ icon, title, description, action, className = '' }: EmptyStateProps) {
   return (
     <div className={`flex h-full flex-col items-center justify-center gap-2 text-center ${className}`}>
-      {icon && <span className="text-ink-3">{icon}</span>}
-      <p className="text-title text-ink-1">{title}</p>
-      {description && <p className="max-w-[320px] text-body-sm leading-relaxed text-ink-2">{description}</p>}
+      {icon && <span className="text-ink-3 text-slate-500 dark:text-slate-400">{icon}</span>}
+      <p className="text-title font-semibold text-ink-1 text-slate-900 dark:text-slate-100">{title}</p>
+      {description && <p className="max-w-[320px] text-body-sm leading-relaxed text-ink-2 text-slate-600 dark:text-slate-300">{description}</p>}
       {action && <div className="mt-2">{action}</div>}
     </div>
   )

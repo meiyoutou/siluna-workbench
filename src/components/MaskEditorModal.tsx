@@ -339,7 +339,7 @@ function MaskEditor({ imageId }: { imageId: string }) {
   const viewScale = size ? (viewport.frameWidth / size.width) * viewport.transform.scale : 0
   const [touchLoupePoint, setTouchLoupePoint] = useState<Point | null>(null)
   const loupeCanvasRef = useRef<HTMLCanvasElement | null>(null)
-  const toolGooey = useGooeyTabIndicator<HTMLDivElement>(tool, { variant: 'pill' })
+  const toolGooey = useGooeyTabIndicator<HTMLDivElement>(tool, { variant: 'solid', size: 'sm' })
 
   useEffect(() => {
     if (!touchLoupePoint || !size) return
@@ -505,7 +505,11 @@ function MaskEditor({ imageId }: { imageId: string }) {
           </TooltipButton>
         }
         center={
-          <div ref={toolGooey.containerRef} className="inline-flex items-center gap-1 rounded-xl p-0.5">
+          <div
+            ref={toolGooey.containerRef}
+            {...toolGooey.hostProps}
+            className="siluna-gooey-host relative inline-flex items-center gap-1 rounded-xl p-0.5"
+          >
             {toolGooey.gooeyOverlay}
             <div data-gooey-tab={tool === 'brush' ? 'active' : undefined} className="relative z-[2] inline-flex">
               <TooltipButton tooltip="画笔" className={getEditorToolButtonClass(tool === 'brush')} disabled={!isReady || isSaving} onClick={() => setTool('brush')}>

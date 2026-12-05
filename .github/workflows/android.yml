@@ -9,6 +9,10 @@ on:
         description: "可选：自定义安卓安装包名称（默认 月帛 / Siluna）"
         required: false
         default: ""
+      skip_release:
+        description: "可选：设为 true 时仅构建签名 APK 产物，不发布到 GitHub Release"
+        required: false
+        default: "false"
 
 permissions:
   contents: write
@@ -141,9 +145,32 @@ jobs:
             </intent-filter>`;
                 xml = xml.replace("</activity>", `${deepLinkFilters}\n        </activity>`);
               }
+              if (!xml.includes(".apkprovider")) {
+                const providerXml = [
+                  "        <provider",
+                  "            android:name=\"androidx.core.content.FileProvider\"",
+                  "            android:authorities=\"${applicationId}.apkprovider\"",
+                  "            android:exported=\"false\"",
+                  "            android:grantUriPermissions=\"true\">",
+                  "            <meta-data",
+                  "                android:name=\"android.support.FILE_PROVIDER_PATHS\"",
+                  "                android:resource=\"@xml/siluna_file_paths\" />",
+                  "        </provider>"
+                ].join("\n");
+                xml = xml.replace("</application>", `${providerXml}\n    </application>`);
+              }
               fs.writeFileSync(manifestPath, xml);
             }
+            const xmlDir = "src-tauri/gen/android/app/src/main/res/xml";
+            fs.mkdirSync(xmlDir, { recursive: true });
+            fs.writeFileSync(
+              `${xmlDir}/siluna_file_paths.xml`,
+              "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<paths xmlns:android=\"http://schemas.android.com/apk/res/android\">\n    <files-path name=\"files\" path=\".\" />\n    <cache-path name=\"cache\" path=\".\" />\n    <external-files-path name=\"external_files\" path=\".\" />\n    <external-cache-path name=\"external_cache\" path=\".\" />\n    <root-path name=\"root\" path=\".\" />\n</paths>\n"
+            );
           '
+
+      - name: Patch Android MainActivity and versionCode
+        run: |
           # Patch MainActivity.kt with MediaScannerConnection + FileObserver + native deep-link + notification & title bridge
           MAIN_KT=$(find src-tauri/gen/android/app/src/main/java -name "MainActivity.kt" | head -n 1)
           if [ -n "$MAIN_KT" ]; then
@@ -197,6 +224,22 @@ jobs:
                 return true
               }
               pendingInstallApkPath = null
+              val launchedViewIntent = runCatching {
+                val apkUri = androidx.core.content.FileProvider.getUriForFile(
+                  this@MainActivity,
+                  "$packageName.apkprovider",
+                  apkFile
+                )
+                val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                  setDataAndType(apkUri, "application/vnd.android.package-archive")
+                  addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                runOnUiThread {
+                  runCatching { startActivity(viewIntent) }
+                }
+                true
+              }.getOrElse { false }
+              if (launchedViewIntent) return true
               return runCatching {
                 val installer = packageManager.packageInstaller
                 val params = android.content.pm.PackageInstaller.SessionParams(
@@ -563,7 +606,7 @@ jobs:
           fi
           # Ensure monotonically increasing versionCode so new APKs upgrade in-place and preserve user data
           APP_VERSION=$(node -p "require('./package.json').version")
-          VERSION_CODE=$((1009000 + ${{ github.run_number }}))
+          VERSION_CODE=$((1009000 + ${GITHUB_RUN_NUMBER:-1}))
           node -e "
             const fs = require('fs');
             const p = 'src-tauri/tauri.conf.json';
@@ -643,7 +686,7 @@ jobs:
           if-no-files-found: error
 
       - name: Publish Android APK to GitHub Release
-        if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}
+        if: ${{ github.ref == 'refs/heads/main' && github.event.inputs.skip_release != 'true' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           APP_VERSION: ${{ steps.sign_apk.outputs.app_version }}
