@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { OdometerText } from '../../hooks/useMotionEffects'
 import { useStore } from '../../store'
 import { computeBillingSummary, formatCurrencyAmount, useBillingConfig } from '../../lib/billing'
 
@@ -62,7 +63,7 @@ export function BillingEntry({ variant = 'rail', darkChrome = false }: BillingEn
             : 'border-black/[0.07] bg-black/[0.03] text-slate-700 hover:bg-black/[0.07] dark:border-white/[0.1] dark:bg-white/[0.06] dark:text-slate-200'
         }`}
       >
-        <span>{compactAmount}</span>
+        <OdometerText text={compactAmount} />
       </button>
     )
   }
@@ -77,7 +78,7 @@ export function BillingEntry({ variant = 'rail', darkChrome = false }: BillingEn
       className="group flex h-8 w-[56px] items-center justify-center rounded-xl border border-black/[0.06] bg-black/[0.025] px-1.5 text-slate-700 transition hover:border-black/15 hover:bg-black/[0.06] hover:text-slate-900 dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-slate-200 dark:hover:bg-white/[0.09] dark:hover:text-white cursor-pointer"
     >
       <span className="max-w-full truncate font-mono text-micro font-bold leading-none tabular-nums">
-        {compactAmount}
+        <OdometerText text={compactAmount} />
       </span>
     </button>
   )

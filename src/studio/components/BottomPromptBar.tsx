@@ -16,6 +16,12 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { useCloseOnEscape } from '../../hooks/useCloseOnEscape';
+import {
+  triggerElementShake,
+  useFlipList,
+  useGooeyTabIndicator,
+  useScrollEdgeFade,
+} from '../../hooks/useMotionEffects';
 import { useViewportLayout } from '../../hooks/useViewportLayout';
 import type { GenerationParams, ReferenceImage } from '../types.ts';
 import type { Skill, SkillSlotValue } from '../../types';
@@ -120,6 +126,25 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
 
   const viewportLayout = useViewportLayout();
   const compactKeyboardOpen = compactMobile && viewportLayout.keyboardOpen;
+  const inputCardRef = useRef<HTMLDivElement>(null);
+  const { scrollFadeRef: refStripScrollRef } = useScrollEdgeFade<HTMLDivElement>([referenceImages.length]);
+  const refFlipRef = useFlipList<HTMLDivElement>([referenceImages.map((r) => r.id).join(',')]);
+  const setRefStripNodes = (node: HTMLDivElement | null) => {
+    refStripScrollRef.current = node;
+    refFlipRef.current = node;
+  };
+  const { scrollFadeRef: paramsScrollRef } = useScrollEdgeFade<HTMLDivElement>([
+    params.model,
+    params.dimension,
+    params.count,
+    params.quality,
+    params.format,
+    compactKeyboardOpen,
+  ]);
+  const desktopViewGooey = useGooeyTabIndicator<HTMLDivElement>(`${viewMode}:${!compactMobile && Boolean(onViewModeChange)}`, {
+    size: 'sm',
+    variant: 'solid',
+  });
   const [draggedRefIndex, setDraggedRefIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
   const [refContextMenu, setRefContextMenu] = useState<{ x: number; y: number; index: number; refItem: ReferenceImage } | null>(null);
@@ -312,10 +337,18 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
 
   const missingReference = referenceImages.some((ref) => ref.missing);
   const handleSend = () => {
-    if ((!prompt.trim() && !activeSkill) || isGenerating) return;
+    if (isGenerating) return;
+    if (!prompt.trim() && !activeSkill) {
+      triggerElementShake(inputCardRef.current);
+      return;
+    }
     if (missingReference) {
+      triggerElementShake(inputCardRef.current);
       useStore.getState().showToast('参考图中有已被删除的素材，请先移除后再提交。', 'error');
       return;
+    }
+    if (!isModelConfigured) {
+      triggerElementShake(document.querySelector('[data-unconfigured-model-reminder]'));
     }
     onGenerate(clampPrompt(prompt), params);
   };
@@ -538,10 +571,11 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
 
       {/* Main Generative Prompt Card (Frosted Floating Acrylic Glass HUD, 12px rounded-xl) */}
       <div
+        ref={inputCardRef}
         data-input-card
         className={`pointer-events-auto relative flex flex-col ${compactKeyboardOpen ? 'gap-1.5 p-2.5' : 'gap-2 p-3'} rounded-[20px] border shadow-[0_16px_40px_-6px_rgba(15,23,42,0.09),0_0_0_1px_rgba(15,23,42,0.03)] backdrop-blur-xl transition-all duration-150 focus-within:shadow-[0_20px_48px_rgba(15,23,42,0.13)] ${
           settings.homeBgTransparentBars
-            ? 'border-black/[0.08] bg-white/75 backdrop-blur-2xl dark:border-white/[0.12] dark:bg-[#151824]/75'
+            ? 'siluna-liquid-glass border-black/[0.08] bg-white/75 backdrop-blur-2xl dark:border-white/[0.12] dark:bg-[#151824]/75'
             : 'border-black/[0.05] bg-white/95 dark:border-white/[0.08] dark:bg-[#151824]/95'
         }`}
       >
@@ -552,6 +586,7 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
             className="flex flex-col rounded-xl border border-black/[0.05] bg-black/[0.02] px-2.5 py-1.5 dark:border-white/[0.07] dark:bg-white/[0.03]"
           >
             <div
+              ref={setRefStripNodes}
               onWheel={(e) => {
                 if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
                   e.currentTarget.scrollLeft += e.deltaY;
@@ -562,7 +597,10 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
               {referenceImages.map((ref, idx) => (
                 <div
                   key={ref.id}
+                  data-flip-id={ref.id}
                   data-ref-index={idx}
+                  data-dragging={draggedRefIndex === idx ? 'true' : undefined}
+                  data-drag-target={dragOverIndex === idx && draggedRefIndex !== idx ? 'true' : undefined}
                   draggable
                   onDragStart={(e) => {
                     setDraggedRefIndex(idx);
@@ -929,7 +967,7 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
         <div className="relative">
           {activeSkill && (
             <div className="flex px-1 pb-1">
-              <span className="inline-flex max-w-[240px] items-center gap-1 rounded-full bg-black/[0.06] py-0.5 pl-2 pr-1 text-caption text-slate-600 dark:bg-white/[0.09] dark:text-slate-300">
+              <span className="siluna-island-expand inline-flex max-w-[240px] items-center gap-1 rounded-full bg-black/[0.06] py-0.5 pl-2 pr-1 text-caption text-slate-600 dark:bg-white/[0.09] dark:text-slate-300">
                 <button
                   type="button"
                   onClick={() => setShowSkillPicker(true)}
@@ -1071,6 +1109,7 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
         >
           {/* Left: Scrollable single row of parameter pills (no duplicate summary button) */}
           <div
+            ref={paramsScrollRef}
             className={
               compactKeyboardOpen
                 ? 'hidden'
@@ -1490,10 +1529,18 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
             )}
 
             {onViewModeChange && !compactMobile && (
-              <div role="tablist" aria-label="视图切换" className="flex h-6 items-center rounded-full bg-black/[0.04] p-0.5 dark:bg-white/[0.07]">
+              <div
+                ref={desktopViewGooey.containerRef}
+                {...desktopViewGooey.hostProps}
+                role="tablist"
+                aria-label="视图切换"
+                className="siluna-gooey-host flex h-6 items-center rounded-full bg-black/[0.04] p-0.5 dark:bg-white/[0.07]"
+              >
+                {desktopViewGooey.layer}
                 <button
                   type="button"
                   role="tab"
+                  data-gooey-item
                   aria-selected={viewMode === 'canvas'}
                   onClick={() => onViewModeChange('canvas')}
                   className={`flex h-5 items-center rounded-full px-1.5 text-caption transition ${
@@ -1508,6 +1555,7 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
                 <button
                   type="button"
                   role="tab"
+                  data-gooey-item
                   aria-selected={viewMode === 'grid'}
                   onClick={() => onViewModeChange('grid')}
                   className={`flex h-5 items-center rounded-full px-1.5 text-caption transition ${

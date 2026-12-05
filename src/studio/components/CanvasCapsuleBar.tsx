@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronLeft, ChevronRight, Copy, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useCloseOnEscape } from '../../hooks/useCloseOnEscape'
+import { useFlipList, useGooeyTabIndicator, useScrollEdgeFade } from '../../hooks/useMotionEffects'
 import type { ProjectCanvas } from '../../types'
 
 interface CanvasCapsuleBarProps {
@@ -35,6 +36,19 @@ export function CanvasCapsuleBar({
   const [editingName, setEditingName] = useState('')
   const [overflow, setOverflow] = useState({ left: false, right: false })
   const [menu, setMenu] = useState<{ x: number; y: number; canvasId: string } | null>(null)
+  const { scrollFadeRef } = useScrollEdgeFade<HTMLDivElement>([canvases.length, editingCanvasId])
+  const gooey = useGooeyTabIndicator<HTMLDivElement>(`${activeCanvasId}:${editingCanvasId ?? ''}`, {
+    activeSelector: '[data-active="true"]',
+    size: 'sm',
+    variant: 'solid',
+  })
+  const flipRef = useFlipList<HTMLDivElement>([canvases.map((c) => c.id).join(',')])
+  const setScrollNode = (node: HTMLDivElement | null) => {
+    scrollRef.current = node
+    scrollFadeRef.current = node
+    gooey.containerRef.current = node
+    flipRef.current = node
+  }
   const longPressRef = useRef<{ timer: number | null; startX: number; startY: number; triggered: boolean }>({
     timer: null,
     startX: 0,
@@ -128,26 +142,29 @@ export function CanvasCapsuleBar({
     <div className="pointer-events-none absolute left-0 right-0 top-3 z-20 flex justify-center px-3">
       <div data-canvas-capsule className="pointer-events-auto relative flex h-9 max-w-full md:max-w-[64%] items-center rounded-full border border-black/[0.04] bg-white/90 text-[11.5px] shadow-[0_10px_30px_-4px_rgba(15,23,42,0.05)] backdrop-blur-xl dark:border-white/[0.06] dark:bg-[#141620]/90">
         {overflow.left && (
-          <>
-            <div className="pointer-events-none absolute inset-y-0 left-0 w-8 rounded-l-full bg-gradient-to-r from-white/95 via-white/70 to-transparent dark:from-[#141620]/95 dark:via-[#141620]/70" />
-            <button
-              type="button"
-              onClick={() => scrollBy(-160)}
-              className="absolute left-0.5 z-10 flex h-7 w-6 items-center justify-center rounded-full text-slate-500 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
-              title="向左滚动画布"
-              aria-label="向左滚动画布"
-            >
-              <ChevronLeft className="h-3.5 w-3.5 stroke-[2]" />
-            </button>
-          </>
+          <button
+            type="button"
+            onClick={() => scrollBy(-160)}
+            className="absolute left-0.5 z-10 flex h-7 w-6 items-center justify-center rounded-full text-slate-500 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
+            title="向左滚动画布"
+            aria-label="向左滚动画布"
+          >
+            <ChevronLeft className="h-3.5 w-3.5 stroke-[2]" />
+          </button>
         )}
 
-        <div ref={scrollRef} onScroll={updateOverflow} className="flex h-full items-center gap-1 overflow-x-auto px-1.5 no-scrollbar">
+        <div
+          ref={setScrollNode}
+          {...gooey.hostProps}
+          onScroll={updateOverflow}
+          className="siluna-gooey-host flex h-full items-center gap-1 overflow-x-auto px-1.5 no-scrollbar"
+        >
+          {gooey.layer}
           {canvases.map((canvas, index) => {
             const selected = canvas.id === activeCanvasId
             if (editingCanvasId === canvas.id) {
               return (
-                <div key={canvas.id} className="flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-black px-2.5 dark:bg-white">
+                <div key={canvas.id} data-flip-id={canvas.id} className="relative z-10 flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-black px-2.5 dark:bg-white">
                   <span className="font-mono text-[10px] text-white/60 dark:text-black/60">{String(index + 1).padStart(2, '0')}</span>
                   <input
                     ref={inputRef}
@@ -190,6 +207,8 @@ export function CanvasCapsuleBar({
               <button
                 key={canvas.id}
                 type="button"
+                data-flip-id={canvas.id}
+                data-gooey-item
                 data-canvas-id={canvas.id}
                 data-active={selected ? 'true' : undefined}
                 aria-current={selected ? 'page' : undefined}
@@ -253,18 +272,15 @@ export function CanvasCapsuleBar({
         </div>
 
         {overflow.right && (
-          <>
-            <div className="pointer-events-none absolute inset-y-0 right-0 w-8 rounded-r-full bg-gradient-to-l from-white/95 via-white/70 to-transparent dark:from-[#141620]/95 dark:via-[#141620]/70" />
-            <button
-              type="button"
-              onClick={() => scrollBy(160)}
-              className="absolute right-0.5 z-10 flex h-7 w-6 items-center justify-center rounded-full text-slate-500 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
-              title="向右滚动画布"
-              aria-label="向右滚动画布"
-            >
-              <ChevronRight className="h-3.5 w-3.5 stroke-[2]" />
-            </button>
-          </>
+          <button
+            type="button"
+            onClick={() => scrollBy(160)}
+            className="absolute right-0.5 z-10 flex h-7 w-6 items-center justify-center rounded-full text-slate-500 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
+            title="向右滚动画布"
+            aria-label="向右滚动画布"
+          >
+            <ChevronRight className="h-3.5 w-3.5 stroke-[2]" />
+          </button>
         )}
       </div>
 

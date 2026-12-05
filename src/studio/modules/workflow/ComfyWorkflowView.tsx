@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useCloseOnEscape } from '../../../hooks/useCloseOnEscape';
+import { useGooeyTabIndicator, useScrollEdgeFade } from '../../../hooks/useMotionEffects';
 import {
   Play,
   ChevronDown,
@@ -229,6 +230,8 @@ export const ComfyWorkflowView: React.FC<ComfyWorkflowViewProps> = ({
   const [splitPercent, setSplitPercent] = useState<number>(48);
   const [draggingSplitScope, setDraggingSplitScope] = useState<'node' | 'modal' | null>(null);
   const [compareDisplayMode, setCompareDisplayMode] = useState<'split' | 'after' | 'before'>('split');
+  const compareModeGooey = useGooeyTabIndicator<HTMLDivElement>(compareDisplayMode, { variant: 'pill' });
+  const { scrollFadeRef: topActionsScrollRef } = useScrollEdgeFade<HTMLDivElement>();
   const nodeCompareBoxRef = useRef<HTMLDivElement>(null);
   const modalCompareBoxRef = useRef<HTMLDivElement>(null);
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
@@ -1377,7 +1380,7 @@ export const ComfyWorkflowView: React.FC<ComfyWorkflowViewProps> = ({
 
           {/* Right: Save Local (Overwrite / Save As / Export JSON) + Batch + Run CTA */}
           <div className="pointer-events-auto relative ml-auto flex max-w-full items-center gap-1.5">
-            <div className="flex max-w-full items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+            <div ref={topActionsScrollRef} className="flex max-w-full items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
               <button
                 type="button"
                 onClick={() => void handleDownloadOutput()}
@@ -1572,7 +1575,7 @@ export const ComfyWorkflowView: React.FC<ComfyWorkflowViewProps> = ({
               <div
                 key={node.id}
                 data-node-id={node.id}
-                className={`workflow-node absolute rounded-2xl border select-none z-10 ${draggingNodeId === node.id ? 'transition-none' : 'transition-all'} ${
+                className={`workflow-node ${(isRunning || (isExecuting && node.type === 'PipelineControl')) ? 'siluna-border-beam' : ''} absolute rounded-2xl border select-none z-10 ${draggingNodeId === node.id ? 'transition-none' : 'transition-all'} ${
                   isNote
                     ? 'bg-[#f6f1fc] dark:bg-[#231932] border-purple-400/35'
                     : 'bg-white dark:bg-[#141620]'
@@ -1627,7 +1630,11 @@ export const ComfyWorkflowView: React.FC<ComfyWorkflowViewProps> = ({
                     {node.type === 'ImageComparer' && outputImageUrl && (
                       <>
                         {!isCutoutMode ? (
-                          <div className="flex items-center gap-0.5 p-0.5 rounded-full bg-[#f0f1f6] dark:bg-white/[0.08] text-[9.5px]">
+                          <div
+                            ref={compareModeGooey.containerRef}
+                            className="flex items-center gap-0.5 p-0.5 rounded-full bg-[#f0f1f6] dark:bg-white/[0.08] text-[9.5px]"
+                          >
+                            {compareModeGooey.gooeyOverlay}
                             {[
                               { id: 'split', label: '对比' },
                               { id: 'after', label: '成图' },
@@ -1636,8 +1643,9 @@ export const ComfyWorkflowView: React.FC<ComfyWorkflowViewProps> = ({
                               <button
                                 key={m.id}
                                 type="button"
+                                data-gooey-tab={compareDisplayMode === m.id ? 'active' : undefined}
                                 onClick={() => setCompareDisplayMode(m.id as any)}
-                                className={`h-4.5 px-1.5 rounded-full font-medium cursor-pointer ${
+                                className={`relative z-[2] h-4.5 px-1.5 rounded-full font-medium cursor-pointer ${
                                   compareDisplayMode === m.id
                                     ? 'bg-black text-white dark:bg-white dark:text-black'
                                     : 'text-slate-500'

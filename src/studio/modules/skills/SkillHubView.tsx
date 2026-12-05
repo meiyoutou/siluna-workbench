@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useCloseOnEscape } from '../../../hooks/useCloseOnEscape';
+import { useFlipList, useScrollEdgeFade } from '../../../hooks/useMotionEffects';
 import {
   Sparkles,
   Search,
@@ -483,6 +484,13 @@ export const SkillHubView: React.FC<SkillHubViewProps> = ({
     });
   }, [skills, activeCategory, searchQuery]);
 
+  const { scrollFadeRef: skillActionsScrollRef } = useScrollEdgeFade<HTMLDivElement>([isSidebarCollapsed]);
+  const skillGridFlipRef = useFlipList<HTMLDivElement>([
+    activeCategory,
+    searchQuery,
+    filteredSkills.map((s) => s.id).join(','),
+  ]);
+
   return (
     <div className="relative w-full h-full bg-[#f3f4f8] dark:bg-[#0c0e14] text-slate-800 dark:text-slate-100 flex flex-col overflow-hidden font-sans select-none">
       {/* =========================================================================
@@ -523,6 +531,7 @@ export const SkillHubView: React.FC<SkillHubViewProps> = ({
           </div>
 
           <div
+            ref={skillActionsScrollRef}
             data-skill-hub-actions
             className="flex items-center gap-2 overflow-x-auto no-scrollbar max-w-full min-w-0 touch-pan-x pb-0.5 sm:pb-0"
           >
@@ -612,8 +621,8 @@ export const SkillHubView: React.FC<SkillHubViewProps> = ({
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-            {filteredSkills.map((skill) => {
+          <div ref={skillGridFlipRef} className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+            {filteredSkills.map((skill, index) => {
               const isCustom = skill.isCustom ?? skill.id.startsWith('skill-custom-');
               const resolvedDefaultPrompt = resolvePromptWithDefaults(skill);
               const varCount = skill.variables?.length || 0;
@@ -621,7 +630,9 @@ export const SkillHubView: React.FC<SkillHubViewProps> = ({
               return (
                 <div
                   key={skill.id}
+                  data-flip-id={skill.id}
                   data-skill-card={skill.id}
+                  style={{ '--stagger-index': Math.min(index, 14) } as React.CSSProperties}
                   onPointerDown={(event) => {
                     clearSkillLongPress();
                     skillLongPressRef.current.triggered = false;
@@ -661,7 +672,7 @@ export const SkillHubView: React.FC<SkillHubViewProps> = ({
                     }
                     handleOpenDetail(skill);
                   }}
-                  className="group rounded-2xl bg-white dark:bg-[#141620] border border-black/[0.05] dark:border-white/[0.07] soft-card-shadow hover:shadow-lg transition-all duration-150 p-4 cursor-pointer flex flex-col justify-between gap-3"
+                  className="siluna-stagger-item group rounded-2xl bg-white dark:bg-[#141620] border border-black/[0.05] dark:border-white/[0.07] soft-card-shadow hover:shadow-lg transition-all duration-150 p-4 cursor-pointer flex flex-col justify-between gap-3"
                 >
                   {/* Row 1: Identity Header (Title + Category Badge + Star) */}
                   <div className="flex items-start justify-between gap-3">

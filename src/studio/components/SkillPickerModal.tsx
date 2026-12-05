@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, RotateCcw, Search, Sparkles, Star, X } from 'lucide-react'
 import { useCloseOnEscape } from '../../hooks/useCloseOnEscape'
+import { useFlipList, useGooeyTabIndicator, useScrollEdgeFade } from '../../hooks/useMotionEffects'
 import SizePickerModal from '../../components/SizePickerModal'
 import { formatCompactSizeLabel } from '../../lib/size'
 import type { Skill, SkillSlot, SkillSlotValue } from '../../types'
@@ -107,6 +108,30 @@ export function SkillPickerModal({ onClose, onApply, onApplyAndGenerate, onSave,
   const catScrollRef = useRef<HTMLDivElement>(null)
   const [catScrollUp, setCatScrollUp] = useState(false)
   const [catScrollDown, setCatScrollDown] = useState(false)
+  const { scrollFadeRef: mobileCatScrollRef } = useScrollEdgeFade<HTMLDivElement>([detailOnly, categories.length])
+  const mobileCatGooey = useGooeyTabIndicator<HTMLDivElement>(`${category}:${detailOnly}`, {
+    activeSelector: '[data-active="true"]',
+    size: 'sm',
+    variant: 'solid',
+  })
+  const setMobileCatNodes = (node: HTMLDivElement | null) => {
+    mobileCatScrollRef.current = node
+    mobileCatGooey.containerRef.current = node
+  }
+  const desktopCatGooey = useGooeyTabIndicator<HTMLDivElement>(`${category}:${detailOnly}`, {
+    activeSelector: '[data-active="true"]',
+    size: 'sm',
+    variant: 'solid',
+  })
+  const setDesktopCatNodes = (node: HTMLDivElement | null) => {
+    catScrollRef.current = node
+    desktopCatGooey.containerRef.current = node
+  }
+  const pickerListFlipRef = useFlipList<HTMLDivElement>([
+    category,
+    query,
+    filtered.map((s) => s.registryId ?? s.id).join(','),
+  ])
 
   useEffect(() => {
     const el = catScrollRef.current
@@ -264,7 +289,12 @@ export function SkillPickerModal({ onClose, onApply, onApplyAndGenerate, onSave,
         <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
           {!detailOnly && (
             <div className="relative flex sm:hidden shrink-0 items-center border-b border-black/[0.06] dark:border-white/[0.08]">
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar px-3 py-2 pr-8">
+              <div
+                ref={setMobileCatNodes}
+                {...mobileCatGooey.hostProps}
+                className="siluna-gooey-host flex items-center gap-1.5 overflow-x-auto no-scrollbar px-3 py-2 pr-8"
+              >
+                {mobileCatGooey.layer}
                 {categories.map((item, idx) => {
                   const count =
                     item === '全部'
@@ -280,6 +310,8 @@ export function SkillPickerModal({ onClose, onApply, onApplyAndGenerate, onSave,
                       {idx === 3 && <span className="mx-1 h-4 w-px shrink-0 bg-black/[0.08] dark:bg-white/[0.1]" aria-hidden="true" />}
                       <button
                         type="button"
+                        data-gooey-item
+                        data-active={active ? 'true' : undefined}
                         onClick={() => { setCategory(item); setSelected(null) }}
                         className={`shrink-0 inline-flex items-center gap-1 rounded-full px-3 py-1 text-caption font-medium transition-colors ${
                           active
@@ -308,10 +340,12 @@ export function SkillPickerModal({ onClose, onApply, onApplyAndGenerate, onSave,
                   />
                 )}
                 <div
-                  ref={catScrollRef}
+                  ref={setDesktopCatNodes}
+                  {...desktopCatGooey.hostProps}
                   data-skill-categories
-                  className="sidebar-scroll-hint min-h-0 flex-1 overflow-y-auto px-2 pb-2 pt-2"
+                  className="siluna-gooey-host sidebar-scroll-hint min-h-0 flex-1 overflow-y-auto px-2 pb-2 pt-2"
                 >
+                  {desktopCatGooey.layer}
                   <div className="space-y-0.5">
                     <div className="px-2.5 pb-1 pt-0.5 text-micro font-semibold tracking-wider text-slate-400 dark:text-slate-500 select-none">
                       常用视图
@@ -322,6 +356,8 @@ export function SkillPickerModal({ onClose, onApply, onApplyAndGenerate, onSave,
                         <button
                           key={item}
                           type="button"
+                          data-gooey-item
+                          data-active={active ? 'true' : undefined}
                           onClick={() => setCategory(item)}
                           className={`flex h-8 w-full items-center justify-between gap-2 rounded-lg px-2.5 text-left text-caption transition-colors ${
                             active
@@ -355,6 +391,8 @@ export function SkillPickerModal({ onClose, onApply, onApplyAndGenerate, onSave,
                         <button
                           key={item}
                           type="button"
+                          data-gooey-item
+                          data-active={active ? 'true' : undefined}
                           onClick={() => setCategory(item)}
                           className={`flex h-8 w-full items-center justify-between gap-2 rounded-lg px-2.5 text-left text-caption transition-colors ${
                             active
@@ -423,14 +461,16 @@ export function SkillPickerModal({ onClose, onApply, onApplyAndGenerate, onSave,
                 ) : filtered.length === 0 ? (
                   <p className="px-2 py-8 text-center text-body-sm text-slate-400">没有匹配的技能</p>
                 ) : (
-                  <div className="grid grid-cols-1 gap-2">
-                    {filtered.map((skill) => {
+                  <div ref={pickerListFlipRef} className="grid grid-cols-1 gap-2">
+                    {filtered.map((skill, index) => {
                       const skillKey = skill.registryId ?? skill.id
                       const isSelected = Boolean(selected && (selected.registryId ?? selected.id) === skillKey)
                       return (
                         <div
                           key={skillKey}
-                          className={`group relative overflow-hidden rounded-xl border transition-all ${isSelected ? 'border-black/40 ring-1 ring-black/30 dark:border-white/40 dark:ring-white/30' : 'border-black/[0.08] hover:border-black/25 dark:border-white/[0.1] dark:hover:border-white/25'}`}
+                          data-flip-id={skillKey}
+                          style={{ '--stagger-index': Math.min(index, 14) } as React.CSSProperties}
+                          className={`siluna-stagger-item group relative overflow-hidden rounded-xl border transition-all ${isSelected ? 'border-black/40 ring-1 ring-black/30 dark:border-white/40 dark:ring-white/30' : 'border-black/[0.08] hover:border-black/25 dark:border-white/[0.1] dark:hover:border-white/25'}`}
                         >
                           <button
                             type="button"

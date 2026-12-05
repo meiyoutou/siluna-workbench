@@ -18,6 +18,7 @@ import {
 } from 'lucide-react'
 import { buildAiLinkPrompt } from '../../components/settings/McpSettingsSection'
 import { useCloseOnEscape } from '../../hooks/useCloseOnEscape'
+import { useGooeyTabIndicator } from '../../hooks/useMotionEffects'
 import { isImageModelConfigured } from '../../lib/apiProfiles'
 import { openExternal } from '../../lib/platform'
 import { REPO_ISSUES_URL } from '../../lib/repoLinks'
@@ -57,6 +58,11 @@ export const BeginnerGuideModal: React.FC<BeginnerGuideModalProps> = ({
   initialSection = 'quickstart',
 }) => {
   const [section, setSection] = useState<'quickstart' | 'manual'>(initialSection)
+  const sectionGooey = useGooeyTabIndicator<HTMLDivElement>(`${section}:${isOpen}`, {
+    activeSelector: '[data-active="true"]',
+    size: 'sm',
+    variant: 'solid',
+  })
   const [wakeupCopied, setWakeupCopied] = useState(false)
   const cardRef = useRef<HTMLDivElement>(null)
   const settings = useStore((s) => s.settings)
@@ -198,9 +204,16 @@ export const BeginnerGuideModal: React.FC<BeginnerGuideModalProps> = ({
 
         {/* Section Switcher Tabs */}
         <div className="px-5 pt-3 pb-2 bg-[#f8f9fc] dark:bg-[#10121a] border-b border-black/[0.05] dark:border-white/[0.06] flex items-center justify-between gap-2 shrink-0">
-          <div className="flex items-center gap-1.5">
+          <div
+            ref={sectionGooey.containerRef}
+            {...sectionGooey.hostProps}
+            className="siluna-gooey-host flex items-center gap-1.5"
+          >
+            {sectionGooey.layer}
             <button
               type="button"
+              data-gooey-item
+              data-active={section === 'quickstart' ? 'true' : undefined}
               data-guide-tab="quickstart"
               onClick={() => setSection('quickstart')}
               className={`h-8 px-3.5 rounded-xl text-caption font-semibold transition cursor-pointer flex items-center gap-1.5 ${
@@ -214,6 +227,8 @@ export const BeginnerGuideModal: React.FC<BeginnerGuideModalProps> = ({
             </button>
             <button
               type="button"
+              data-gooey-item
+              data-active={section === 'manual' ? 'true' : undefined}
               data-guide-tab="manual"
               onClick={() => setSection('manual')}
               className={`h-8 px-3.5 rounded-xl text-caption font-semibold transition cursor-pointer flex items-center gap-1.5 ${

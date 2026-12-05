@@ -1,0 +1,496 @@
+/* ============================================================================
+ * 月帛 (Siluna Workbench) · 动廊 (donglang.linter.top) 动效系统样式表
+ * 遵循三大强制铁律：
+ * 1. 保留原有的内容和布局（不改变文档流尺寸与语义结构）
+ * 2. 系统开启"减少动态" (prefers-reduced-motion: reduce) 时直接显示最终状态
+ * 3. 脚本出错或尚未执行时内容 100% 可见可用
+ * ============================================================================ */
+
+:root {
+  --ease-spring-snappy: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-spring-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring-gooey: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --ease-drawer-ios: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* ============================================================================
+ * #1 scroll-edge-fade · 动态滚动边缘渐隐 (CSS mask-image，完美适配深浅色与自定义壁纸)
+ * ============================================================================ */
+[data-scroll-fade="right"] {
+  -webkit-mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 28px), transparent 100%);
+  mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 28px), transparent 100%);
+}
+
+[data-scroll-fade="left"] {
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 28px, #000 100%);
+  mask-image: linear-gradient(to right, transparent 0%, #000 28px, #000 100%);
+}
+
+[data-scroll-fade="both"] {
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 24px, #000 calc(100% - 24px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0%, #000 24px, #000 calc(100% - 24px), transparent 100%);
+}
+
+[data-scroll-fade="none"] {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+/* ============================================================================
+ * #4 press-feedback · 微弹簧按压反馈 (只挂 transform，不触发重排)
+ * ============================================================================ */
+.siluna-press,
+.studio-root button:not(:disabled):not([data-no-press]),
+.studio-root [role="button"]:not([aria-disabled="true"]):not([data-no-press]),
+.studio-root [role="tab"]:not(:disabled):not([data-no-press]) {
+  transition-property: color, background-color, border-color, opacity, box-shadow, transform;
+  transition-duration: 150ms;
+  transition-timing-function: var(--ease-spring-soft);
+}
+
+.siluna-press:active,
+.studio-root button:not(:disabled):not([data-no-press]):active,
+.studio-root [role="button"]:not([aria-disabled="true"]):not([data-no-press]):active,
+.studio-root [role="tab"]:not(:disabled):not([data-no-press]):active {
+  transform: scale(0.955);
+  transition-duration: 75ms;
+}
+
+/* ============================================================================
+ * #7 gooey-merge + elastic-tab-indicator · 液态粘连融球切换胶囊
+ * 底层 .siluna-gooey-layer 挂载 SVG 滤镜，顶层按钮文字保持 z-10 100% 清晰
+ * ============================================================================ */
+.siluna-gooey-host:not(.absolute):not(.fixed):not(.sticky),
+[data-gooey-host]:not(.absolute):not(.fixed):not(.sticky) {
+  position: relative;
+}
+
+.siluna-gooey-host,
+[data-gooey-host] {
+  isolation: isolate;
+}
+
+.siluna-gooey-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  overflow: visible;
+}
+
+.siluna-gooey-layer[data-gooey-size="sm"] {
+  filter: url(#siluna-gooey-filter-sm);
+}
+
+.siluna-gooey-layer[data-gooey-size="md"] {
+  filter: url(#siluna-gooey-filter);
+}
+
+.siluna-gooey-layer[data-gooey-size="lg"] {
+  filter: url(#siluna-gooey-filter-lg);
+}
+
+.siluna-gooey-blob {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 9999px;
+  will-change: transform, width, height, left, top, opacity;
+  pointer-events: none;
+}
+
+.siluna-gooey-blob[data-gooey-variant="solid"] {
+  background: #090a0f;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+}
+
+html.dark .siluna-gooey-blob[data-gooey-variant="solid"] {
+  background: #ffffff;
+  box-shadow: 0 2px 10px rgba(255, 255, 255, 0.16);
+}
+
+.siluna-gooey-blob[data-gooey-variant="light-pill"] {
+  background: #ffffff;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12);
+}
+
+html.dark .siluna-gooey-blob[data-gooey-variant="light-pill"] {
+  background: #374151;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+.siluna-gooey-blob[data-gooey-variant="soft"] {
+  background: rgba(15, 23, 42, 0.08);
+}
+
+html.dark .siluna-gooey-blob[data-gooey-variant="soft"] {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+/* 当 JS 已完成测量并激活融球层后，隐藏按钮自身的冗余实心底色，交由融球层渲染 */
+.siluna-gooey-host[data-gooey-ready="true"] > [role="tab"],
+.siluna-gooey-host[data-gooey-ready="true"] > [data-gooey-item],
+[data-gooey-host][data-gooey-ready="true"] > [data-gooey-tab] {
+  position: relative;
+  z-index: 1;
+}
+
+.siluna-gooey-host[data-gooey-ready="true"] > [role="tab"][aria-selected="true"],
+.siluna-gooey-host[data-gooey-ready="true"] > [data-gooey-item][data-active="true"],
+.siluna-gooey-host[data-gooey-ready="true"] > [data-gooey-item][aria-current="page"],
+.siluna-gooey-host[data-gooey-ready="true"] > [data-gooey-item][aria-pressed="true"],
+[data-gooey-host][data-gooey-ready="true"] [data-gooey-tab="active"] {
+  background-color: transparent !important;
+  box-shadow: none !important;
+}
+
+/* 移动端底部导航栏内嵌融球图标槽 */
+.siluna-gooey-host[data-gooey-ready="true"] [data-gooey-badge-active="true"],
+[data-gooey-host][data-gooey-ready="true"] [data-gooey-badge-active="true"] {
+  background-color: transparent !important;
+  box-shadow: none !important;
+}
+
+/* ============================================================================
+ * #5 dynamic-island · 灵动岛胶囊弹簧展开
+ * ============================================================================ */
+@keyframes siluna-island-pop {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -8px, 0) scale(0.86);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(0, 1px, 0) scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.siluna-dynamic-island {
+  animation: siluna-island-pop 340ms var(--ease-spring-snappy) both;
+  transition: width 320ms var(--ease-spring-soft),
+              padding 280ms var(--ease-spring-soft),
+              background-color 220ms ease,
+              box-shadow 260ms ease,
+              transform 260ms var(--ease-spring-soft);
+}
+
+@keyframes siluna-chip-expand {
+  0% {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.siluna-island-expand {
+  animation: siluna-chip-expand 260ms var(--ease-spring-snappy) both;
+}
+
+/* ============================================================================
+ * #6 toast-stack · 叠层通知卡片堆栈 (最多 3 层，悬停/触控展开)
+ * ============================================================================ */
+.siluna-toast-stack {
+  position: fixed;
+  bottom: 6rem;
+  left: calc((100% - var(--page-scrollbar-width, 0px)) / 2);
+  transform: translateX(-50%);
+  z-index: 120;
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  pointer-events: none;
+}
+
+.siluna-toast-card {
+  pointer-events: auto;
+  transition: transform 320ms var(--ease-spring-soft),
+              opacity 260ms ease,
+              filter 260ms ease;
+  will-change: transform, opacity;
+}
+
+.siluna-toast-card[data-stack-index="0"] {
+  transform: translate3d(0, 0, 0) scale(1);
+  opacity: 1;
+  z-index: 3;
+}
+
+.siluna-toast-card[data-stack-index="1"] {
+  position: absolute;
+  bottom: 0;
+  transform: translate3d(0, -10px, 0) scale(0.95);
+  opacity: 0.78;
+  z-index: 2;
+}
+
+.siluna-toast-card[data-stack-index="2"] {
+  position: absolute;
+  bottom: 0;
+  transform: translate3d(0, -19px, 0) scale(0.9);
+  opacity: 0.52;
+  z-index: 1;
+}
+
+.siluna-toast-stack:hover .siluna-toast-card[data-stack-index="1"],
+.siluna-toast-stack[data-expanded="true"] .siluna-toast-card[data-stack-index="1"] {
+  transform: translate3d(0, -56px, 0) scale(1);
+  opacity: 0.96;
+}
+
+.siluna-toast-stack:hover .siluna-toast-card[data-stack-index="2"],
+.siluna-toast-stack[data-expanded="true"] .siluna-toast-card[data-stack-index="2"] {
+  transform: translate3d(0, -112px, 0) scale(1);
+  opacity: 0.92;
+}
+
+/* ============================================================================
+ * #8 & #16 modal-dialog / present-sheet / slide-panel · 弹窗、底栏抽屉与侧栏滑入
+ * ============================================================================ */
+@keyframes siluna-sheet-up {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 100%, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.siluna-present-sheet {
+  animation: siluna-sheet-up 340ms var(--ease-drawer-ios) both;
+}
+
+@keyframes siluna-slide-panel-left {
+  from {
+    opacity: 0;
+    transform: translate3d(-24px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.siluna-slide-panel {
+  animation: siluna-slide-panel-left 300ms var(--ease-drawer-ios) both;
+}
+
+/* ============================================================================
+ * #9 shake & hold-to-confirm · 水平衰减错误抖动 & 长按填充确认
+ * ============================================================================ */
+@keyframes siluna-shake-keyframes {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  16% { transform: translate3d(-7px, 0, 0); }
+  32% { transform: translate3d(6px, 0, 0); }
+  48% { transform: translate3d(-5px, 0, 0); }
+  64% { transform: translate3d(4px, 0, 0); }
+  80% { transform: translate3d(-2px, 0, 0); }
+}
+
+.siluna-shake {
+  animation: siluna-shake-keyframes 420ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+.siluna-hold-fill {
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+  transform: scaleX(var(--hold-progress, 0));
+  transition: transform 60ms linear;
+  pointer-events: none;
+}
+
+/* ============================================================================
+ * #10 liquid-glass & diffused-aura · 液态玻璃高光折射 & 弥散极光呼吸背景
+ * ============================================================================ */
+.siluna-liquid-glass {
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.72),
+    inset 0 -1px 0 0 rgba(255, 255, 255, 0.2),
+    0 14px 38px -8px rgba(15, 23, 42, 0.1);
+}
+
+html.dark .siluna-liquid-glass {
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.18),
+    inset 0 -1px 0 0 rgba(255, 255, 255, 0.05),
+    0 18px 44px -8px rgba(0, 0, 0, 0.65);
+}
+
+@keyframes siluna-aura-breathe {
+  0% {
+    transform: translate3d(-50%, -50%, 0) scale(1) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(-47%, -53%, 0) scale(1.08, 0.95) rotate(4deg);
+  }
+  100% {
+    transform: translate3d(-52%, -48%, 0) scale(0.96, 1.06) rotate(-4deg);
+  }
+}
+
+.siluna-diffused-aura {
+  animation: siluna-aura-breathe 16s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+/* ============================================================================
+ * #11 stagger · 列表卡片错峰浮现入场
+ * ============================================================================ */
+@keyframes siluna-stagger-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.siluna-stagger-item {
+  animation: siluna-stagger-in 320ms var(--ease-spring-soft) both;
+  animation-delay: calc(min(var(--stagger-i, 0), 10) * 35ms);
+}
+
+/* ============================================================================
+ * #14 drag-reorder · 拖拽排序抬起态
+ * ============================================================================ */
+.siluna-drag-lifted {
+  transform: scale(1.05);
+  box-shadow: 0 14px 28px -6px rgba(15, 23, 42, 0.25);
+  z-index: 30;
+}
+
+/* ============================================================================
+ * #15 border-beam & pulse-ring · 生成中卡片流光边框 & 新手指引脉冲光环
+ * ============================================================================ */
+@keyframes siluna-border-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.siluna-border-beam:not(.absolute):not(.fixed):not(.sticky) {
+  position: relative;
+}
+
+.siluna-border-beam {
+  isolation: isolate;
+}
+
+.siluna-border-beam::after {
+  content: "";
+  position: absolute;
+  inset: -1.5px;
+  border-radius: inherit;
+  padding: 2px;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0%,
+    transparent 58%,
+    rgba(59, 130, 246, 0.85) 78%,
+    rgba(168, 85, 247, 0.95) 92%,
+    rgba(56, 189, 248, 0.9) 100%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: 25;
+  animation: siluna-border-spin 3.2s linear infinite;
+}
+
+@keyframes siluna-pulse-halo {
+  0% {
+    box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.55), 0 0 0 0 rgba(245, 158, 11, 0.3);
+  }
+  70% {
+    box-shadow: 0 0 0 8px rgba(245, 158, 11, 0), 0 0 0 15px rgba(245, 158, 11, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(245, 158, 11, 0), 0 0 0 0 rgba(245, 158, 11, 0);
+  }
+}
+
+.siluna-pulse-ring,
+[data-highlighted="true"] {
+  animation: siluna-pulse-halo 1.65s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+/* ============================================================================
+ * #12 theme-circle-reveal · View Transition API 主题圆形扩散切换
+ * ============================================================================ */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+/* ============================================================================
+ * #17 progress / wavy-progress · 平滑进度条流光微扫
+ * ============================================================================ */
+.siluna-smooth-progress-bar:not(.absolute):not(.fixed):not(.sticky) {
+  position: relative;
+}
+
+.siluna-smooth-progress-bar {
+  transition: width 280ms var(--ease-spring-soft), transform 280ms var(--ease-spring-soft);
+  overflow: hidden;
+}
+
+@keyframes siluna-progress-sheen {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(220%); }
+}
+
+.siluna-smooth-progress-bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.38) 50%, transparent 100%);
+  animation: siluna-progress-sheen 1.6s ease-in-out infinite;
+}
+
+/* ============================================================================
+ * 强制无障碍与"减少动态"兜底 (prefers-reduced-motion: reduce)
+ * 直接显示最终状态，关闭所有位移/缩放/旋转/滤镜动画
+ * ============================================================================ */
+@media (prefers-reduced-motion: reduce) {
+  .siluna-press,
+  .studio-root button:not(:disabled),
+  .studio-root [role="button"]:not([aria-disabled="true"]),
+  .studio-root [role="tab"]:not(:disabled),
+  .siluna-dynamic-island,
+  .siluna-island-expand,
+  .siluna-toast-card,
+  .siluna-present-sheet,
+  .siluna-slide-panel,
+  .siluna-shake,
+  .siluna-diffused-aura,
+  .siluna-stagger-item,
+  .siluna-border-beam::after,
+  .siluna-pulse-ring,
+  [data-highlighted="true"],
+  .siluna-smooth-progress-bar,
+  .siluna-smooth-progress-bar::after {
+    animation: none !important;
+    transition-duration: 0ms !important;
+  }
+
+  .siluna-press:active,
+  .studio-root button:not(:disabled):active,
+  .studio-root [role="button"]:not([aria-disabled="true"]):active,
+  .studio-root [role="tab"]:not(:disabled):active {
+    transform: none !important;
+  }
+}

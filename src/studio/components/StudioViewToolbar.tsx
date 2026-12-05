@@ -69,19 +69,32 @@ export function StudioViewToolbar({
   const sortRef = useRef<HTMLButtonElement>(null)
   const [filterOpen, setFilterOpen] = useState(false)
   const [sortOpen, setSortOpen] = useState(false)
+  const [searchFocused, setSearchFocused] = useState(false)
   const activeFilters = (status === 'all' ? 0 : 1) + (model ? 1 : 0) + (favoriteOnly ? 1 : 0)
+  const searchExpanded = searchFocused || Boolean(query.trim())
 
   return (
     <div className="flex w-full md:w-auto min-w-0 items-center gap-1 sm:gap-1.5">
-      <TextField
-        icon={<Search size={13} />}
-        value={query}
-        onChange={(event) => onQueryChange(event.target.value)}
-        onClear={() => onQueryChange('')}
-        placeholder="搜索提示词 / 模型"
-        aria-label="搜索任务"
-        className="min-w-[140px] sm:min-w-[160px] max-w-[240px] flex-1"
-      />
+      <div
+        data-expanding-search={searchExpanded ? 'expanded' : 'collapsed'}
+        onFocusCapture={() => setSearchFocused(true)}
+        onBlurCapture={() => setSearchFocused(false)}
+        className={`flex-1 transition-[max-width,min-width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          searchExpanded
+            ? 'min-w-[164px] sm:min-w-[196px] max-w-[272px]'
+            : 'min-w-[116px] sm:min-w-[144px] max-w-[196px]'
+        }`}
+      >
+        <TextField
+          icon={<Search size={13} />}
+          value={query}
+          onChange={(event) => onQueryChange(event.target.value)}
+          onClear={() => onQueryChange('')}
+          placeholder="搜索提示词 / 模型"
+          aria-label="搜索任务"
+          className="w-full"
+        />
+      </div>
 
       <Tooltip label="筛选状态、模型与收藏">
         <button

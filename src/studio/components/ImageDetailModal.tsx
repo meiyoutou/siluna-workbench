@@ -10,6 +10,8 @@ import {
   Star,
   Layers,
   BookmarkPlus,
+  MoveHorizontal,
+  Search,
 } from 'lucide-react';
 import type { Artboard, ReferenceImage } from '../types.ts';
 import { getCachedImage } from '../../lib/imageCache';
@@ -19,6 +21,7 @@ import { getDownloadErrorMessage, withSaveLocation } from '../../lib/downloadIma
 import { saveTaskAsSkill, editTaskOutputs } from '../../lib/taskActions';
 import { calculateTaskBilling, formatCurrencyAmount, useBillingConfig } from '../../lib/billing';
 import { useCloseOnEscape } from '../../hooks/useCloseOnEscape';
+import { useScrollEdgeFade, useSharedElementEnter } from '../../hooks/useMotionEffects';
 import { useStore } from '../../store';
 
 interface ImageDetailModalProps {
@@ -45,6 +48,16 @@ export const ImageDetailModal: React.FC<ImageDetailModalProps> = ({
   const [isStarred, setIsStarred] = useState(artboard.isStarred ?? false);
   const [isDownloading, setIsDownloading] = useState(false);
   const downloadingRef = useRef(false);
+  const sharedPreviewRef = useSharedElementEnter<HTMLDivElement>(artboard.imageId || artboard.id);
+  const { scrollFadeRef: refStripScrollRef } = useScrollEdgeFade<HTMLDivElement>();
+  const { scrollFadeRef: footerActionsScrollRef } = useScrollEdgeFade<HTMLDivElement>();
+  const [compareMode, setCompareMode] = useState(false);
+  const [comparePercent, setComparePercent] = useState(50);
+  const [compareRefIdx, setCompareRefIdx] = useState(0);
+  const [isDraggingCompare, setIsDraggingCompare] = useState(false);
+  const compareContainerRef = useRef<HTMLDivElement>(null);
+  const [lensEnabled, setLensEnabled] = useState(false);
+  const [lensPos, setLensPos] = useState<{ x: number; y: number; pctX: number; pctY: number } | null>(null);
   const [billingConfig] = useBillingConfig();
   const tasks = useStore((s) => s.tasks);
   const matchedTask =
@@ -135,7 +148,7 @@ export const ImageDetailModal: React.FC<ImageDetailModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative w-[960px] max-w-[96vw] max-h-full rounded-2xl overflow-hidden shadow-2xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#161822] text-slate-800 dark:text-slate-100 flex flex-col md:flex-row"
+        className="siluna-present-sheet relative w-[960px] max-w-[96vw] max-h-full rounded-2xl overflow-hidden shadow-2xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#161822] text-slate-800 dark:text-slate-100 flex flex-col md:flex-row"
       >
         {/* =========================================================================
             LEFT COLUMN: High-Res Image Canvas Preview (Matches image_7e5123d4.png)
@@ -153,6 +166,46 @@ export const ImageDetailModal: React.FC<ImageDetailModalProps> = ({
             </div>
 
             <div className="flex items-center gap-1.5 pointer-events-auto">
+              {refImages.length > 0 && Boolean(artboard.imageUrl) && (
+                <button
+                  type="button"
+                  data-before-after-toggle
+                  onClick={() => {
+                    setCompareMode((v) => !v);
+                    setLensEnabled(false);
+                    setLensPos(null);
+                  }}
+                  className={`h-7 px-2 rounded flex items-center gap-1 text-caption font-medium backdrop-blur-md transition cursor-pointer shadow-sm ${
+                    compareMode
+                      ? 'bg-white text-black'
+                      : 'bg-black/60 hover:bg-black/85 text-white'
+                  }`}
+                  title="前后对比参考原图与生成图"
+                >
+                  <MoveHorizontal className="w-3.5 h-3.5 stroke-[1.8]" />
+                  <span>对比</span>
+                </button>
+              )}
+              {Boolean(artboard.imageUrl) && (
+                <button
+                  type="button"
+                  data-lens-toggle
+                  onClick={() => {
+                    setLensEnabled((v) => !v);
+                    setCompareMode(false);
+                    setLensPos(null);
+                  }}
+                  className={`w-7 h-7 rounded flex items-center justify-center backdrop-blur-md transition cursor-pointer shadow-sm ${
+                    lensEnabled
+                      ? 'bg-white text-black'
+                      : 'bg-black/60 hover:bg-black/85 text-white'
+                  }`}
+                  title="局部放大镜检视细节"
+                  aria-label="放大镜"
+                >
+                  <Search className="w-3.5 h-3.5 stroke-[1.8]" />
+                </button>
+              )}
               <button
                 onClick={handleDownload}
                 disabled={isDownloading}
@@ -173,18 +226,123 @@ export const ImageDetailModal: React.FC<ImageDetailModalProps> = ({
             </div>
           </div>
 
-          {/* Centered Image */}
-          <div className="w-full h-full flex items-center justify-center max-h-[38vh] md:max-h-[70vh]">
-            <img
-              src={artboard.imageUrl}
-              alt={artboard.title}
-              onClick={() => {
-                if (artboard.imageId) {
-                  useStore.getState().setLightboxImageId(artboard.imageId);
+          {/* Centered Image / Before-After Compare / Magnifier Lens */}
+          <div
+            ref={sharedPreviewRef}
+            className="w-full h-full flex items-center justify-center max-h-[38vh] md:max-h-[70vh]"
+          >
+            <div
+              ref={compareContainerRef}
+              onPointerDown={(e) => {
+                if (compareMode && refImages[compareRefIdx]?.url) {
+                  e.stopPropagation();
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  setIsDraggingCompare(true);
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const pct = Math.min(98, Math.max(2, ((e.clientX - rect.left) / Math.max(1, rect.width)) * 100));
+                  setComparePercent(Math.round(pct));
+                } else if (lensEnabled) {
+                  e.stopPropagation();
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const x = e.clientX - rect.left;
+                  const y = e.clientY - rect.top;
+                  setLensPos({
+                    x,
+                    y,
+                    pctX: Math.min(100, Math.max(0, (x / Math.max(1, rect.width)) * 100)),
+                    pctY: Math.min(100, Math.max(0, (y / Math.max(1, rect.height)) * 100)),
+                  });
                 }
               }}
-              className={`max-h-[36vh] md:max-h-[66vh] max-w-full object-contain rounded-lg shadow-md ${artboard.imageId ? 'cursor-zoom-in' : ''}`}
-            />
+              onPointerMove={(e) => {
+                if (compareMode && isDraggingCompare) {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const pct = Math.min(98, Math.max(2, ((e.clientX - rect.left) / Math.max(1, rect.width)) * 100));
+                  setComparePercent(Math.round(pct));
+                } else if (lensEnabled) {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const x = e.clientX - rect.left;
+                  const y = e.clientY - rect.top;
+                  if (x >= 0 && y >= 0 && x <= rect.width && y <= rect.height) {
+                    setLensPos({
+                      x,
+                      y,
+                      pctX: Math.min(100, Math.max(0, (x / Math.max(1, rect.width)) * 100)),
+                      pctY: Math.min(100, Math.max(0, (y / Math.max(1, rect.height)) * 100)),
+                    });
+                  } else {
+                    setLensPos(null);
+                  }
+                }
+              }}
+              onPointerUp={() => setIsDraggingCompare(false)}
+              onPointerCancel={() => {
+                setIsDraggingCompare(false);
+                setLensPos(null);
+              }}
+              onPointerLeave={() => {
+                if (!isDraggingCompare) setLensPos(null);
+              }}
+              className={`relative inline-flex items-center justify-center max-h-[36vh] md:max-h-[66vh] max-w-full overflow-hidden rounded-lg shadow-md ${
+                compareMode ? 'siluna-before-after cursor-ew-resize' : lensEnabled ? 'cursor-crosshair touch-none' : ''
+              }`}
+            >
+              <img
+                src={artboard.imageUrl}
+                alt={artboard.title}
+                onClick={() => {
+                  if (!compareMode && !lensEnabled && artboard.imageId) {
+                    useStore.getState().setLightboxImageId(artboard.imageId);
+                  }
+                }}
+                className={`max-h-[36vh] md:max-h-[66vh] max-w-full object-contain rounded-lg select-none ${
+                  !compareMode && !lensEnabled && artboard.imageId ? 'cursor-zoom-in' : ''
+                }`}
+              />
+              {compareMode && refImages[compareRefIdx]?.url && (
+                <>
+                  <div
+                    className="absolute inset-0 overflow-hidden pointer-events-none"
+                    style={{ clipPath: `inset(0 ${100 - comparePercent}% 0 0)` }}
+                  >
+                    <img
+                      src={refImages[compareRefIdx].url}
+                      alt="参考原图"
+                      className="w-full h-full object-contain bg-[#f0f2f5] dark:bg-[#0c0e14] select-none"
+                    />
+                  </div>
+                  <div
+                    className="siluna-before-after-divider"
+                    style={{ left: `${comparePercent}%` }}
+                  >
+                    <div className="siluna-before-after-handle">
+                      <MoveHorizontal className="w-3.5 h-3.5" />
+                    </div>
+                  </div>
+                  <span className="absolute bottom-2 left-2 px-1.5 py-0.5 rounded bg-black/65 text-white text-micro font-mono pointer-events-none">
+                    参考图 #{compareRefIdx + 1}
+                  </span>
+                  <span className="absolute bottom-2 right-2 px-1.5 py-0.5 rounded bg-black/75 text-white text-micro font-mono pointer-events-none">
+                    成图
+                  </span>
+                </>
+              )}
+              {lensEnabled && lensPos && artboard.imageUrl && (
+                <div
+                  className="siluna-lens-loupe"
+                  style={{
+                    width: 124,
+                    height: 124,
+                    left: Math.min(Math.max(8, lensPos.x - 62), (compareContainerRef.current?.clientWidth ?? 240) - 132),
+                    top: Math.max(8, lensPos.y - 136 < 8 ? lensPos.y + 18 : lensPos.y - 136),
+                    backgroundImage: `url("${artboard.imageUrl}")`,
+                    backgroundRepeat: 'no-repeat',
+                    backgroundSize: '260% 260%',
+                    backgroundPosition: `${lensPos.pctX}% ${lensPos.pctY}%`,
+                  }}
+                />
+              )}
+            </div>
           </div>
         </div>
 
@@ -254,12 +412,20 @@ export const ImageDetailModal: React.FC<ImageDetailModalProps> = ({
                     <Copy className="w-3.5 h-3.5 stroke-[1.4]" />
                   </button>
                 </div>
-                <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5">
+                <div ref={refStripScrollRef} className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5">
                   {refImages.map((ref, idx) => (
                     <div
                       key={ref.id || idx}
-                      className="relative w-14 h-14 rounded-lg overflow-hidden shrink-0 border border-black/10 dark:border-white/10 group cursor-pointer"
-                      title={`${ref.name || '参考图'} (权重: ${Math.round((ref.weight || 0.8) * 100)}%)`}
+                      onClick={() => {
+                        setCompareRefIdx(idx);
+                        setCompareMode(true);
+                      }}
+                      className={`relative w-14 h-14 rounded-lg overflow-hidden shrink-0 border group cursor-pointer ${
+                        compareMode && compareRefIdx === idx
+                          ? 'border-black dark:border-white ring-1 ring-black dark:ring-white'
+                          : 'border-black/10 dark:border-white/10'
+                      }`}
+                      title={`${ref.name || '参考图'} · 点击与成图拉帘对比`}
                     >
                       <img
                         src={ref.url}
@@ -405,9 +571,9 @@ export const ImageDetailModal: React.FC<ImageDetailModalProps> = ({
               MODAL BOTTOM ACTIONS (Matching image_7e5123d4.png footer)
               [ ↰ 复用配置 | ✍ 编辑输出 | 🗑 删除任务 | ☆ 收藏 ]
               ========================================================================= */}
-          <div className="h-[52px] px-4 border-t border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between bg-black/[0.015] dark:bg-white/[0.02] shrink-0">
+          <div className="h-[52px] px-4 border-t border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between gap-2 bg-black/[0.015] dark:bg-white/[0.02] shrink-0">
             {/* Primary Action Group */}
-            <div className="flex items-center gap-2">
+            <div ref={footerActionsScrollRef} className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
               {/* ↰ 复用配置 */}
               {onRecallPrompt && (
                 <button

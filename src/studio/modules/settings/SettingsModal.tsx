@@ -41,6 +41,7 @@ import {
 } from '../../../lib/appIcons';
 import { BillingSettingsSection } from './BillingSettingsSection';
 import { useCloseOnEscape } from '../../../hooks/useCloseOnEscape';
+import { runThemeCircleReveal, useGooeyTabIndicator, useScrollEdgeFade } from '../../../hooks/useMotionEffects';
 import { invoke } from '@tauri-apps/api/core';
 import { isAndroid, isIOS, isMobile, isNonWindowsDesktop, isTauri, openExternal } from '../../../lib/platform';
 import { REPO_ISSUES_URL } from '../../../lib/repoLinks';
@@ -420,6 +421,36 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const step1Ref = useRef<HTMLDivElement>(null);
   const step2Ref = useRef<HTMLDivElement>(null);
   const step3Ref = useRef<HTMLDivElement>(null);
+  const { scrollFadeRef: settingsTabScrollRef } = useScrollEdgeFade<HTMLDivElement>([isOpen]);
+  const settingsTabGooey = useGooeyTabIndicator<HTMLDivElement>(`${activeTab}:${isOpen}`, {
+    activeSelector: '[data-active="true"]',
+    size: 'md',
+    variant: 'solid',
+  });
+  const setSettingsTabNodes = (node: HTMLDivElement | null) => {
+    settingsTabScrollRef.current = node;
+    settingsTabGooey.containerRef.current = node;
+  };
+  const shortcutGooey = useGooeyTabIndicator<HTMLDivElement>(`${submitShortcut}:${activeTab}:${isOpen}`, {
+    activeSelector: '[data-active="true"]',
+    size: 'sm',
+    variant: 'solid',
+  });
+  const fontModeGooey = useGooeyTabIndicator<HTMLDivElement>(`${uiFontMode}:${activeTab}:${isOpen}`, {
+    activeSelector: '[data-active="true"]',
+    size: 'sm',
+    variant: 'solid',
+  });
+  const scaleGooey = useGooeyTabIndicator<HTMLDivElement>(`${uiScale}:${activeTab}:${isOpen}`, {
+    activeSelector: '[data-active="true"]',
+    size: 'sm',
+    variant: 'solid',
+  });
+  const themeCardsGooey = useGooeyTabIndicator<HTMLDivElement>(`${themePreference}:${activeTab}:${isOpen}`, {
+    activeSelector: '[data-active="true"]',
+    size: 'lg',
+    variant: 'solid',
+  });
 
   // Sync draft when switching saved profile
   useEffect(() => {
@@ -643,8 +674,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   useCloseOnEscape(isLrPresetPickerOpen, () => setIsLrPresetPickerOpen(false));
   useCloseOnEscape(isLrTemplateEditorOpen, () => setIsLrTemplateEditorOpen(false));
 
-  const handleSelectTheme = (mode: 'light' | 'dark' | 'system') => {
-    setSettings({ colorMode: mode });
+  const handleSelectTheme = (mode: 'light' | 'dark' | 'system', triggerEl?: HTMLElement | null) => {
+    runThemeCircleReveal(() => {
+      setSettings({ colorMode: mode });
+    }, triggerEl);
   };
 
   const handleToggleFinishNotify = async () => {
@@ -1097,7 +1130,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         aria-modal="true"
         aria-label="设置"
         onClick={(e) => e.stopPropagation()}
-        className="w-full h-full max-w-full max-h-full rounded-none md:w-[820px] md:max-w-[96vw] md:h-[660px] md:max-h-full md:rounded-3xl flex flex-col border-0 md:border border-black/[0.08] dark:border-white/[0.08] shadow-2xl overflow-hidden text-slate-800 dark:text-slate-100 bg-[#fbfcfd] dark:bg-[#141620]"
+        className="siluna-present-sheet w-full h-full max-w-full max-h-full rounded-none md:w-[820px] md:max-w-[96vw] md:h-[660px] md:max-h-full md:rounded-3xl flex flex-col border-0 md:border border-black/[0.08] dark:border-white/[0.08] shadow-2xl overflow-hidden text-slate-800 dark:text-slate-100 bg-[#fbfcfd] dark:bg-[#141620]"
       >
         {/* =========================================================================
             MODAL HEADER
@@ -1141,7 +1174,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         <div className="flex flex-col md:flex-row flex-1 min-h-0 overflow-hidden">
           {/* Left Vertical Sub-Tabs on Desktop/Tablet, Horizontal Segmented Tabs on Phone */}
           <aside className="relative w-full md:w-[196px] shrink-0 px-3 py-2 md:p-3 border-b md:border-b-0 md:border-r border-black/[0.05] dark:border-white/[0.06] bg-white/85 dark:bg-[#11131b] flex flex-row md:flex-col justify-between overflow-hidden">
-            <div className="sidebar-scroll-hint flex md:flex-col items-center md:items-stretch gap-1 md:gap-0 overflow-x-auto md:overflow-x-hidden md:overflow-y-auto no-scrollbar text-caption w-full md:flex-1 md:min-h-0 pr-6 md:pr-0">
+            <div
+              ref={setSettingsTabNodes}
+              {...settingsTabGooey.hostProps}
+              className="siluna-gooey-host sidebar-scroll-hint flex md:flex-col items-center md:items-stretch gap-1 md:gap-0 overflow-x-auto md:overflow-x-hidden md:overflow-y-auto no-scrollbar text-caption w-full md:flex-1 md:min-h-0 pr-6 md:pr-0"
+            >
+              {settingsTabGooey.layer}
               <div className="hidden md:block px-2.5 pb-1 pt-0.5 text-micro font-semibold tracking-wider text-slate-400 dark:text-slate-500 select-none">
                 生成与偏好
               </div>
@@ -1157,6 +1195,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   return (
                     <button
                       key={item.id}
+                      data-gooey-item
+                      data-active={isActive ? 'true' : undefined}
                       onClick={() => {
                         setConfirmCloseUnsaved(false);
                         setActiveTab(item.id as SettingsTab);
@@ -1189,6 +1229,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   return (
                     <button
                       key={item.id}
+                      data-gooey-item
+                      data-active={isActive ? 'true' : undefined}
                       onClick={() => {
                         setConfirmCloseUnsaved(false);
                         setActiveTab(item.id as SettingsTab);
@@ -1211,6 +1253,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               {/* Bottom fixed section on Desktop/Tablet, inline tail on Phone */}
               <div className="shrink-0 flex md:flex-col items-center md:items-stretch gap-1 md:gap-1.5 md:mt-auto md:pt-2.5 md:border-t md:border-black/[0.05] dark:md:border-white/[0.06]">
                 <button
+                  data-gooey-item
+                  data-active={activeTab === 'about' ? 'true' : undefined}
                   onClick={() => {
                     setConfirmCloseUnsaved(false);
                     setActiveTab('about');
@@ -2813,7 +2857,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <div className="font-medium text-slate-800 dark:text-slate-200 text-caption">
                         任务提交快捷键
                       </div>
-                      <div className="flex items-center gap-1 p-1 rounded-full bg-[#f3f4f8] dark:bg-white/[0.06] shrink-0">
+                      <div
+                        ref={shortcutGooey.containerRef}
+                        {...shortcutGooey.hostProps}
+                        className="siluna-gooey-host flex items-center gap-1 p-1 rounded-full bg-[#f3f4f8] dark:bg-white/[0.06] shrink-0"
+                      >
+                        {shortcutGooey.layer}
                         {[
                           { id: 'ctrl-enter', label: 'Ctrl + Enter' },
                           { id: 'enter', label: 'Enter' },
@@ -2821,6 +2870,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           <button
                             key={opt.id}
                             type="button"
+                            data-gooey-item
+                            data-active={submitShortcut === opt.id ? 'true' : undefined}
                             onClick={() => setSubmitShortcut(opt.id as 'ctrl-enter' | 'enter')}
                             className={`h-7 px-3 rounded-full text-caption font-medium transition cursor-pointer whitespace-nowrap ${
                               submitShortcut === opt.id
@@ -2965,7 +3016,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       颜色主题
                     </h4>
 
-                    <div className="grid grid-cols-3 gap-3">
+                    <div
+                      ref={themeCardsGooey.containerRef}
+                      {...themeCardsGooey.hostProps}
+                      className="siluna-gooey-host grid grid-cols-3 gap-3"
+                    >
+                      {themeCardsGooey.layer}
                       {[
                         { id: 'light', label: '浅色质感', icon: Sun },
                         { id: 'dark', label: '黑曜石深色', icon: Moon },
@@ -2977,7 +3033,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           <button
                             key={opt.id}
                             type="button"
-                            onClick={() => handleSelectTheme(opt.id as 'light' | 'dark' | 'system')}
+                            data-gooey-item
+                            data-active={active ? 'true' : undefined}
+                            onClick={(e) => handleSelectTheme(opt.id as 'light' | 'dark' | 'system', e.currentTarget)}
                             className={`p-4 rounded-2xl border flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer ${
                               active
                                 ? 'border-black dark:border-white bg-black text-white dark:bg-white dark:text-black shadow-sm'
@@ -2998,7 +3056,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         界面字体
                       </h4>
 
-                      <div className="flex items-center gap-1 p-1 rounded-full bg-[#f3f4f8] dark:bg-white/[0.06] shrink-0">
+                      <div
+                        ref={fontModeGooey.containerRef}
+                        {...fontModeGooey.hostProps}
+                        className="siluna-gooey-host flex items-center gap-1 p-1 rounded-full bg-[#f3f4f8] dark:bg-white/[0.06] shrink-0"
+                      >
+                        {fontModeGooey.layer}
                         {[
                           { id: 'builtin', label: '内置字体' },
                           { id: 'system', label: '系统字体' },
@@ -3006,6 +3069,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           <button
                             key={opt.id}
                             type="button"
+                            data-gooey-item
+                            data-active={uiFontMode === opt.id ? 'true' : undefined}
                             onClick={() => setUiFontMode(opt.id as 'builtin' | 'system')}
                             className={`h-7 px-3.5 rounded-full text-caption font-medium transition cursor-pointer whitespace-nowrap ${
                               uiFontMode === opt.id
@@ -3023,11 +3088,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <div className="font-medium text-slate-800 dark:text-slate-200 text-caption">
                         界面缩放比例
                       </div>
-                      <div className="flex items-center gap-1 p-1 rounded-full bg-[#f3f4f8] dark:bg-white/[0.06] shrink-0">
+                      <div
+                        ref={scaleGooey.containerRef}
+                        {...scaleGooey.hostProps}
+                        className="siluna-gooey-host flex items-center gap-1 p-1 rounded-full bg-[#f3f4f8] dark:bg-white/[0.06] shrink-0"
+                      >
+                        {scaleGooey.layer}
                         {(['100%', '110%', '125%', '150%'] as const).map((s) => (
                           <button
                             key={s}
                             type="button"
+                            data-gooey-item
+                            data-active={uiScale === s ? 'true' : undefined}
                             onClick={() => setUiScale(s)}
                             className={`h-7 px-2.5 rounded-full text-caption font-mono font-medium transition cursor-pointer ${
                               uiScale === s

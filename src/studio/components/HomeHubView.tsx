@@ -2,6 +2,11 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AlertCircle, ArrowRight, ArrowUp, BookmarkPlus, Check, ChevronDown, Image as ImageIcon, Plus, RotateCcw, Sparkles, Trash2, Upload, X } from 'lucide-react'
 import { useCloseOnEscape } from '../../hooks/useCloseOnEscape'
+import {
+  triggerElementShake,
+  useFlipList,
+  useScrollEdgeFade,
+} from '../../hooks/useMotionEffects'
 import { useViewportLayout } from '../../hooks/useViewportLayout'
 import type { GenerationParams } from '../types'
 import type { Skill, SkillSlotValue } from '../../types'
@@ -104,6 +109,19 @@ export function HomeHubView({
   const fileInputRef = useRef<HTMLInputElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const inputImages = useStore((s) => s.inputImages)
+  const { scrollFadeRef: homeRefStripScrollRef } = useScrollEdgeFade<HTMLDivElement>([inputImages.length])
+  const homeRefFlipRef = useFlipList<HTMLDivElement>([inputImages.map((img) => img.id).join(',')])
+  const setHomeRefStripNodes = (node: HTMLDivElement | null) => {
+    homeRefStripScrollRef.current = node
+    homeRefFlipRef.current = node
+  }
+  const { scrollFadeRef: homeParamsScrollRef } = useScrollEdgeFade<HTMLDivElement>([
+    params.model,
+    params.dimension,
+    params.count,
+    params.quality,
+    params.format,
+  ])
   const removeInputImage = useStore((s) => s.removeInputImage)
   const clearInputImages = useStore((s) => s.clearInputImages)
   const reorderInputImages = useStore((s) => s.reorderInputImages)
@@ -395,7 +413,14 @@ export function HomeHubView({
   }, [builtinLoaded, activeSkillId, activeSkill, clearSkillChip])
 
   const submit = (nextParams = params) => {
-    if (!canGenerate) return
+    if (isGenerating) return
+    if (!canGenerate) {
+      triggerElementShake(inputCardRef.current)
+      return
+    }
+    if (!isModelConfigured) {
+      triggerElementShake(document.querySelector('[data-unconfigured-model-reminder]'))
+    }
     onGenerate(clampPrompt(prompt).trim(), nextParams)
   }
 
@@ -515,7 +540,7 @@ export function HomeHubView({
         <div
           data-home-bg-layer
           data-bg-preset={homeBgPreset}
-          className={`pointer-events-none ${
+          className={`siluna-diffused-aura pointer-events-none ${
             settings.homeBgTransparentBars ? 'fixed inset-0' : 'absolute inset-0'
           } z-0 overflow-hidden transition-all duration-300`}
         >
@@ -990,7 +1015,7 @@ export function HomeHubView({
           }
           className={`flex w-full flex-col gap-3 sm:gap-4 rounded-[24px] border p-4 sm:p-6 transition-all duration-200 ${
             hasActiveWallpaper
-              ? 'bg-white/90 dark:bg-[#141620]/90'
+              ? 'siluna-liquid-glass bg-white/90 dark:bg-[#141620]/90'
               : 'bg-white dark:bg-[#141620]'
           } ${
             focused
@@ -1004,6 +1029,7 @@ export function HomeHubView({
               className="flex flex-col rounded-xl border border-black/[0.05] bg-black/[0.02] px-2.5 py-2 dark:border-white/[0.07] dark:bg-white/[0.03]"
             >
               <div
+                ref={setHomeRefStripNodes}
                 onWheel={(e) => {
                   if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
                     e.currentTarget.scrollLeft += e.deltaY
@@ -1014,7 +1040,10 @@ export function HomeHubView({
                 {inputImages.map((img, idx) => (
                   <div
                     key={img.id}
+                    data-flip-id={img.id}
                     data-ref-index={idx}
+                    data-dragging={draggedRefIndex === idx ? 'true' : undefined}
+                    data-drag-target={dragOverIndex === idx && draggedRefIndex !== idx ? 'true' : undefined}
                     draggable
                     onDragStart={(e) => {
                       setDraggedRefIndex(idx)
@@ -1358,7 +1387,7 @@ export function HomeHubView({
 
           {activeSkill && (
             <div className="flex px-1">
-              <span className="inline-flex max-w-[280px] items-center gap-1 rounded-full bg-black/[0.06] py-0.5 pl-2 pr-1 text-caption text-slate-600 dark:bg-white/[0.09] dark:text-slate-300">
+              <span className="siluna-island-expand inline-flex max-w-[280px] items-center gap-1 rounded-full bg-black/[0.06] py-0.5 pl-2 pr-1 text-caption text-slate-600 dark:bg-white/[0.09] dark:text-slate-300">
                 <button
                   type="button"
                   onClick={() => setShowSkillPicker(true)}
@@ -1524,7 +1553,10 @@ export function HomeHubView({
           </div>
 
           <div className="flex flex-col gap-2.5 border-t border-black/[0.04] pt-3 dark:border-white/[0.05] sm:flex-row sm:items-center sm:gap-2">
-            <div className="flex min-w-0 w-full items-center gap-2 overflow-x-auto no-scrollbar sm:flex-1">
+            <div
+              ref={homeParamsScrollRef}
+              className="flex min-w-0 w-full items-center gap-2 overflow-x-auto no-scrollbar sm:flex-1"
+            >
               <div className="relative shrink-0">
                 <button
                   ref={modelRef}

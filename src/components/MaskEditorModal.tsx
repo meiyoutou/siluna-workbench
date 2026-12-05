@@ -9,6 +9,7 @@ import { prepareMaskTargetDataUrl, replaceMaskTargetImage } from '../lib/maskPre
 import { clientPointToCanvasPoint, getComfortableInitialTransform, type Point } from '../lib/viewportTransform'
 import { useCloseOnEscape } from '../hooks/useCloseOnEscape'
 import { useEditorViewport } from '../hooks/useEditorViewport'
+import { useGooeyTabIndicator } from '../hooks/useMotionEffects'
 import { usePreventBackgroundScroll } from '../hooks/usePreventBackgroundScroll'
 import { useTooltip } from '../hooks/useTooltip'
 import { TooltipButton } from './TooltipButton'
@@ -336,6 +337,34 @@ function MaskEditor({ imageId }: { imageId: string }) {
   const hasMask = maskDraft?.targetImageId === imageId
   // 屏幕像素与遮罩像素的换算比例，包含缩放
   const viewScale = size ? (viewport.frameWidth / size.width) * viewport.transform.scale : 0
+  const [touchLoupePoint, setTouchLoupePoint] = useState<Point | null>(null)
+  const loupeCanvasRef = useRef<HTMLCanvasElement | null>(null)
+  const toolGooey = useGooeyTabIndicator<HTMLDivElement>(tool, { variant: 'pill' })
+
+  useEffect(() => {
+    if (!touchLoupePoint || !size) return
+    const loupe = loupeCanvasRef.current
+    const imgCanvas = imageCanvasRef.current
+    const prevCanvas = previewCanvasRef.current
+    if (!loupe || !imgCanvas || !prevCanvas) return
+    const ctx = loupe.getContext('2d')
+    if (!ctx) return
+    const loupeSize = 104
+    const zoom = 2
+    const srcSpan = loupeSize / zoom
+    const sx = touchLoupePoint.x - srcSpan / 2
+    const sy = touchLoupePoint.y - srcSpan / 2
+    ctx.clearRect(0, 0, loupeSize, loupeSize)
+    ctx.fillStyle = '#111827'
+    ctx.fillRect(0, 0, loupeSize, loupeSize)
+    ctx.drawImage(imgCanvas, sx, sy, srcSpan, srcSpan, 0, 0, loupeSize, loupeSize)
+    ctx.drawImage(prevCanvas, sx, sy, srcSpan, srcSpan, 0, 0, loupeSize, loupeSize)
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)'
+    ctx.lineWidth = 1.5
+    ctx.beginPath()
+    ctx.arc(loupeSize / 2, loupeSize / 2, Math.max(3, (brushSize / 2) * zoom), 0, Math.PI * 2)
+    ctx.stroke()
+  }, [touchLoupePoint, size, brushSize])
 
   const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     const canvas = maskCanvasRef.current
@@ -347,6 +376,7 @@ function MaskEditor({ imageId }: { imageId: string }) {
     if (viewportGesture === 'pan') return
     if (viewportGesture === 'pinch') {
       cancelActiveStroke()
+      setTouchLoupePoint(null)
       return
     }
     if (viewport.isPinching() || activePointerIdRef.current != null) return
@@ -355,6 +385,9 @@ function MaskEditor({ imageId }: { imageId: string }) {
     pushUndoSnapshot()
     const point = getCanvasPoint(canvas, event)
     lastPointRef.current = point
+    if (event.pointerType === 'touch') {
+      setTouchLoupePoint(point)
+    }
     drawAt(point)
   }
 
@@ -365,12 +398,16 @@ function MaskEditor({ imageId }: { imageId: string }) {
     if (event.pointerType !== 'touch') setHoverPoint(point)
     if (viewport.pointerMove(event)) {
       event.preventDefault()
+      setTouchLoupePoint(null)
       return
     }
     if (activePointerIdRef.current !== event.pointerId || !lastPointRef.current || !isReady || isSaving) return
     event.preventDefault()
     drawStroke(lastPointRef.current, point)
     lastPointRef.current = point
+    if (event.pointerType === 'touch') {
+      setTouchLoupePoint(point)
+    }
   }
 
   const finishStroke = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -381,6 +418,7 @@ function MaskEditor({ imageId }: { imageId: string }) {
     if (activePointerIdRef.current === event.pointerId) {
       activePointerIdRef.current = null
       lastPointRef.current = null
+      setTouchLoupePoint(null)
     }
   }
 
@@ -467,14 +505,19 @@ function MaskEditor({ imageId }: { imageId: string }) {
           </TooltipButton>
         }
         center={
-          <>
-            <TooltipButton tooltip="画笔" className={getEditorToolButtonClass(tool === 'brush')} disabled={!isReady || isSaving} onClick={() => setTool('brush')}>
-              <PenIcon />
-            </TooltipButton>
-            <TooltipButton tooltip="橡皮擦" className={getEditorToolButtonClass(tool === 'eraser')} disabled={!isReady || isSaving} onClick={() => setTool('eraser')}>
-              <EraserIcon />
-            </TooltipButton>
-          </>
+          <div ref={toolGooey.containerRef} className="inline-flex items-center gap-1 rounded-xl p-0.5">
+            {toolGooey.gooeyOverlay}
+            <div data-gooey-tab={tool === 'brush' ? 'active' : undefined} className="relative z-[2] inline-flex">
+              <TooltipButton tooltip="画笔" className={getEditorToolButtonClass(tool === 'brush')} disabled={!isReady || isSaving} onClick={() => setTool('brush')}>
+                <PenIcon />
+              </TooltipButton>
+            </div>
+            <div data-gooey-tab={tool === 'eraser' ? 'active' : undefined} className="relative z-[2] inline-flex">
+              <TooltipButton tooltip="橡皮擦" className={getEditorToolButtonClass(tool === 'eraser')} disabled={!isReady || isSaving} onClick={() => setTool('eraser')}>
+                <EraserIcon />
+              </TooltipButton>
+            </div>
+          </div>
         }
         right={
           <>
@@ -530,6 +573,26 @@ function MaskEditor({ imageId }: { imageId: string }) {
                 y={brushPoint.y * viewScale + viewport.transform.y}
                 size={brushSize * viewScale}
               />
+            )}
+            {touchLoupePoint && (
+              <div
+                data-mask-touch-loupe
+                className="siluna-lens-loupe"
+                style={{
+                  width: 104,
+                  height: 104,
+                  left: Math.min(
+                    Math.max(8, touchLoupePoint.x * viewScale + viewport.transform.x - 52),
+                    Math.max(8, viewport.frameWidth - 112),
+                  ),
+                  top:
+                    touchLoupePoint.y * viewScale + viewport.transform.y - 126 < 8
+                      ? touchLoupePoint.y * viewScale + viewport.transform.y + 26
+                      : touchLoupePoint.y * viewScale + viewport.transform.y - 126,
+                }}
+              >
+                <canvas ref={loupeCanvasRef} width={104} height={104} className="w-full h-full block" />
+              </div>
             )}
           </div>
         </div>

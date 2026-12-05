@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useCloseOnEscape } from '../../hooks/useCloseOnEscape';
+import { recordSharedImageOrigin, useFlipList } from '../../hooks/useMotionEffects';
 import { useVirtualGrid } from '../../hooks/useVirtualGrid';
 import { useCanvasViewStore } from '../../lib/canvasViewStore';
 import { copyCanvasImage } from '../../lib/canvasClipboard';
@@ -103,6 +104,14 @@ export const CardGridView: React.FC<CardGridViewProps> = ({
   const [columnCount, setColumnCount] = useState(3);
   const scrollRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
+  const gridFlipRef = useFlipList<HTMLDivElement>([
+    artboards.slice(0, 60).map((item) => item.id).join(','),
+    columnCount,
+  ]);
+  const setGridNodes = (node: HTMLDivElement | null) => {
+    gridRef.current = node;
+    gridFlipRef.current = node;
+  };
   const { startIndex, endIndex, paddingTop, paddingBottom } = useVirtualGrid(gridRef, artboards.length, { scrollerRef: scrollRef });
   const pendingFocusTaskId = useCanvasViewStore((s) => s.pendingFocusTaskId);
   const requestFocusTask = useCanvasViewStore((s) => s.requestFocusTask);
@@ -205,16 +214,18 @@ export const CardGridView: React.FC<CardGridViewProps> = ({
         ) : null}
         {/* 响应式卡片网格：3/4/5 列封顶 */}
         <div
-          ref={gridRef}
+          ref={setGridNodes}
           data-card-grid
           data-card-columns={columnCount}
           className="grid gap-3"
           style={{ gridTemplateColumns: `repeat(${columnCount}, minmax(0, 1fr))`, paddingTop, paddingBottom }}
         >
-          {artboards.slice(startIndex, endIndex).map((artboard) => (
+          {artboards.slice(startIndex, endIndex).map((artboard, idx) => (
             <div
               key={artboard.id}
               data-card
+              data-flip-id={artboard.id}
+              style={{ '--stagger-index': Math.min(idx, 12) } as React.CSSProperties}
               draggable={Boolean(artboard.imageId)}
               onDragStart={(e) => {
                 clearCardLongPress()
@@ -251,15 +262,16 @@ export const CardGridView: React.FC<CardGridViewProps> = ({
                 clearCardLongPress()
                 setCardMenu({ x: e.clientX, y: e.clientY, artboard })
               }}
-              className="soft-card-shadow group flex flex-col overflow-hidden rounded-2xl border border-black/[0.05] bg-white transition-all hover:-translate-y-0.5 hover:border-black/[0.12] dark:border-white/[0.07] dark:bg-[#161822] dark:hover:border-white/[0.16]"
+              className={`siluna-stagger-item ${artboard.status === 'running' ? 'siluna-border-beam' : ''} soft-card-shadow group flex flex-col overflow-hidden rounded-2xl border border-black/[0.05] bg-white transition-all hover:-translate-y-0.5 hover:border-black/[0.12] dark:border-white/[0.07] dark:bg-[#161822] dark:hover:border-white/[0.16]`}
             >
               {/* Image Preview Container */}
               <div
-                onClick={() => {
+                onClick={(e) => {
                   if (cardLongPressRef.current.triggered) {
                     cardLongPressRef.current.triggered = false
                     return
                   }
+                  recordSharedImageOrigin(artboard.imageId || artboard.id, e.currentTarget)
                   // 素材没有 taskId，不能走任务详情弹窗（会显示假的 task ID），用轻量大图预览
                   if (artboard.isAsset) {
                     if (!selectionMode) setAssetPreview(artboard)

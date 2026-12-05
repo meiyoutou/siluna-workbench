@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { calculateImageSize, formatCompactSizeLabel, normalizeCodexCliImageSize, normalizeImageSize, parseRatio, type SizeTier } from '../lib/size'
 import { useCloseOnEscape } from '../hooks/useCloseOnEscape'
+import { useGooeyTabIndicator } from '../hooks/useMotionEffects'
 import { usePreventBackgroundScroll } from '../hooks/usePreventBackgroundScroll'
 import ViewportTooltip from './ViewportTooltip'
 
@@ -98,6 +99,16 @@ export default function SizePickerModal({ currentSize, onSelect, onSelectRatioOr
 
   // Ratio mode state
   const [tier, setTier] = useState<SizeTier>(currentPreset?.tier ?? currentDirectRatio?.tier ?? '1K')
+  const modeGooey = useGooeyTabIndicator<HTMLDivElement>(`${mode}:${allowAuto}`, {
+    activeSelector: '[data-active="true"]',
+    size: 'sm',
+    variant: 'light-pill',
+  })
+  const tierGooey = useGooeyTabIndicator<HTMLDivElement>(`${tier}:${mode}`, {
+    activeSelector: '[data-active="true"]',
+    size: 'sm',
+    variant: 'accent',
+  })
   const [ratio, setRatio] = useState(() => {
     if (currentPreset) return currentPreset.ratio
     if (currentDirectRatio) {
@@ -235,9 +246,16 @@ export default function SizePickerModal({ currentSize, onSelect, onSelectRatioOr
         </div>
 
         <div className="space-y-6">
-          <div className="flex rounded-xl bg-gray-100/80 p-1 dark:bg-white/[0.04]">
+          <div
+            ref={modeGooey.containerRef}
+            {...modeGooey.hostProps}
+            className="siluna-gooey-host flex rounded-xl bg-gray-100/80 p-1 dark:bg-white/[0.04]"
+          >
+            {modeGooey.layer}
             {allowAuto && (
               <button
+                data-gooey-item
+                data-active={mode === 'auto' ? 'true' : undefined}
                 onClick={() => setMode('auto')}
                 className={`flex-1 rounded-lg py-1.5 text-body font-medium transition ${mode === 'auto' ? 'bg-white text-gray-800 shadow-sm dark:bg-gray-700 dark:text-gray-100' : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'}`}
               >
@@ -245,12 +263,16 @@ export default function SizePickerModal({ currentSize, onSelect, onSelectRatioOr
               </button>
             )}
             <button
+              data-gooey-item
+              data-active={mode === 'ratio' ? 'true' : undefined}
               onClick={() => setMode('ratio')}
               className={`flex-1 rounded-lg py-1.5 text-body font-medium transition ${mode === 'ratio' ? 'bg-white text-gray-800 shadow-sm dark:bg-gray-700 dark:text-gray-100' : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'}`}
             >
               按比例
             </button>
             <button
+              data-gooey-item
+              data-active={mode === 'resolution' ? 'true' : undefined}
               onClick={() => setMode('resolution')}
               className={`flex-1 rounded-lg py-1.5 text-body font-medium transition ${mode === 'resolution' ? 'bg-white text-gray-800 shadow-sm dark:bg-gray-700 dark:text-gray-100' : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'}`}
             >
@@ -281,7 +303,12 @@ export default function SizePickerModal({ currentSize, onSelect, onSelectRatioOr
               <div className="space-y-5 animate-fade-in">
                 <section>
                   <div className="mb-2 text-body-sm font-medium text-gray-400 dark:text-gray-500">基准分辨率</div>
-                  <div className="grid grid-cols-3 gap-2">
+                  <div
+                    ref={tierGooey.containerRef}
+                    {...tierGooey.hostProps}
+                    className="siluna-gooey-host grid grid-cols-3 gap-2"
+                  >
+                    {tierGooey.layer}
                     {TIERS.map((item) => {
                       const disabled = codexCli && item !== '1K'
                       return (
@@ -315,6 +342,8 @@ export default function SizePickerModal({ currentSize, onSelect, onSelectRatioOr
                           }}
                         >
                           <button
+                            data-gooey-item
+                            data-active={tier === item ? 'true' : undefined}
                             className={`${buttonClass(tier === item)} w-full disabled:cursor-not-allowed disabled:opacity-40`}
                             onClick={() => setTier(item)}
                             disabled={disabled}

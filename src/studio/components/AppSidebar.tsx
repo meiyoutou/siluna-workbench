@@ -11,6 +11,7 @@ import {
   PanelLeftClose,
 } from 'lucide-react';
 import { useCloseOnEscape } from '../../hooks/useCloseOnEscape';
+import { useGooeyTabIndicator } from '../../hooks/useMotionEffects';
 import type { ActiveActivity } from '../types.ts';
 import { AppLogo } from './AppLogo.tsx';
 import { BillingEntry } from './BillingEntry.tsx';
@@ -83,6 +84,10 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearching, setIsSearching] = useState(false);
+  const railGooey = useGooeyTabIndicator<HTMLDivElement>(
+    activeActivity === 'models' ? 'skills' : activeActivity,
+    { activeSelector: '[data-active="true"]', size: 'md', variant: 'solid' },
+  );
   const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState('');
   const cancelRenameRef = useRef(false);
@@ -164,9 +169,16 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
           </span>
         </div>
 
-        <div className="flex flex-1 flex-col items-center justify-center gap-[18px]">
+        <div
+          ref={railGooey.containerRef}
+          {...railGooey.hostProps}
+          className="siluna-gooey-host flex flex-1 flex-col items-center justify-center gap-[18px]"
+        >
+          {railGooey.layer}
           {enabledActivities.includes('home') && (
             <button
+              data-gooey-item
+              data-active={activeActivity === 'home' ? 'true' : undefined}
               onClick={() => onSelectActivity('home')}
               className={`flex h-11 w-11 items-center justify-center rounded-full transition-all ${
                 activeActivity === 'home'
@@ -184,6 +196,8 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
           )}
 
           <button
+            data-gooey-item
+            data-active={activeActivity === 'projects' ? 'true' : undefined}
             onClick={() => onSelectActivity('projects')}
             className={`flex h-11 w-11 items-center justify-center rounded-full transition-all ${
               activeActivity === 'projects'
@@ -202,6 +216,8 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
 
           {enabledActivities.includes('workflow') && (
             <button
+              data-gooey-item
+              data-active={activeActivity === 'workflow' ? 'true' : undefined}
               onClick={() => onSelectActivity('workflow')}
               className={`flex h-11 w-11 items-center justify-center rounded-full transition-all ${
                 activeActivity === 'workflow'
@@ -223,6 +239,8 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
 
           {enabledActivities.includes('skills') && (
             <button
+              data-gooey-item
+              data-active={activeActivity === 'skills' || activeActivity === 'models' ? 'true' : undefined}
               onClick={() => onSelectActivity('skills')}
               className={`flex h-11 w-11 items-center justify-center rounded-full transition-all ${
                 activeActivity === 'skills' || activeActivity === 'models'
@@ -264,7 +282,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
               : 'contents'
           }
         >
-        <div data-project-rail className={`${SIDEBAR_PANEL_CLASS} ${overlayDrawer ? 'z-50 shadow-2xl studio-safe-top studio-safe-bottom' : 'z-10'} transition-all duration-150`}>
+        <div data-project-rail className={`siluna-slide-panel ${SIDEBAR_PANEL_CLASS} ${overlayDrawer ? 'z-50 shadow-2xl studio-safe-top studio-safe-bottom' : 'z-10'} transition-all duration-150`}>
           <div className={SIDEBAR_HEADER_CLASS}>
             <div className="min-w-0">
               <h2 className={SIDEBAR_TITLE_CLASS}>项目</h2>

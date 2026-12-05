@@ -62,7 +62,9 @@ import {
 } from '../lib/homeBackgrounds'
 
 import { getStudioSizeOptions, getGenerationParams, toReferenceImages, toTaskParams, useArtboards } from './adapters'
+import { GooeySvgDefs, useGooeyTabIndicator } from '../hooks/useMotionEffects'
 import './studio.css'
+import './motion.css'
 
 export default function StudioShell() {
   const settings = useStore((s) => s.settings)
@@ -1107,6 +1109,18 @@ export default function StudioShell() {
     hasActiveHomeWallpaper,
   )
   const isDarkTransparentChrome = useTransparentChrome && effectiveHomeBgTone === 'dark'
+  const mobileViewGooey = useGooeyTabIndicator<HTMLDivElement>(
+    `${workspace.viewMode}:${activeActivity === 'projects' && Boolean(activeCanvas)}`,
+    { size: 'sm', variant: 'solid' },
+  )
+  const mobileTabGooey = useGooeyTabIndicator<HTMLElement>(
+    `${activeActivity === 'models' ? 'skills' : activeActivity}:${isDarkTransparentChrome ? 'dark-chrome' : 'default'}`,
+    {
+      activeSelector: '[data-gooey-badge-active="true"]',
+      size: 'sm',
+      variant: isDarkTransparentChrome ? 'light-pill' : 'solid',
+    },
+  )
 
   useEffect(() => {
     const androidBridge = (window as unknown as { __SILUNA_ANDROID__?: { setSystemBarStyle?: (darkIcons: boolean) => void } }).__SILUNA_ANDROID__
@@ -1126,6 +1140,7 @@ export default function StudioShell() {
         useTransparentChrome ? '!bg-transparent' : ''
       }`}
     >
+      <GooeySvgDefs />
       {useTransparentChrome && (
         <div
           aria-hidden="true"
@@ -1160,7 +1175,7 @@ export default function StudioShell() {
       )}
       <div className="relative z-10 flex-1 w-full flex overflow-hidden">
         {canvasPickMode && (
-          <div className={`absolute left-1/2 ${viewportLayout.isPhone ? 'top-14' : 'top-2'} z-40 flex max-w-[92vw] -translate-x-1/2 items-center gap-2 rounded-full border border-black/10 bg-white/95 px-3 py-1.5 text-caption text-slate-600 shadow-lg backdrop-blur dark:border-white/10 dark:bg-[#161822]/95 dark:text-slate-300`}>
+          <div className={`siluna-dynamic-island absolute left-1/2 ${viewportLayout.isPhone ? 'top-14' : 'top-2'} z-40 flex max-w-[92vw] -translate-x-1/2 items-center gap-2 rounded-full border border-black/10 bg-white/95 px-3 py-1.5 text-caption text-slate-600 shadow-lg backdrop-blur dark:border-white/10 dark:bg-[#161822]/95 dark:text-slate-300`}>
             <span className="truncate">
               {isTouchDevice ? '点选画布中的一张图片加入参考图' : '点选画布中的一张图片加入参考图 · Esc 取消'}
             </span>
@@ -1168,16 +1183,16 @@ export default function StudioShell() {
           </div>
         )}
         {maskDraft && (
-          <div className={`absolute left-2 ${viewportLayout.isPhone ? 'top-14' : 'top-2'} z-40 flex items-center gap-2 rounded-full border border-amber-500/30 bg-amber-50/95 px-3 py-1 text-caption text-amber-700 shadow-lg backdrop-blur dark:bg-amber-950/80 dark:text-amber-200`}>
+          <div className={`siluna-dynamic-island absolute left-2 ${viewportLayout.isPhone ? 'top-14' : 'top-2'} z-40 flex items-center gap-2 rounded-full border border-amber-500/30 bg-amber-50/95 px-3 py-1 text-caption text-amber-700 shadow-lg backdrop-blur dark:bg-amber-950/80 dark:text-amber-200`}>
             <span>遮罩已启用 · 目标图 {Math.max(1, inputImages.findIndex((image) => image.id === maskDraft.targetImageId) + 1)}</span>
             <button onClick={() => useStore.getState().clearMaskDraft()} className="rounded-full bg-amber-500/15 px-2 py-0.5">清除</button>
           </div>
         )}
         {batchProgress && (
-          <div className={`absolute left-1/2 ${viewportLayout.isPhone ? 'top-14' : 'top-2'} z-40 flex -translate-x-1/2 items-center gap-2 rounded-full border border-black/10 bg-white/95 px-3 py-1 text-caption shadow-lg backdrop-blur dark:border-white/10 dark:bg-[#161822]/95`}>
+          <div className={`siluna-dynamic-island absolute left-1/2 ${viewportLayout.isPhone ? 'top-14' : 'top-2'} z-40 flex -translate-x-1/2 items-center gap-2 rounded-full border border-black/10 bg-white/95 px-3 py-1 text-caption shadow-lg backdrop-blur dark:border-white/10 dark:bg-[#161822]/95`}>
             <span className="text-slate-600 dark:text-slate-300">批量 {batchProgress.finished}/{batchProgress.total}</span>
             <span className="h-1 w-24 overflow-hidden rounded-full bg-black/10 dark:bg-white/10">
-              <span className="block h-full bg-black dark:bg-white" style={{ width: `${Math.round((batchProgress.finished / Math.max(1, batchProgress.total)) * 100)}%` }} />
+              <span className="siluna-smooth-progress-bar block h-full bg-black dark:bg-white" style={{ width: `${Math.round((batchProgress.finished / Math.max(1, batchProgress.total)) * 100)}%` }} />
             </span>
             <button onClick={() => stopBatchPrompts()} className="rounded-full bg-red-500/10 px-2 py-0.5 text-red-500">停止</button>
           </div>
@@ -1290,13 +1305,17 @@ export default function StudioShell() {
 
               {activeActivity === 'projects' && activeCanvas ? (
                 <div
+                  ref={mobileViewGooey.containerRef}
+                  {...mobileViewGooey.hostProps}
                   role="tablist"
                   aria-label="移动端视图切换"
-                  className="absolute left-1/2 -translate-x-1/2 flex h-8 items-center rounded-full border border-black/[0.07] bg-black/[0.04] p-0.5 dark:border-white/[0.1] dark:bg-white/[0.07]"
+                  className="siluna-gooey-host absolute left-1/2 -translate-x-1/2 flex h-8 items-center rounded-full border border-black/[0.07] bg-black/[0.04] p-0.5 dark:border-white/[0.1] dark:bg-white/[0.07]"
                 >
+                  {mobileViewGooey.layer}
                   <button
                     type="button"
                     role="tab"
+                    data-gooey-item
                     aria-selected={workspace.viewMode === 'canvas'}
                     onClick={() => useWorkspaceStore.getState().setViewMode('canvas')}
                     className={`flex h-7 items-center rounded-full px-3 text-[12px] font-semibold transition ${
@@ -1311,6 +1330,7 @@ export default function StudioShell() {
                   <button
                     type="button"
                     role="tab"
+                    data-gooey-item
                     aria-selected={workspace.viewMode === 'grid'}
                     onClick={() => useWorkspaceStore.getState().setViewMode('grid')}
                     className={`flex h-7 items-center rounded-full px-3 text-[12px] font-semibold transition ${
@@ -1619,16 +1639,19 @@ export default function StudioShell() {
 
           {viewportLayout.isPhone && !viewportLayout.keyboardOpen && (
             <nav
+              ref={mobileTabGooey.containerRef}
+              {...mobileTabGooey.hostProps}
               data-mobile-tabbar
               aria-label="主导航"
-              className={`studio-safe-bottom z-30 flex shrink-0 items-center justify-around border-t px-2 pt-1.5 backdrop-blur-xl transition-colors ${
+              className={`siluna-gooey-host studio-safe-bottom z-30 flex shrink-0 items-center justify-around border-t px-2 pt-1.5 backdrop-blur-xl transition-colors ${
                 isDarkTransparentChrome
-                  ? 'border-white/[0.1] bg-black/28 text-white'
+                  ? 'siluna-liquid-glass border-white/[0.1] bg-black/28 text-white'
                   : useTransparentChrome
-                    ? 'border-black/[0.06] bg-white/32 dark:border-white/[0.1] dark:bg-black/32'
+                    ? 'siluna-liquid-glass border-black/[0.06] bg-white/32 dark:border-white/[0.1] dark:bg-black/32'
                     : 'border-black/[0.06] bg-white/95 dark:border-white/[0.08] dark:bg-[#10121a]/95'
               }`}
             >
+              {mobileTabGooey.layer}
               {(
                 [
                   {
@@ -1689,10 +1712,11 @@ export default function StudioShell() {
                     onClick={() => setActiveActivity(tab.id)}
                     title={tab.title}
                     aria-label={tab.label}
-                    className="flex flex-1 flex-col items-center justify-center gap-0.5 py-0.5 transition-all"
+                    className="relative z-10 flex flex-1 flex-col items-center justify-center gap-0.5 py-0.5 transition-all"
                     aria-current={active ? 'page' : undefined}
                   >
                     <span
+                      data-gooey-badge-active={active ? 'true' : undefined}
                       className={`flex h-9 w-9 items-center justify-center rounded-full transition-all ${
                         active
                           ? isDarkTransparentChrome
@@ -1737,7 +1761,7 @@ export default function StudioShell() {
               }}
             >
               <div
-                className="studio-safe-bottom-padded max-h-[70vh] overflow-y-auto rounded-t-2xl border-t border-black/10 bg-white p-4 shadow-2xl dark:border-white/10 dark:bg-[#141720]"
+                className="siluna-present-sheet studio-safe-bottom-padded max-h-[70vh] overflow-y-auto rounded-t-2xl border-t border-black/10 bg-white p-4 shadow-2xl dark:border-white/10 dark:bg-[#141720]"
                 onClick={(event) => event.stopPropagation()}
               >
                 <div className="mx-auto mb-3 h-1 w-9 rounded-full bg-black/15 dark:bg-white/20" />

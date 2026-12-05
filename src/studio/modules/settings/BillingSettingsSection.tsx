@@ -11,6 +11,7 @@ import {
   Filter,
 } from 'lucide-react'
 import { useStore } from '../../../store'
+import { OdometerText, useGooeyTabIndicator } from '../../../hooks/useMotionEffects'
 import { getCachedImage } from '../../../lib/imageCache'
 import {
   computeBillingSummary,
@@ -46,6 +47,8 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
   const [config, updateConfig] = useBillingConfig()
   const [selectedProfileId, setSelectedProfileId] = useState<string>('all')
   const [isProbingBalance, setIsProbingBalance] = useState(false)
+  const capsuleModeGooey = useGooeyTabIndicator<HTMLDivElement>(config.capsuleMode, { variant: 'pill' })
+  const currencyGooey = useGooeyTabIndicator<HTMLDivElement>(config.currency, { variant: 'pill' })
 
   // 账单分步高亮引导窗口（步骤 1：先查远端；步骤 2：再选择胶囊/币种/筛选功能）
   const [billingTourStep, setBillingTourStep] = useState<1 | 2 | null>(
@@ -405,11 +408,16 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
 
         <div className="flex flex-wrap items-center gap-2">
           {/* 胶囊显示切换：已扣 vs 剩余 */}
-          <div className="inline-flex items-center rounded-xl border border-black/[0.06] bg-black/[0.03] p-0.5 dark:border-white/[0.08] dark:bg-white/[0.05]">
+          <div
+            ref={capsuleModeGooey.containerRef}
+            className="inline-flex items-center rounded-xl border border-black/[0.06] bg-black/[0.03] p-0.5 dark:border-white/[0.08] dark:bg-white/[0.05]"
+          >
+            {capsuleModeGooey.gooeyOverlay}
             <button
               type="button"
+              data-gooey-tab={config.capsuleMode === 'spent' ? 'active' : undefined}
               onClick={() => updateConfig({ capsuleMode: 'spent' })}
-              className={`h-7 rounded-lg px-2.5 text-micro font-semibold whitespace-nowrap transition cursor-pointer ${
+              className={`relative z-[2] h-7 rounded-lg px-2.5 text-micro font-semibold whitespace-nowrap transition cursor-pointer ${
                 config.capsuleMode === 'spent'
                   ? 'bg-black text-white shadow-xs dark:bg-white dark:text-black'
                   : 'text-slate-600 dark:text-slate-300'
@@ -419,8 +427,9 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
             </button>
             <button
               type="button"
+              data-gooey-tab={config.capsuleMode === 'remaining' ? 'active' : undefined}
               onClick={() => updateConfig({ capsuleMode: 'remaining' })}
-              className={`h-7 rounded-lg px-2.5 text-micro font-semibold whitespace-nowrap transition cursor-pointer ${
+              className={`relative z-[2] h-7 rounded-lg px-2.5 text-micro font-semibold whitespace-nowrap transition cursor-pointer ${
                 config.capsuleMode === 'remaining'
                   ? 'bg-black text-white shadow-xs dark:bg-white dark:text-black'
                   : 'text-slate-600 dark:text-slate-300'
@@ -431,9 +440,14 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
           </div>
 
           {/* 币种切换（默认 $ USD 与中转站额度 1:1 对齐） */}
-          <div className="inline-flex items-center rounded-xl border border-black/[0.06] bg-black/[0.03] p-0.5 dark:border-white/[0.08] dark:bg-white/[0.05]">
+          <div
+            ref={currencyGooey.containerRef}
+            className="inline-flex items-center rounded-xl border border-black/[0.06] bg-black/[0.03] p-0.5 dark:border-white/[0.08] dark:bg-white/[0.05]"
+          >
+            {currencyGooey.gooeyOverlay}
             <button
               type="button"
+              data-gooey-tab={config.currency === 'USD' ? 'active' : undefined}
               onClick={() => {
                 const nextConfig = { ...config, currency: 'USD' as const, currencyUserSelected: true }
                 updateConfig({ currency: 'USD', currencyUserSelected: true })
@@ -443,7 +457,7 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
                   setCustomUnitDraft(convertFromUsd(activeOverride, nextConfig).toFixed(3))
                 }
               }}
-              className={`h-7 rounded-lg px-2 text-micro font-mono font-semibold whitespace-nowrap transition cursor-pointer ${
+              className={`relative z-[2] h-7 rounded-lg px-2 text-micro font-mono font-semibold whitespace-nowrap transition cursor-pointer ${
                 config.currency === 'USD'
                   ? 'bg-black text-white dark:bg-white dark:text-black'
                   : 'text-slate-600 dark:text-slate-300'
@@ -453,6 +467,7 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
             </button>
             <button
               type="button"
+              data-gooey-tab={config.currency === 'CNY' ? 'active' : undefined}
               onClick={() => {
                 const nextConfig = { ...config, currency: 'CNY' as const, currencyUserSelected: true }
                 updateConfig({ currency: 'CNY', currencyUserSelected: true })
@@ -462,7 +477,7 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
                   setCustomUnitDraft(convertFromUsd(activeOverride, nextConfig).toFixed(3))
                 }
               }}
-              className={`h-7 rounded-lg px-2 text-micro font-mono font-semibold whitespace-nowrap transition cursor-pointer ${
+              className={`relative z-[2] h-7 rounded-lg px-2 text-micro font-mono font-semibold whitespace-nowrap transition cursor-pointer ${
                 config.currency === 'CNY'
                   ? 'bg-black text-white dark:bg-white dark:text-black'
                   : 'text-slate-600 dark:text-slate-300'
@@ -551,11 +566,13 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
             </button>
           </div>
           <div className="font-mono text-title font-bold text-slate-900 dark:text-white tabular-nums">
-            {summary.remainingUsd !== null
-              ? formatCurrencyAmount(summary.remainingUsd, config)
-              : remoteSnap?.unlimited
-                ? '无限额度'
-                : '未设预算'}
+            {summary.remainingUsd !== null ? (
+              <OdometerText text={formatCurrencyAmount(summary.remainingUsd, config)} />
+            ) : remoteSnap?.unlimited ? (
+              '无限额度'
+            ) : (
+              '未设预算'
+            )}
           </div>
           <div className="text-micro text-slate-400">
             {summary.estimatedRemainingImages !== null
@@ -577,7 +594,7 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
             </span>
           </div>
           <div className="font-mono text-title font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
-            {formatCurrencyAmount(summary.totalSpentUsd, config)}
+            <OdometerText text={formatCurrencyAmount(summary.totalSpentUsd, config)} />
           </div>
           <div className="text-micro text-slate-400">
             累计成图 {summary.totalImageCount} 张 · 失败 {summary.totalFailedTasks} 次不计费
@@ -588,7 +605,7 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
         <div className="rounded-2xl border border-black/[0.06] bg-white p-3.5 shadow-2xs dark:border-white/[0.07] dark:bg-[#181b26] flex flex-col justify-between gap-1.5">
           <span className="text-micro font-semibold text-slate-400">今日已成功扣费</span>
           <div className="font-mono text-title font-bold text-slate-900 dark:text-white tabular-nums">
-            {formatCurrencyAmount(summary.todaySpentUsd, config)}
+            <OdometerText text={formatCurrencyAmount(summary.todaySpentUsd, config)} />
           </div>
           <div className="text-micro text-slate-400">
             今日成功 {summary.todayTaskCount} 次 · 出图 {summary.todayImageCount} 张
@@ -599,7 +616,7 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
         <div className="rounded-2xl border border-black/[0.06] bg-white p-3.5 shadow-2xs dark:border-white/[0.07] dark:bg-[#181b26] flex flex-col justify-between gap-1.5">
           <span className="text-micro font-semibold text-slate-400">本月已成功扣费</span>
           <div className="font-mono text-title font-bold text-slate-900 dark:text-white tabular-nums">
-            {formatCurrencyAmount(summary.monthSpentUsd, config)}
+            <OdometerText text={formatCurrencyAmount(summary.monthSpentUsd, config)} />
           </div>
           <div className="text-micro text-slate-400">
             本月成功 {summary.monthTaskCount} 次 · 出图 {summary.monthImageCount} 张

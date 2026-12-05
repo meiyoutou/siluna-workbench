@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Channel, invoke } from '@tauri-apps/api/core'
 import { useCloseOnEscape } from '../../hooks/useCloseOnEscape'
+import { OdometerText } from '../../hooks/useMotionEffects'
 import { isMobile, isTauri } from '../../lib/platform'
 import { progressPercent, type UpdateProgress } from '../../lib/appUpdate'
 import { useAppUpdateStore } from '../../lib/appUpdateStore'
@@ -343,7 +344,7 @@ export function UpdateEntry({ variant = 'rail' }: UpdateEntryProps) {
             onClick={close}
           >
             <div
-              className="w-full max-w-sm rounded-2xl border border-black/10 bg-white p-5 text-slate-800 shadow-2xl dark:border-white/10 dark:bg-[#161822] dark:text-slate-100"
+              className="siluna-present-sheet w-full max-w-sm rounded-2xl border border-black/10 bg-white p-5 text-slate-800 shadow-2xl dark:border-white/10 dark:bg-[#161822] dark:text-slate-100"
               onClick={(event) => event.stopPropagation()}
               role="dialog"
               aria-modal="true"
@@ -386,12 +387,12 @@ export function UpdateEntry({ variant = 'rail' }: UpdateEntryProps) {
                     <div className="flex items-center justify-between gap-2 text-body-sm">
                       <span>正在多镜像加速下载更新包…</span>
                       <span className="font-mono font-semibold tabular-nums text-slate-800 dark:text-slate-100">
-                        {percent === null ? '' : `${percent}%`}
+                        {percent === null ? '' : <OdometerText text={`${percent}%`} />}
                       </span>
                     </div>
                     <div className="h-2 overflow-hidden rounded-full bg-black/10 dark:bg-white/10">
                       <div
-                        className="h-full rounded-full bg-black transition-all dark:bg-white"
+                        className="siluna-smooth-progress-bar h-full rounded-full bg-black transition-all dark:bg-white"
                         style={{ width: `${percent ?? 15}%` }}
                       />
                     </div>
