@@ -1,5 +1,5 @@
 import type { DownloadImagesResult } from './downloadImages'
-import { downloadImageIds } from './downloadImages'
+import { confirmDuplicateImageDownload, downloadImageIds, recordDownloadedImage } from './downloadImages'
 import { exportImageAsSvg, exportImagesAsGif } from './imageExport'
 import { ensureImageCached } from './imageCache'
 import { sanitizeFileNamePart } from './exportFileName'
@@ -10,12 +10,15 @@ export function downloadImage(imageRef: string, fileNameBase: string, index?: nu
   const name = index === undefined ? base : `${base}-${index + 1}`
   if (localFormat) {
     return (async () => {
+      const confirmed = await confirmDuplicateImageDownload([imageRef])
+      if (!confirmed) return { successCount: 0, failCount: 0, canceled: true }
       const dataUrl = imageRef.startsWith('data:') ? imageRef : await ensureImageCached(imageRef)
       if (!dataUrl) return downloadImageIds([imageRef], name)
       const location = localFormat === 'svg'
         ? await exportImageAsSvg(dataUrl, name)
         : await exportImagesAsGif([dataUrl], name)
       if (!location) return { successCount: 0, failCount: 0, canceled: true }
+      recordDownloadedImage(imageRef)
       return { successCount: 1, failCount: 0, location }
     })()
   }

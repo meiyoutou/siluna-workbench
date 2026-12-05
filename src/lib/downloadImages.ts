@@ -1,5 +1,6 @@
 import { zipSync } from 'fflate'
 import type { TaskRecord } from '../types'
+import { useStore } from '../store'
 import { notifyDownloadCompletion } from './browserNotification'
 import { trackDataTransfer } from './dataOperations'
 import { buildImageFileName, getNumberedFileNameBase, getImageExtensionFromMime, sanitizeFileNamePart } from './exportFileName'
@@ -11,6 +12,122 @@ import {
 } from './lightroomFileNaming'
 import { apiFetch, isTauri } from './platform'
 import { pickSaveDir, saveFile, saveFileToDir, type SaveDir } from './saveFile'
+
+const DOWNLOADED_IMAGE_IDS_STORAGE_KEY = 'siluna_downloaded_image_ids_v1'
+const MAX_RECORDED_DOWNLOAD_IDS = 500
+let memoryDownloadedKeys: string[] = []
+
+function normalizeDownloadHistoryKey(imageIdOrUrl: string): string {
+  const trimmed = (imageIdOrUrl || '').trim()
+  if (!trimmed) return ''
+  if (trimmed.length > 180) {
+    return `${trimmed.slice(0, 64)}::${trimmed.length}::${trimmed.slice(-64)}`
+  }
+  return trimmed
+}
+
+function readDownloadedImageKeys(): string[] {
+  try {
+    if (typeof localStorage === 'undefined' || typeof localStorage.getItem !== 'function') {
+      return [...memoryDownloadedKeys]
+    }
+    const raw = localStorage.getItem(DOWNLOADED_IMAGE_IDS_STORAGE_KEY)
+    if (!raw) return [...memoryDownloadedKeys]
+    const parsed = JSON.parse(raw)
+    const fromStorage = Array.isArray(parsed)
+      ? parsed.filter((item): item is string => typeof item === 'string' && Boolean(item))
+      : []
+    const merged = Array.from(new Set([...memoryDownloadedKeys, ...fromStorage])).slice(-MAX_RECORDED_DOWNLOAD_IDS)
+    memoryDownloadedKeys = merged
+    return merged
+  } catch {
+    return [...memoryDownloadedKeys]
+  }
+}
+
+export function hasDownloadedImage(imageIdOrUrl: string): boolean {
+  const key = normalizeDownloadHistoryKey(imageIdOrUrl)
+  if (!key) return false
+  return readDownloadedImageKeys().includes(key)
+}
+
+export function recordDownloadedImage(imageIdOrUrl: string): void {
+  const key = normalizeDownloadHistoryKey(imageIdOrUrl)
+  if (!key) return
+  const current = readDownloadedImageKeys().filter((k) => k !== key)
+  current.push(key)
+  const bounded = current.slice(-MAX_RECORDED_DOWNLOAD_IDS)
+  memoryDownloadedKeys = bounded
+  try {
+    if (typeof localStorage !== 'undefined' && typeof localStorage.setItem === 'function') {
+      localStorage.setItem(DOWNLOADED_IMAGE_IDS_STORAGE_KEY, JSON.stringify(bounded))
+    }
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function clearDownloadedImagesHistory(): void {
+  memoryDownloadedKeys = []
+  try {
+    if (typeof localStorage !== 'undefined' && typeof localStorage.removeItem === 'function') {
+      localStorage.removeItem(DOWNLOADED_IMAGE_IDS_STORAGE_KEY)
+    }
+  } catch {
+    // ignore
+  }
+}
+
+export async function confirmDuplicateImageDownload(
+  imageIds: string[],
+  opts?: { confirmDuplicate?: boolean },
+): Promise<boolean> {
+  if (opts?.confirmDuplicate === false) return true
+  const duplicateIds = imageIds.filter((id) => hasDownloadedImage(id))
+  if (duplicateIds.length === 0) return true
+
+  const hasMountedUi =
+    opts?.confirmDuplicate === true ||
+    (typeof document !== 'undefined' && (document.body?.children?.length ?? 0) > 0)
+  if (!hasMountedUi) return true
+
+  const message =
+    imageIds.length === 1
+      ? '该图片已保存过，是否再次下载保存？'
+      : duplicateIds.length === imageIds.length
+        ? `所选 ${imageIds.length} 张图片均已保存过，是否再次下载保存？`
+        : `所选 ${imageIds.length} 张图片中有 ${duplicateIds.length} 张已保存过，是否继续下载？`
+
+  return new Promise<boolean>((resolve) => {
+    let settled = false
+    let unsubscribe: (() => void) | null = null
+    const finish = (confirmed: boolean) => {
+      if (settled) return
+      settled = true
+      if (unsubscribe) {
+        unsubscribe()
+        unsubscribe = null
+      }
+      resolve(confirmed)
+    }
+
+    useStore.getState().setConfirmDialog({
+      title: '重复下载提醒',
+      message,
+      icon: 'info',
+      confirmText: '再次下载',
+      cancelText: '取消',
+      action: () => finish(true),
+      cancelAction: () => finish(false),
+    })
+
+    unsubscribe = useStore.subscribe((state) => {
+      if (!state.confirmDialog) {
+        finish(false)
+      }
+    })
+  })
+}
 
 export interface DownloadImagesResult {
   successCount: number
@@ -58,6 +175,8 @@ export interface DownloadImagesOptions {
   onProgress?: (done: number, total: number) => void
   /** Lightroom Classic 文件命名上下文（拍摄时间、标题、相机/模型、起始偏移等） */
   namingContext?: Partial<LightroomNamingContext>
+  /** 是否在检测到已保存图片时弹出微信式重复下载确认弹窗 */
+  confirmDuplicate?: boolean
 }
 
 const inFlightDownloads = new Map<string, Promise<DownloadImagesResult>>()
@@ -73,6 +192,11 @@ export async function downloadImageIds(imageIds: string[], fileNameBase = 'image
   }
 
   const runPromise = (async (): Promise<DownloadImagesResult> => {
+    const confirmed = await confirmDuplicateImageDownload(imageIds, opts)
+    if (!confirmed) {
+      return { successCount: 0, failCount: 0, canceled: true }
+    }
+
     let successCount = 0
     let failCount = 0
     let skippedCount = 0
@@ -122,10 +246,12 @@ export async function downloadImageIds(imageIds: string[], fileNameBase = 'image
           if (saved === '__SKIPPED__') {
             skippedCount++
             if (isTauri && targetDir) location = targetDir.path
+            recordDownloadedImage(imageIds[index])
             opts?.onProgress?.(index + 1, imageIds.length)
             continue
           }
           if (isTauri) location = targetDir?.path ?? saved
+          recordDownloadedImage(imageIds[index])
           successCount++
           if (multiple && !targetDir) await delay(100)
         } catch (err) {

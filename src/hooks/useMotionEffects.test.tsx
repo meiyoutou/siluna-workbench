@@ -108,4 +108,24 @@ describe('useMotionEffects (Donglang UI motion system)', () => {
     triggerElementShake(div)
     expect(div.classList.contains('siluna-shake')).toBe(true)
   })
+
+  it('supports uploading, selecting, and deleting custom app icons in appIcons.ts', async () => {
+    const {
+      addCustomAppIcon,
+      getAppIconPreset,
+      getCustomAppIcons,
+      normalizeAppIconId,
+      removeCustomAppIcon,
+      DEFAULT_APP_ICON_ID,
+    } = await import('../lib/appIcons')
+    const created = addCustomAppIcon('我的专属印章.png', 'data:image/png;base64,iVBORw0KGgo=')
+    expect(created.id.startsWith('custom:')).toBe(true)
+    expect(created.name).toBe('我的专属印章')
+    expect(getCustomAppIcons().some((i) => i.id === created.id)).toBe(true)
+    expect(normalizeAppIconId(created.id)).toBe(created.id)
+    expect(getAppIconPreset(created.id).src).toBe('data:image/png;base64,iVBORw0KGgo=')
+
+    removeCustomAppIcon(created.id)
+    expect(normalizeAppIconId(created.id)).toBe(DEFAULT_APP_ICON_ID)
+  })
 })

@@ -1,4 +1,4 @@
-export type AppIconId =
+export type BuiltinAppIconId =
   | 'cinnabar'
   | 'black'
   | 'ivory'
@@ -11,12 +11,22 @@ export type AppIconId =
   | 'legacy-scroll'
   | 'legacy-p'
 
+export type CustomAppIconId = `custom:${string}`
+export type AppIconId = BuiltinAppIconId | CustomAppIconId
+
+export interface CustomAppIconItem {
+  id: CustomAppIconId
+  name: string
+  dataUrl: string
+  createdAt: number
+}
+
 export interface AppIconPreset {
   id: AppIconId
   name: string
   subtitle: string
   badge?: string
-  group: 'calligraphy' | 'history'
+  group: 'calligraphy' | 'history' | 'custom'
   src: string
   svgSrc?: string
   /** 图标本体是否为透明底飞白字纹 */
@@ -27,6 +37,109 @@ export interface AppIconPreset {
 }
 
 export const DEFAULT_APP_ICON_ID: AppIconId = 'cinnabar'
+const CUSTOM_APP_ICONS_STORAGE_KEY = 'siluna_custom_app_icons_v1'
+const MAX_CUSTOM_APP_ICONS = 24
+let memoryCustomAppIcons: CustomAppIconItem[] = []
+
+export function getCustomAppIcons(): CustomAppIconItem[] {
+  try {
+    if (typeof localStorage === 'undefined' || typeof localStorage.getItem !== 'function') {
+      return [...memoryCustomAppIcons]
+    }
+    const raw = localStorage.getItem(CUSTOM_APP_ICONS_STORAGE_KEY)
+    if (!raw) return [...memoryCustomAppIcons]
+    const parsed = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return [...memoryCustomAppIcons]
+    const valid = parsed.filter(
+      (item): item is CustomAppIconItem =>
+        Boolean(item) &&
+        typeof item === 'object' &&
+        typeof item.id === 'string' &&
+        item.id.startsWith('custom:') &&
+        typeof item.dataUrl === 'string' &&
+        item.dataUrl.startsWith('data:image/'),
+    )
+    memoryCustomAppIcons = valid
+    return valid
+  } catch {
+    return [...memoryCustomAppIcons]
+  }
+}
+
+function writeCustomAppIcons(items: CustomAppIconItem[]): void {
+  const bounded = items.slice(0, MAX_CUSTOM_APP_ICONS)
+  memoryCustomAppIcons = bounded
+  try {
+    if (typeof localStorage === 'undefined' || typeof localStorage.setItem !== 'function') return
+    localStorage.setItem(
+      CUSTOM_APP_ICONS_STORAGE_KEY,
+      JSON.stringify(bounded),
+    )
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function addCustomAppIcon(name: string, dataUrl: string): CustomAppIconItem {
+  const cleanName = (name || '自定义图标').replace(/\.[^.]+$/, '').trim().slice(0, 24) || '自定义图标'
+  const item: CustomAppIconItem = {
+    id: `custom:${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+    name: cleanName,
+    dataUrl,
+    createdAt: Date.now(),
+  }
+  const next = [item, ...getCustomAppIcons()].slice(0, MAX_CUSTOM_APP_ICONS)
+  writeCustomAppIcons(next)
+  return item
+}
+
+export function removeCustomAppIcon(id: string): CustomAppIconItem[] {
+  const next = getCustomAppIcons().filter((item) => item.id !== id)
+  writeCustomAppIcons(next)
+  return next
+}
+
+export async function compressCustomAppIconFile(
+  file: File,
+  maxSide = 160,
+): Promise<{ name: string; dataUrl: string }> {
+  const rawDataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result || ''))
+    reader.onerror = () => reject(new Error('读取图标文件失败'))
+    reader.readAsDataURL(file)
+  })
+  if (typeof document === 'undefined') {
+    return { name: file.name, dataUrl: rawDataUrl }
+  }
+  return new Promise((resolve) => {
+    const img = new Image()
+    img.onload = () => {
+      try {
+        const w = img.naturalWidth || img.width || maxSide
+        const h = img.naturalHeight || img.height || maxSide
+        const scale = Math.min(1, maxSide / Math.max(w, h))
+        const targetW = Math.max(1, Math.round(w * scale))
+        const targetH = Math.max(1, Math.round(h * scale))
+        const canvas = document.createElement('canvas')
+        canvas.width = targetW
+        canvas.height = targetH
+        const ctx = canvas.getContext('2d')
+        if (!ctx) {
+          resolve({ name: file.name, dataUrl: rawDataUrl })
+          return
+        }
+        ctx.drawImage(img, 0, 0, targetW, targetH)
+        const compressed = canvas.toDataURL('image/png')
+        resolve({ name: file.name, dataUrl: compressed || rawDataUrl })
+      } catch {
+        resolve({ name: file.name, dataUrl: rawDataUrl })
+      }
+    }
+    img.onerror = () => resolve({ name: file.name, dataUrl: rawDataUrl })
+    img.src = rawDataUrl
+  })
+}
 
 export const APP_ICON_PRESETS: readonly AppIconPreset[] = [
   {
@@ -157,14 +270,34 @@ export const APP_ICON_PRESETS: readonly AppIconPreset[] = [
 const VALID_APP_ICON_IDS = new Set<AppIconId>(APP_ICON_PRESETS.map((item) => item.id))
 
 export function normalizeAppIconId(value: unknown): AppIconId {
-  if (typeof value === 'string' && VALID_APP_ICON_IDS.has(value as AppIconId)) {
-    return value as AppIconId
+  if (typeof value === 'string') {
+    if (VALID_APP_ICON_IDS.has(value as AppIconId)) {
+      return value as AppIconId
+    }
+    if (value.startsWith('custom:') && getCustomAppIcons().some((item) => item.id === value)) {
+      return value as CustomAppIconId
+    }
   }
   return DEFAULT_APP_ICON_ID
 }
 
 export function getAppIconPreset(id?: string | null): AppIconPreset {
   const normalized = normalizeAppIconId(id)
+  if (normalized.startsWith('custom:')) {
+    const customItem = getCustomAppIcons().find((item) => item.id === normalized)
+    if (customItem) {
+      return {
+        id: customItem.id,
+        name: customItem.name,
+        subtitle: '自定义上传图标',
+        badge: '自定义',
+        group: 'custom',
+        src: customItem.dataUrl,
+        previewBgClass: 'bg-slate-100/80 dark:bg-white/[0.05] ring-1 ring-black/5 dark:ring-white/10',
+        accentHex: '#18181B',
+      }
+    }
+  }
   return APP_ICON_PRESETS.find((item) => item.id === normalized) ?? APP_ICON_PRESETS[0]
 }
 

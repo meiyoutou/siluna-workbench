@@ -168,7 +168,7 @@ export const BeginnerGuideModal: React.FC<BeginnerGuideModalProps> = ({
     >
       <div
         ref={cardRef}
-        className="pointer-events-auto w-full max-w-[680px] max-h-[82dvh] rounded-3xl bg-white dark:bg-[#141620] border border-black/[0.08] dark:border-white/[0.12] shadow-[0_24px_70px_rgba(15,23,42,0.35)] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+        className="siluna-modal-spring pointer-events-auto w-full max-w-[680px] max-h-[82dvh] rounded-3xl bg-white dark:bg-[#141620] border border-black/[0.08] dark:border-white/[0.12] shadow-[0_24px_70px_rgba(15,23,42,0.35)] flex flex-col overflow-hidden"
       >
         {/* Top Header */}
         <div className="px-5 py-4 border-b border-black/[0.06] dark:border-white/[0.07] flex items-center justify-between gap-3 shrink-0">

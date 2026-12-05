@@ -9,13 +9,16 @@ vi.mock('./saveFile', () => save)
 vi.mock('./imageCache', () => cache)
 vi.mock('./dataOperations', () => ({ trackDataTransfer: (fn: () => Promise<unknown>) => fn() }))
 
-import { downloadImageEntriesAsZip, downloadImageIds } from './downloadImages'
+import { clearDownloadedImagesHistory, downloadImageEntriesAsZip, downloadImageIds, hasDownloadedImage } from './downloadImages'
+import { useStore } from '../store'
 
 const pngBlob = () => new Blob(['x'], { type: 'image/png' })
 
 describe('downloadImageIds', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    clearDownloadedImagesHistory()
+    useStore.getState().setConfirmDialog(null)
     platform.isTauri = true
     platform.apiFetch.mockImplementation(async () => ({ ok: true, blob: async () => pngBlob() }))
     cache.ensureImageCached.mockImplementation(async (id: string) => `data:image/png;base64,${id}`)
@@ -95,6 +98,34 @@ describe('downloadImageIds', () => {
     save.saveFile.mockResolvedValue('a.png')
     await downloadImageIds(['a', 'b'], 'batch')
     expect(save.pickSaveDir).not.toHaveBeenCalled()
+    expect(save.saveFile).toHaveBeenCalledTimes(2)
+  })
+
+  it('已保存过的图片再次下载时弹出微信式重复下载确认，可取消或确认再次下载', async () => {
+    save.saveFile.mockResolvedValue('D:\\out\\a.png')
+    await downloadImageIds(['dup-img'], 'first', null, { confirmDuplicate: true })
+    expect(hasDownloadedImage('dup-img')).toBe(true)
+    expect(save.saveFile).toHaveBeenCalledTimes(1)
+
+    // 第二次下载同一张图片时弹出确认框，用户点击取消
+    const secondPromise = downloadImageIds(['dup-img'], 'second', null, { confirmDuplicate: true })
+    const dialog1 = useStore.getState().confirmDialog
+    expect(dialog1?.title).toBe('重复下载提醒')
+    expect(dialog1?.message).toContain('该图片已保存过')
+    dialog1?.cancelAction?.(false)
+    useStore.getState().setConfirmDialog(null)
+    const canceledResult = await secondPromise
+    expect(canceledResult).toEqual({ successCount: 0, failCount: 0, canceled: true })
+    expect(save.saveFile).toHaveBeenCalledTimes(1)
+
+    // 第三次下载同一张图片，用户点击“再次下载”
+    const thirdPromise = downloadImageIds(['dup-img'], 'third', null, { confirmDuplicate: true })
+    const dialog2 = useStore.getState().confirmDialog
+    expect(dialog2?.confirmText).toBe('再次下载')
+    await dialog2?.action?.(false)
+    useStore.getState().setConfirmDialog(null)
+    const confirmedResult = await thirdPromise
+    expect(confirmedResult.successCount).toBe(1)
     expect(save.saveFile).toHaveBeenCalledTimes(2)
   })
 })

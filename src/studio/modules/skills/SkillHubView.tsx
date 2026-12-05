@@ -484,7 +484,9 @@ export const SkillHubView: React.FC<SkillHubViewProps> = ({
     });
   }, [skills, activeCategory, searchQuery]);
 
-  const { scrollFadeRef: skillActionsScrollRef } = useScrollEdgeFade<HTMLDivElement>([isSidebarCollapsed]);
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const { scrollFadeRef: skillActionsScrollRef } = useScrollEdgeFade<HTMLDivElement>([isSidebarCollapsed, isSearchOpen]);
   const skillGridFlipRef = useFlipList<HTMLDivElement>([
     activeCategory,
     searchQuery,
@@ -496,7 +498,7 @@ export const SkillHubView: React.FC<SkillHubViewProps> = ({
       {/* =========================================================================
           MINIMAL TOP HEADER (Search + Pack Actions + New Skill; Responsive & Scrollable)
           ========================================================================= */}
-      <div className="px-3 sm:px-6 pt-3 sm:pt-4 pb-2.5 sm:pb-3 shrink-0 flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2.5">
+      <div className="px-3 sm:px-6 pt-3 sm:pt-4 pb-2.5 sm:pb-3 shrink-0 flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2">
         <div className="flex items-center justify-between gap-2 min-w-0">
           <div className="flex items-baseline gap-2.5 min-w-0">
             <h1 className="text-title font-bold tracking-tight text-slate-900 dark:text-white truncate">
@@ -508,33 +510,60 @@ export const SkillHubView: React.FC<SkillHubViewProps> = ({
           </div>
         </div>
 
-        {/* Right: Clean Search + Mobile/Collapsed Pack Actions + Create Skill CTA */}
+        {/* Right: Collapsible Search + Mobile/Collapsed Pack Actions + Create Skill CTA */}
         <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 w-full sm:w-auto min-w-0 max-w-full">
-          <div className="h-9 px-3 rounded-full bg-white dark:bg-[#141620] border border-black/[0.05] dark:border-white/[0.08] soft-card-shadow flex items-center gap-2 w-full sm:w-56 min-w-0">
-            <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="搜索技能标题或指令词..."
-              className="bg-transparent border-none outline-none w-full min-w-0 text-caption text-slate-800 dark:text-slate-100 placeholder-slate-400"
-            />
-            {searchQuery && (
+          {(isSearchOpen || Boolean(searchQuery)) && (
+            <div
+              data-skill-search-box
+              className="siluna-island-expand h-9 px-3 rounded-full bg-white dark:bg-[#141620] border border-black/[0.08] dark:border-white/[0.12] soft-card-shadow flex items-center gap-2 w-full sm:w-56 min-w-0"
+            >
+              <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              <input
+                ref={searchInputRef}
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onBlur={() => {
+                  if (!searchQuery.trim()) setIsSearchOpen(false);
+                }}
+                placeholder="搜索技能标题或指令词..."
+                className="bg-transparent border-none outline-none w-full min-w-0 text-caption text-slate-800 dark:text-slate-100 placeholder-slate-400"
+              />
               <button
                 type="button"
-                onClick={() => setSearchQuery('')}
-                className="text-slate-400 hover:text-slate-700 text-xs cursor-pointer shrink-0"
+                data-skill-search-close
+                aria-label="收起搜索框"
+                onClick={() => {
+                  setSearchQuery('');
+                  setIsSearchOpen(false);
+                }}
+                className="text-slate-400 hover:text-slate-700 dark:hover:text-white text-caption cursor-pointer shrink-0 px-0.5"
               >
                 ✕
               </button>
-            )}
-          </div>
+            </div>
+          )}
 
           <div
             ref={skillActionsScrollRef}
             data-skill-hub-actions
             className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar max-w-full min-w-0 touch-pan-x pb-0.5 sm:pb-0"
           >
+            {!isSearchOpen && !searchQuery && (
+              <button
+                type="button"
+                data-skill-search-toggle
+                aria-label="搜索技能"
+                title="点击展开搜索框"
+                onClick={() => {
+                  setIsSearchOpen(true);
+                  window.setTimeout(() => searchInputRef.current?.focus(), 20);
+                }}
+                className="flex h-9 w-9 rounded-full bg-white dark:bg-[#141620] border border-black/[0.06] dark:border-white/[0.1] soft-card-shadow items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black transition cursor-pointer shrink-0"
+              >
+                <Search className="w-3.5 h-3.5 stroke-[1.9]" />
+              </button>
+            )}
             {onImportSkillPack && (
               <button
                 type="button"

@@ -3,7 +3,6 @@ import { createPortal } from 'react-dom';
 import {
   AlertCircle,
   ArrowRight,
-  ChevronDown,
   Plus,
   ArrowUp,
   Check,
@@ -1145,7 +1144,6 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
                 >
                   <span className="sr-only">{params.model}</span>
                 </span>
-                <ChevronDown className="w-3 h-3 text-slate-400 stroke-[1.8]" />
               </button>
               <PopMenu open={activeDropdown === 'model'} anchorRef={modelMenuRef} width={236} onClose={() => setActiveDropdown(null)}>
                 {modelOptions.map((m) => {
@@ -1215,7 +1213,6 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
                 <span className="font-sans font-semibold tracking-tight">
                   {formatCompactSizeLabel(params.dimension)}
                 </span>
-                <ChevronDown className="w-3 h-3 text-slate-400 stroke-[1.8]" />
               </button>
               <PopMenu open={activeDropdown === 'dimension'} anchorRef={sizeMenuRef} width={180} onClose={() => setActiveDropdown(null)}>
                 {aspectRatios.map((d) => (
@@ -1271,7 +1268,6 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
                     子任务
                   </span>
                 )}
-                <ChevronDown className="w-3 h-3 text-slate-400 stroke-[1.8]" />
               </button>
               <PopMenu open={activeDropdown === 'count'} anchorRef={countMenuRef} width={200} onClose={() => setActiveDropdown(null)}>
                 <div className="space-y-2 p-1.5" onPointerDown={(e) => e.stopPropagation()}>
@@ -1337,7 +1333,6 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
               >
                 <span className="text-slate-400">质量</span>
                 <span className="font-mono">{params.quality}</span>
-                <ChevronDown className="w-3 h-3 text-slate-400 stroke-[1.8]" />
               </button>
               <PopMenu open={activeDropdown === 'quality'} anchorRef={qualityMenuRef} width={112} onClose={() => setActiveDropdown(null)}>
                 {(['auto', 'low', 'medium', 'high', 'xhigh', 'max'] as const).map((quality) => (
@@ -1374,7 +1369,6 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
                 <span className="font-mono text-caption opacity-60">
                   {params.format}
                 </span>
-                <ChevronDown className="w-3 h-3 text-slate-400 stroke-[1.8]" />
               </button>
               <PopMenu
                 open={activeDropdown === 'more'}

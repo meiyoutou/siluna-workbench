@@ -124,29 +124,37 @@ export function useGooeyTabIndicator<T extends HTMLElement = HTMLDivElement>(
     }
   }, [activeSelector])
 
-  const applyStaticBox = useCallback((box: BoxRect) => {
+  const writeStaticBox = useCallback((box: BoxRect) => {
     const drop = dropRef.current
     const anchor = anchorRef.current
     if (drop) {
-      drop.getAnimations?.().forEach((anim) => anim.cancel())
       drop.style.left = `${box.x}px`
       drop.style.top = `${box.y}px`
       drop.style.width = `${box.w}px`
       drop.style.height = `${box.h}px`
+      drop.style.borderRadius = '9999px'
       drop.style.opacity = '1'
       drop.style.transform = 'scale(1)'
     }
     if (anchor) {
-      anchor.getAnimations?.().forEach((anim) => anim.cancel())
-      const d = Math.min(box.w, box.h) * 0.72
+      const d = Math.min(box.w, box.h) * 0.78
       anchor.style.left = `${box.x + (box.w - d) / 2}px`
       anchor.style.top = `${box.y + (box.h - d) / 2}px`
       anchor.style.width = `${d}px`
       anchor.style.height = `${d}px`
+      anchor.style.borderRadius = '9999px'
       anchor.style.opacity = '0'
       anchor.style.transform = 'scale(0.2)'
     }
   }, [])
+
+  const applyStaticBox = useCallback((box: BoxRect) => {
+    const drop = dropRef.current
+    const anchor = anchorRef.current
+    drop?.getAnimations?.().forEach((anim) => anim.cancel())
+    anchor?.getAnimations?.().forEach((anim) => anim.cancel())
+    writeStaticBox(box)
+  }, [writeStaticBox])
 
   useLayoutEffect(() => {
     const container = containerRef.current
@@ -192,14 +200,21 @@ export function useGooeyTabIndicator<T extends HTMLElement = HTMLDivElement>(
       return
     }
 
-    // 小圆球直径：取胶囊高度的 84%，确保缩成圆润水滴球穿过中间区域
-    const sphereD = Math.max(14, Math.min(prevBox.h, nextBox.h, Math.min(prevBox.w, nextBox.w)) * 0.86)
+    const isHorizontal = Math.abs(dx) >= Math.abs(dy)
+    // 小圆球直径：取胶囊高度的 82%，确保原地收缩成明显的小圆球后再滑移铺开
+    const sphereD = Math.max(14, Math.min(prevBox.h, nextBox.h, Math.min(prevBox.w, nextBox.w)) * 0.82)
     const startSphereX = prevBox.x + (prevBox.w - sphereD) / 2
     const startSphereY = prevBox.y + (prevBox.h - sphereD) / 2
+    const midSphereX = (startSphereX + (nextBox.x + (nextBox.w - sphereD) / 2)) / 2
+    const midSphereY = (startSphereY + (nextBox.y + (nextBox.h - sphereD) / 2)) / 2
     const endSphereX = nextBox.x + (nextBox.w - sphereD) / 2
     const endSphereY = nextBox.y + (nextBox.h - sphereD) / 2
 
+    // 先取消上一次残留动画并将底层 style 写为目标位置，再启动本次融球动画（切勿在启动后再次 cancel！）
     drop.getAnimations?.().forEach((anim) => anim.cancel())
+    anchor?.getAnimations?.().forEach((anim) => anim.cancel())
+    writeStaticBox(nextBox)
+
     drop.animate(
       [
         {
@@ -208,38 +223,48 @@ export function useGooeyTabIndicator<T extends HTMLElement = HTMLDivElement>(
           width: `${prevBox.w}px`,
           height: `${prevBox.h}px`,
           borderRadius: '9999px',
-          transform: 'scale(1)',
+          transform: 'scale(1, 1)',
           offset: 0,
         },
         {
-          // 阶段 A：迅速聚拢收成小圆球，并向目标方向拉出液态张力
-          left: `${startSphereX + dx * 0.16}px`,
-          top: `${startSphereY + dy * 0.16}px`,
+          // 阶段 1：原地迅速聚拢收缩成小圆球
+          left: `${startSphereX}px`,
+          top: `${startSphereY}px`,
           width: `${sphereD}px`,
           height: `${sphereD}px`,
           borderRadius: '9999px',
-          transform: 'scale(0.94)',
-          offset: 0.25,
+          transform: isHorizontal ? 'scale(1.08, 0.92)' : 'scale(0.92, 1.08)',
+          offset: 0.22,
         },
         {
-          // 阶段 B：小圆球高速飞跃至目标中心附近
-          left: `${endSphereX - dx * 0.08}px`,
-          top: `${endSphereY - dy * 0.08}px`,
-          width: `${sphereD * 1.05}px`,
-          height: `${sphereD * 0.94}px`,
+          // 阶段 2：小圆球沿移动方向液态拉伸飞跃中点，与锚点球产生粘连拉丝
+          left: `${midSphereX}px`,
+          top: `${midSphereY}px`,
+          width: `${isHorizontal ? sphereD * 1.48 : sphereD * 0.86}px`,
+          height: `${isHorizontal ? sphereD * 0.84 : sphereD * 1.48}px`,
           borderRadius: '9999px',
-          transform: 'scale(1.04)',
-          offset: 0.62,
+          transform: isHorizontal ? 'scale(1.16, 0.84)' : 'scale(0.84, 1.16)',
+          offset: 0.48,
         },
         {
-          // 阶段 C：触达目标后以弹簧过冲向两侧铺开成胶囊
-          left: `${nextBox.x - 1.5}px`,
-          top: `${nextBox.y}px`,
-          width: `${nextBox.w + 3}px`,
-          height: `${nextBox.h}px`,
+          // 阶段 3：抵达目标中心收成饱满圆球
+          left: `${endSphereX}px`,
+          top: `${endSphereY}px`,
+          width: `${sphereD * 1.06}px`,
+          height: `${sphereD * 1.06}px`,
           borderRadius: '9999px',
-          transform: 'scale(1.02, 0.97)',
-          offset: 0.86,
+          transform: 'scale(1, 1)',
+          offset: 0.72,
+        },
+        {
+          // 阶段 4：从小圆球向两侧弹簧过冲铺开为目标胶囊
+          left: `${nextBox.x - (isHorizontal ? 2 : 0)}px`,
+          top: `${nextBox.y - (isHorizontal ? 0 : 1.5)}px`,
+          width: `${nextBox.w + (isHorizontal ? 4 : 0)}px`,
+          height: `${nextBox.h + (isHorizontal ? 0 : 3)}px`,
+          borderRadius: '9999px',
+          transform: isHorizontal ? 'scale(1.03, 0.96)' : 'scale(0.96, 1.03)',
+          offset: 0.88,
         },
         {
           left: `${nextBox.x}px`,
@@ -247,26 +272,24 @@ export function useGooeyTabIndicator<T extends HTMLElement = HTMLDivElement>(
           width: `${nextBox.w}px`,
           height: `${nextBox.h}px`,
           borderRadius: '9999px',
-          transform: 'scale(1)',
+          transform: 'scale(1, 1)',
           offset: 1,
         },
       ],
       {
-        duration,
+        duration: Math.max(duration, 500),
         easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
-        fill: 'forwards',
       },
     )
 
     // 驻留残影锚点球：在原位置收缩并拉丝断裂，随后在目标处汇合
     if (anchor && typeof anchor.animate === 'function') {
-      const anchorD = sphereD * 0.82
+      const anchorD = sphereD * 0.88
       const aStartX = prevBox.x + (prevBox.w - anchorD) / 2
       const aStartY = prevBox.y + (prevBox.h - anchorD) / 2
       const aEndX = nextBox.x + (nextBox.w - anchorD) / 2
       const aEndY = nextBox.y + (nextBox.h - anchorD) / 2
 
-      anchor.getAnimations?.().forEach((anim) => anim.cancel())
       anchor.style.width = `${anchorD}px`
       anchor.style.height = `${anchorD}px`
       anchor.animate(
@@ -274,63 +297,74 @@ export function useGooeyTabIndicator<T extends HTMLElement = HTMLDivElement>(
           {
             left: `${aStartX}px`,
             top: `${aStartY}px`,
-            opacity: 0.95,
-            transform: 'scale(0.95)',
+            width: `${anchorD}px`,
+            height: `${anchorD}px`,
+            opacity: 0.96,
+            transform: 'scale(1)',
             offset: 0,
           },
           {
-            left: `${aStartX + dx * 0.08}px`,
-            top: `${aStartY + dy * 0.08}px`,
-            opacity: 0.85,
-            transform: 'scale(0.52)',
-            offset: 0.32,
+            left: `${aStartX + dx * 0.16}px`,
+            top: `${aStartY + dy * 0.16}px`,
+            width: `${anchorD * 0.72}px`,
+            height: `${anchorD * 0.72}px`,
+            opacity: 0.9,
+            transform: 'scale(0.75)',
+            offset: 0.34,
           },
           {
-            left: `${aStartX + dx * 0.14}px`,
-            top: `${aStartY + dy * 0.14}px`,
-            opacity: 0,
-            transform: 'scale(0.15)',
-            offset: 0.46,
-          },
-          {
-            left: `${aEndX}px`,
-            top: `${aEndY}px`,
-            opacity: 0.75,
-            transform: 'scale(0.65)',
-            offset: 0.58,
-          },
-          {
-            left: `${aEndX}px`,
-            top: `${aEndY}px`,
+            left: `${aStartX + dx * 0.28}px`,
+            top: `${aStartY + dy * 0.28}px`,
+            width: `${anchorD * 0.35}px`,
+            height: `${anchorD * 0.35}px`,
             opacity: 0,
             transform: 'scale(0.2)',
+            offset: 0.48,
+          },
+          {
+            left: `${aEndX - dx * 0.12}px`,
+            top: `${aEndY - dy * 0.12}px`,
+            width: `${anchorD * 0.78}px`,
+            height: `${anchorD * 0.78}px`,
+            opacity: 0.88,
+            transform: 'scale(0.82)',
+            offset: 0.64,
+          },
+          {
+            left: `${aEndX}px`,
+            top: `${aEndY}px`,
+            width: `${anchorD}px`,
+            height: `${anchorD}px`,
+            opacity: 0,
+            transform: 'scale(0.25)',
             offset: 1,
           },
         ],
         {
-          duration,
+          duration: Math.max(duration, 500),
           easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
-          fill: 'forwards',
         },
       )
     }
-
-    applyStaticBox(nextBox)
-  }, [activeKey, applyStaticBox, duration, measureActiveBox])
+  }, [activeKey, applyStaticBox, duration, measureActiveBox, variant, writeStaticBox])
 
   useEffect(() => {
     const container = containerRef.current
     if (!container || typeof ResizeObserver === 'undefined') return
     const sync = () => {
+      const drop = dropRef.current
+      if (drop?.getAnimations?.().some((anim) => anim.playState === 'running')) {
+        return
+      }
       const box = measureActiveBox()
       if (!box) return
       prevBoxRef.current = box
-      applyStaticBox(box)
+      writeStaticBox(box)
     }
     const ro = new ResizeObserver(sync)
     ro.observe(container)
     return () => ro.disconnect()
-  }, [applyStaticBox, measureActiveBox])
+  }, [measureActiveBox, writeStaticBox])
 
   const layer = (
     <div

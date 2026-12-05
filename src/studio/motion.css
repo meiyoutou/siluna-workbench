@@ -298,6 +298,28 @@ html.dark [data-gooey-host][data-gooey-ready="true"][data-gooey-host-variant="li
 /* ============================================================================
  * #8 & #16 modal-dialog / present-sheet / slide-panel · 弹窗、底栏抽屉与侧栏滑入
  * ============================================================================ */
+@keyframes siluna-modal-spring-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0) scale(0.88);
+  }
+  70% {
+    opacity: 1;
+    transform: translate3d(0, -3px, 0) scale(1.018);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.siluna-modal-spring,
+.animate-modal-in,
+.animate-confirm-in,
+.animate-zoom-in {
+  animation: siluna-modal-spring-in 380ms var(--ease-spring-snappy) both;
+}
+
 @keyframes siluna-sheet-up {
   from {
     opacity: 0;
@@ -326,6 +348,34 @@ html.dark [data-gooey-host][data-gooey-ready="true"][data-gooey-host-variant="li
 
 .siluna-slide-panel {
   animation: siluna-slide-panel-left 300ms var(--ease-drawer-ios) both;
+}
+
+/* ============================================================================
+ * #6 focus-glow · 输入框聚焦流光反馈
+ * ============================================================================ */
+@keyframes siluna-focus-shimmer {
+  0% {
+    box-shadow:
+      0 0 0 1.5px rgba(59, 130, 246, 0.42),
+      0 10px 30px -6px rgba(59, 130, 246, 0.16),
+      0 0 18px -4px rgba(168, 85, 247, 0.18);
+  }
+  50% {
+    box-shadow:
+      0 0 0 2px rgba(139, 92, 246, 0.52),
+      0 12px 34px -6px rgba(139, 92, 246, 0.22),
+      0 0 22px -2px rgba(56, 189, 248, 0.24);
+  }
+  100% {
+    box-shadow:
+      0 0 0 1.5px rgba(56, 189, 248, 0.45),
+      0 10px 30px -6px rgba(56, 189, 248, 0.18),
+      0 0 18px -4px rgba(59, 130, 246, 0.2);
+  }
+}
+
+.siluna-focus-glow {
+  animation: siluna-focus-shimmer 3.2s ease-in-out infinite alternate;
 }
 
 /* ============================================================================
@@ -374,13 +424,13 @@ html.dark .siluna-liquid-glass {
 
 @keyframes siluna-aura-breathe {
   0% {
-    transform: translate3d(-50%, -50%, 0) scale(1) rotate(0deg);
+    transform: translate3d(-50%, -50%, 0) scale(1);
   }
   50% {
-    transform: translate3d(-47%, -53%, 0) scale(1.08, 0.95) rotate(4deg);
+    transform: translate3d(-48%, -52%, 0) scale(1.06, 0.96);
   }
   100% {
-    transform: translate3d(-52%, -48%, 0) scale(0.96, 1.06) rotate(-4deg);
+    transform: translate3d(-52%, -48%, 0) scale(0.96, 1.05);
   }
 }
 
@@ -518,8 +568,10 @@ html.dark .siluna-liquid-glass {
   .siluna-dynamic-island,
   .siluna-island-expand,
   .siluna-toast-card,
+  .siluna-modal-spring,
   .siluna-present-sheet,
   .siluna-slide-panel,
+  .siluna-focus-glow,
   .siluna-shake,
   .siluna-diffused-aura,
   .siluna-stagger-item,

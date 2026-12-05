@@ -535,20 +535,20 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
         </div>
       )}
 
-      {/* 2. 2×2 宽幅账单核心指标卡（杜绝标题与按钮竖排挤字） */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      {/* 2. 2×2 账单核心指标卡（移动端与桌面端均保持两两并列排布） */}
+      <div data-billing-summary-grid className="grid grid-cols-2 gap-2.5 sm:gap-3">
         {/* 卡片 A：剩余可调用费用 */}
         <div
           data-billing-remote-card
           data-highlighted={billingTourStep === 1 ? 'true' : 'false'}
-          className={`rounded-2xl p-3.5 shadow-2xs flex flex-col justify-between gap-1.5 transition-all ${
+          className={`min-w-0 rounded-2xl p-3 sm:p-3.5 shadow-2xs flex flex-col justify-between gap-1.5 transition-all ${
             billingTourStep === 1
               ? 'border-2 border-amber-500 ring-4 ring-amber-500/25 bg-amber-500/[0.06] dark:border-amber-400 dark:bg-amber-500/[0.1]'
               : 'border border-black/[0.06] bg-white dark:border-white/[0.07] dark:bg-[#181b26]'
           }`}
         >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-micro font-semibold text-slate-400 whitespace-nowrap">
+          <div className="flex items-center justify-between gap-1.5 min-w-0">
+            <span className="text-micro font-semibold text-slate-400 truncate">
               剩余可调用额度
             </span>
             <button
@@ -557,17 +557,17 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
               onClick={() => void handleProbeRemote()}
               disabled={isProbingBalance}
               title="从远端网关同步实时余额并自动拉取模型实际单价"
-              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-micro font-semibold transition cursor-pointer disabled:opacity-50 shrink-0 whitespace-nowrap ${
+              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-micro font-semibold transition cursor-pointer disabled:opacity-50 shrink-0 whitespace-nowrap ${
                 billingTourStep === 1
                   ? 'bg-amber-500 text-slate-950 ring-2 ring-amber-500/40 hover:bg-amber-400 font-bold'
                   : 'bg-black/[0.05] text-slate-700 hover:bg-black hover:text-white dark:bg-white/[0.08] dark:text-slate-200 dark:hover:bg-white dark:hover:text-black'
               }`}
             >
               <RefreshCw className={`w-2.5 h-2.5 shrink-0 ${isProbingBalance ? 'animate-spin' : ''}`} />
-              <span>{isProbingBalance ? '同步中…' : '查远端'}</span>
+              <span>{isProbingBalance ? '同步中' : '查远端'}</span>
             </button>
           </div>
-          <div className="font-mono text-title font-bold text-slate-900 dark:text-white tabular-nums">
+          <div className="font-mono text-body sm:text-title font-bold text-slate-900 dark:text-white tabular-nums truncate">
             {summary.remainingUsd !== null ? (
               <OdometerText text={formatCurrencyAmount(summary.remainingUsd, config)} />
             ) : remoteSnap?.unlimited ? (
@@ -576,52 +576,52 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
               '未设预算'
             )}
           </div>
-          <div className="text-micro text-slate-400">
+          <div className="text-micro text-slate-400 line-clamp-2 leading-snug">
             {summary.estimatedRemainingImages !== null
-              ? `按当前单价约可继续生成 ${summary.estimatedRemainingImages} 张图`
+              ? `按当前单价约可生图 ${summary.estimatedRemainingImages} 张`
               : remoteSnap?.unlimited && typeof remoteSnap.usedUsd === 'number'
-                ? `远端累计已用 ${formatCurrencyAmount(remoteSnap.usedUsd, config)} · 令牌不限总额`
-                : '点右上角「查远端」同步余额与单价，或下方设总额度'}
+                ? `远端累计已用 ${formatCurrencyAmount(remoteSnap.usedUsd, config)}`
+                : '点「查远端」同步或下方设总额度'}
           </div>
         </div>
 
         {/* 卡片 B：累计已成功扣费 & 成功率 */}
-        <div className="rounded-2xl border border-black/[0.06] bg-white p-3.5 shadow-2xs dark:border-white/[0.07] dark:bg-[#181b26] flex flex-col justify-between gap-1.5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-micro font-semibold text-slate-400 whitespace-nowrap">
+        <div className="min-w-0 rounded-2xl border border-black/[0.06] bg-white p-3 sm:p-3.5 shadow-2xs dark:border-white/[0.07] dark:bg-[#181b26] flex flex-col justify-between gap-1.5">
+          <div className="flex items-center justify-between gap-1.5 min-w-0">
+            <span className="text-micro font-semibold text-slate-400 truncate">
               累计已成功扣费
             </span>
-            <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 font-mono text-micro font-semibold text-emerald-700 dark:text-emerald-300 shrink-0 whitespace-nowrap">
-              成功率 {summary.successRate}%
+            <span className="rounded-full bg-emerald-500/10 px-1.5 py-0.5 font-mono text-micro font-semibold text-emerald-700 dark:text-emerald-300 shrink-0 whitespace-nowrap">
+              {summary.successRate}%
             </span>
           </div>
-          <div className="font-mono text-title font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
+          <div className="font-mono text-body sm:text-title font-bold text-emerald-600 dark:text-emerald-400 tabular-nums truncate">
             <OdometerText text={formatCurrencyAmount(summary.totalSpentUsd, config)} />
           </div>
-          <div className="text-micro text-slate-400">
-            累计成图 {summary.totalImageCount} 张 · 失败 {summary.totalFailedTasks} 次不计费
+          <div className="text-micro text-slate-400 line-clamp-2 leading-snug">
+            成图 {summary.totalImageCount} 张 · 失败 {summary.totalFailedTasks} 次不计费
           </div>
         </div>
 
         {/* 卡片 C：今日已成功扣费 */}
-        <div className="rounded-2xl border border-black/[0.06] bg-white p-3.5 shadow-2xs dark:border-white/[0.07] dark:bg-[#181b26] flex flex-col justify-between gap-1.5">
-          <span className="text-micro font-semibold text-slate-400">今日已成功扣费</span>
-          <div className="font-mono text-title font-bold text-slate-900 dark:text-white tabular-nums">
+        <div className="min-w-0 rounded-2xl border border-black/[0.06] bg-white p-3 sm:p-3.5 shadow-2xs dark:border-white/[0.07] dark:bg-[#181b26] flex flex-col justify-between gap-1.5">
+          <span className="text-micro font-semibold text-slate-400 truncate">今日已成功扣费</span>
+          <div className="font-mono text-body sm:text-title font-bold text-slate-900 dark:text-white tabular-nums truncate">
             <OdometerText text={formatCurrencyAmount(summary.todaySpentUsd, config)} />
           </div>
-          <div className="text-micro text-slate-400">
-            今日成功 {summary.todayTaskCount} 次 · 出图 {summary.todayImageCount} 张
+          <div className="text-micro text-slate-400 line-clamp-2 leading-snug">
+            今日 {summary.todayTaskCount} 次 · 出图 {summary.todayImageCount} 张
           </div>
         </div>
 
         {/* 卡片 D：本月已成功扣费 */}
-        <div className="rounded-2xl border border-black/[0.06] bg-white p-3.5 shadow-2xs dark:border-white/[0.07] dark:bg-[#181b26] flex flex-col justify-between gap-1.5">
-          <span className="text-micro font-semibold text-slate-400">本月已成功扣费</span>
-          <div className="font-mono text-title font-bold text-slate-900 dark:text-white tabular-nums">
+        <div className="min-w-0 rounded-2xl border border-black/[0.06] bg-white p-3 sm:p-3.5 shadow-2xs dark:border-white/[0.07] dark:bg-[#181b26] flex flex-col justify-between gap-1.5">
+          <span className="text-micro font-semibold text-slate-400 truncate">本月已成功扣费</span>
+          <div className="font-mono text-body sm:text-title font-bold text-slate-900 dark:text-white tabular-nums truncate">
             <OdometerText text={formatCurrencyAmount(summary.monthSpentUsd, config)} />
           </div>
-          <div className="text-micro text-slate-400">
-            本月成功 {summary.monthTaskCount} 次 · 出图 {summary.monthImageCount} 张
+          <div className="text-micro text-slate-400 line-clamp-2 leading-snug">
+            本月 {summary.monthTaskCount} 次 · 出图 {summary.monthImageCount} 张
           </div>
         </div>
       </div>
@@ -721,13 +721,13 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
           {/* 设置配置可用总额度 */}
-          <div className="flex flex-col gap-1">
+          <div className="flex flex-col gap-1 min-w-0">
             <label className="text-micro text-slate-500 dark:text-slate-400 truncate">
-              「{targetProfile?.name || '当前配置'}」可用总额度（{symbol}）
+              「{targetProfile?.name || '当前配置'}」总额度（{symbol}）
             </label>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
               <input
                 type="number"
                 step="0.01"
@@ -735,24 +735,24 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
                 value={budgetDraft}
                 onChange={(e) => setBudgetDraft(e.target.value)}
                 placeholder="例如 50.00"
-                className="h-8 flex-1 min-w-0 rounded-xl border border-black/[0.08] bg-[#f8f9fb] px-3 text-caption font-mono text-slate-800 outline-none focus:border-black dark:border-white/[0.1] dark:bg-[#11131b] dark:text-slate-100 dark:focus:border-white"
+                className="h-8 flex-1 min-w-0 rounded-xl border border-black/[0.08] bg-[#f8f9fb] px-2.5 text-caption font-mono text-slate-800 outline-none focus:border-black dark:border-white/[0.1] dark:bg-[#11131b] dark:text-slate-100 dark:focus:border-white"
               />
               <button
                 type="button"
                 onClick={handleSaveBudget}
-                className="h-8 shrink-0 rounded-xl bg-black px-3 text-micro font-semibold text-white hover:opacity-90 dark:bg-white dark:text-black cursor-pointer whitespace-nowrap"
+                className="h-8 shrink-0 rounded-xl bg-black px-2.5 text-micro font-semibold text-white hover:opacity-90 dark:bg-white dark:text-black cursor-pointer whitespace-nowrap"
               >
-                保存额度
+                保存
               </button>
             </div>
           </div>
 
           {/* 当前模型单张生图扣费单价 */}
-          <div className="flex flex-col gap-1">
+          <div className="flex flex-col gap-1 min-w-0">
             <label className="text-micro text-slate-500 dark:text-slate-400 truncate">
-              当前模型单价（{symbol}/张，点「查远端」可自动拉取）
+              模型单价（{symbol}/张）
             </label>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
               <input
                 type="number"
                 step="0.001"
@@ -760,15 +760,15 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
                 data-model-unit-price-input
                 value={customUnitDraft}
                 onChange={(e) => setCustomUnitDraft(e.target.value)}
-                placeholder={currentUnitFormatted ? `当前 ${currentUnitFormatted}` : '未获取单价，请查远端或手动输入'}
-                className="h-8 flex-1 min-w-0 rounded-xl border border-black/[0.08] bg-[#f8f9fb] px-3 text-caption font-mono text-slate-800 outline-none focus:border-black dark:border-white/[0.1] dark:bg-[#11131b] dark:text-slate-100 dark:focus:border-white"
+                placeholder={currentUnitFormatted ? `当前 ${currentUnitFormatted}` : '查远端或手填'}
+                className="h-8 flex-1 min-w-0 rounded-xl border border-black/[0.08] bg-[#f8f9fb] px-2.5 text-caption font-mono text-slate-800 outline-none focus:border-black dark:border-white/[0.1] dark:bg-[#11131b] dark:text-slate-100 dark:focus:border-white"
               />
               <button
                 type="button"
                 onClick={handleSaveCustomUnitPrice}
-                className="h-8 shrink-0 rounded-xl border border-black/[0.1] bg-white px-3 text-micro font-semibold text-slate-700 hover:bg-black hover:text-white dark:border-white/[0.12] dark:bg-[#1a1d2a] dark:text-slate-200 dark:hover:bg-white dark:hover:text-black transition cursor-pointer whitespace-nowrap"
+                className="h-8 shrink-0 rounded-xl border border-black/[0.1] bg-white px-2.5 text-micro font-semibold text-slate-700 hover:bg-black hover:text-white dark:border-white/[0.12] dark:bg-[#1a1d2a] dark:text-slate-200 dark:hover:bg-white dark:hover:text-black transition cursor-pointer whitespace-nowrap"
               >
-                应用单价
+                应用
               </button>
             </div>
           </div>
@@ -900,23 +900,26 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
           </div>
         </div>
 
-        {filteredRecords.length === 0 ? (
-          <div className="py-10 px-4 text-center space-y-1">
-            <Wallet className="w-6 h-6 mx-auto text-slate-300 dark:text-slate-600" />
-            <div className="text-caption font-medium text-slate-500 dark:text-slate-400">
-              {summary.records.length === 0
-                ? '暂无已成功扣费的生图记录'
-                : '当前筛选条件下没有匹配的扣费流水'}
+        <div
+          data-billing-ledger-scroll
+          className="h-[220px] sm:h-[260px] overflow-y-auto overscroll-y-contain touch-pan-y divide-y divide-black/[0.04] dark:divide-white/[0.05]"
+        >
+          {filteredRecords.length === 0 ? (
+            <div className="h-full px-4 flex flex-col items-center justify-center text-center space-y-1">
+              <Wallet className="w-6 h-6 mx-auto text-slate-300 dark:text-slate-600" />
+              <div className="text-caption font-medium text-slate-500 dark:text-slate-400">
+                {summary.records.length === 0
+                  ? '暂无已成功扣费的生图记录'
+                  : '当前筛选条件下没有匹配的扣费流水'}
+              </div>
+              <div className="text-micro text-slate-400">
+                {summary.records.length === 0
+                  ? '当任务成功生成图片后，将在此自动记录每次调用的模型、张数与实扣金额（固定高度可上下滚动查看）'
+                  : '可点击上方「全部时间 / 全部模型」或清空搜索词查看全部流水'}
+              </div>
             </div>
-            <div className="text-micro text-slate-400">
-              {summary.records.length === 0
-                ? '当任务成功生成图片后，将在此自动记录每次调用的模型、张数与实扣金额'
-                : '可点击上方「全部时间 / 全部模型」或清空搜索词查看全部流水'}
-            </div>
-          </div>
-        ) : (
-          <div className="max-h-[260px] overflow-y-auto divide-y divide-black/[0.04] dark:divide-white/[0.05]">
-            {filteredRecords.slice(0, 100).map((item) => {
+          ) : (
+            filteredRecords.slice(0, 100).map((item) => {
               const thumbUrl = item.firstImageId ? getCachedImage(item.firstImageId) : undefined
               const costFormatted = formatCurrencyAmount(item.costUsd, config, { precision: 3 })
               const timeStr = new Date(item.createdAt).toLocaleString('zh-CN', {
@@ -983,9 +986,9 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
                   </div>
                 </div>
               )
-            })}
-          </div>
-        )}
+            })
+          )}
+        </div>
       </div>
     </div>
   )

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { AlertCircle, ArrowRight, ArrowUp, BookmarkPlus, Check, ChevronDown, Image as ImageIcon, Plus, RotateCcw, Sparkles, Trash2, Upload, X } from 'lucide-react'
+import { AlertCircle, ArrowRight, ArrowUp, BookmarkPlus, Check, Image as ImageIcon, Plus, RotateCcw, Sparkles, Trash2, Upload, X } from 'lucide-react'
 import { useCloseOnEscape } from '../../hooks/useCloseOnEscape'
 import {
   triggerElementShake,
@@ -554,7 +554,7 @@ export function HomeHubView({
         <div
           data-home-bg-layer
           data-bg-preset={homeBgPreset}
-          className={`siluna-diffused-aura pointer-events-none ${
+          className={`pointer-events-none ${
             settings.homeBgTransparentBars ? 'fixed inset-0' : 'absolute inset-0'
           } z-0 overflow-hidden transition-all duration-300`}
         >
@@ -587,7 +587,7 @@ export function HomeHubView({
         </div>
       )}
 
-      <div data-home-glow className="pointer-events-none absolute left-1/2 top-1/3 h-[340px] w-[720px] max-w-full -translate-x-1/2 -translate-y-1/2 rounded-full bg-gradient-to-tr from-slate-400/[0.07] via-slate-300/[0.04] to-transparent blur-3xl" />
+      <div data-home-glow className="siluna-diffused-aura pointer-events-none absolute left-1/2 top-1/3 h-[340px] w-[720px] max-w-full -translate-x-1/2 -translate-y-1/2 rounded-full bg-gradient-to-tr from-slate-400/[0.07] via-slate-300/[0.04] to-transparent blur-3xl" />
 
       {/* 右上角：首页背景与毛玻璃设置入口（纯图标按钮，横竖屏均不显示文字） */}
       <div
@@ -657,7 +657,10 @@ export function HomeHubView({
               )}
             </div>
 
-            <div className="grid grid-cols-3 gap-2">
+            <div
+              data-home-bg-grid-scroll
+              className="grid grid-cols-3 content-start gap-2 h-[168px] overflow-y-auto overscroll-y-contain touch-pan-y pr-1"
+            >
               {HOME_BG_PRESETS.map((preset) => {
                 const selected = homeBgPreset === preset.id
                 return (
@@ -1033,7 +1036,7 @@ export function HomeHubView({
               : 'bg-white dark:bg-[#141620]'
           } ${
             focused
-              ? 'scale-[1.006] border-black/15 shadow-[0_20px_48px_rgba(15,23,42,0.13)] ring-2 ring-black/[0.03] dark:border-white/20 dark:ring-white/[0.04]'
+              ? 'siluna-focus-glow scale-[1.006] border-black/15 shadow-[0_20px_48px_rgba(15,23,42,0.13)] ring-2 ring-black/[0.03] dark:border-white/20 dark:ring-white/[0.04]'
               : 'border-black/[0.05] shadow-[0_10px_30px_-4px_rgba(15,23,42,0.05),0_2px_6px_-1px_rgba(15,23,42,0.02)] dark:border-white/[0.06]'
           }`}
         >
@@ -1585,7 +1588,6 @@ export function HomeHubView({
                   >
                     <span className="sr-only">{params.model}</span>
                   </span>
-                  <ChevronDown className="h-3 w-3 text-slate-400" />
                 </button>
                 <PopMenu open={activeMenu === 'model'} anchorRef={modelRef} width={236} onClose={() => setActiveMenu(null)}>
                   {modelOptions.map((item) => {
@@ -1635,7 +1637,6 @@ export function HomeHubView({
                   className="flex h-7 max-w-[168px] items-center gap-1 rounded-full bg-black/[0.04] px-2 text-caption font-medium text-slate-700 transition hover:bg-black/[0.07] dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.1] sm:px-2.5"
                 >
                   <span className="truncate font-sans font-semibold tracking-tight">{sizeLabel}</span>
-                  <ChevronDown className="h-3 w-3 shrink-0 text-slate-400" />
                 </button>
                 <PopMenu open={activeMenu === 'size'} anchorRef={sizeRef} width={180} onClose={() => setActiveMenu(null)}>
                   {sizeOptions.map((item) => (
@@ -1686,7 +1687,6 @@ export function HomeHubView({
                       子任务
                     </span>
                   )}
-                  <ChevronDown className="h-3 w-3 text-slate-400" />
                 </button>
                 <PopMenu open={activeMenu === 'count'} anchorRef={countRef} width={200} onClose={() => setActiveMenu(null)}>
                   <div className="space-y-2 p-1.5" onPointerDown={(e) => e.stopPropagation()}>
@@ -1752,7 +1752,6 @@ export function HomeHubView({
                 >
                   <span className="sr-only sm:not-sr-only text-slate-400">格式</span>
                   <span className="font-mono">{params.format}</span>
-                  <ChevronDown className="h-3 w-3 text-slate-400" />
                 </button>
                 <PopMenu open={activeMenu === 'format'} anchorRef={formatRef} width={112} onClose={() => setActiveMenu(null)}>
                   {STUDIO_FORMATS.map((format) => (
@@ -1790,7 +1789,6 @@ export function HomeHubView({
                 >
                   <span className="sr-only sm:not-sr-only text-slate-400">质量</span>
                   <span className="font-mono">{params.quality}</span>
-                  <ChevronDown className="h-3 w-3 text-slate-400" />
                 </button>
                 <PopMenu open={activeMenu === 'quality'} anchorRef={qualityRef} width={112} onClose={() => setActiveMenu(null)}>
                   {QUALITY_OPTIONS.map((quality) => (

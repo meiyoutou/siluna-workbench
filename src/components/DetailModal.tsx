@@ -2,6 +2,7 @@ import { useEffect, useState, useMemo, useRef } from 'react'
 import { useStore, showCodexCliPrompt, getCodexCliPromptKey, closeTimedOutTaskOrder } from '../store'
 import { deleteTask, editTaskOutputs, retryTaskAction, reuseTaskConfig, saveTaskAsSkill } from '../lib/taskActions'
 import { useCloseOnEscape } from '../hooks/useCloseOnEscape'
+import { useSharedElementEnter } from '../hooks/useMotionEffects'
 import { usePreventBackgroundScroll } from '../hooks/usePreventBackgroundScroll'
 import { useTooltip } from '../hooks/useTooltip'
 import { ensureImageCached, getCachedImage } from '../lib/imageCache'
@@ -47,7 +48,18 @@ export default function DetailModal() {
   const [showRawUrlsModal, setShowRawUrlsModal] = useState(false)
   const [showRawResponseModal, setShowRawResponseModal] = useState(false)
   const [streamPreviewLoaded, setStreamPreviewLoaded] = useState(false)
+  const [compareMode, setCompareMode] = useState(false)
+  const [comparePosition, setComparePosition] = useState(50)
+  const [lensEnabled, setLensEnabled] = useState(false)
+  const [lensState, setLensState] = useState<{
+    visible: boolean
+    xPct: number
+    yPct: number
+    px: number
+    py: number
+  }>({ visible: false, xPct: 50, yPct: 50, px: 140, py: 120 })
   const modalRef = useRef<HTMLDivElement>(null)
+  const previewStageRef = useRef<HTMLDivElement>(null)
   const rawUrlsModalRef = useRef<HTMLDivElement>(null)
   const rawResponseModalRef = useRef<HTMLDivElement>(null)
 
@@ -114,6 +126,10 @@ export default function DetailModal() {
   // Reset index when task changes
   useEffect(() => {
     setImageIndex(0)
+    setCompareMode(false)
+    setComparePosition(50)
+    setLensEnabled(false)
+    setLensState((prev) => ({ ...prev, visible: false }))
   }, [detailTaskId])
 
   useEffect(() => {
@@ -137,6 +153,7 @@ export default function DetailModal() {
     const ids = [...new Set([
       ...(task.inputImageIds || []),
       ...(task.maskImageId ? [task.maskImageId] : []),
+      ...(task.transparentOriginalImages?.filter((id): id is string => Boolean(id)) || []),
     ])]
     const initial: Record<string, string> = {}
     for (const id of ids) {
@@ -190,6 +207,68 @@ export default function DetailModal() {
   const currentOutputError = currentOutputSlot?.error || ''
   const currentOriginalOutputImageId = currentOutputImageIndex >= 0 ? task?.transparentOriginalImages?.[currentOutputImageIndex] || '' : ''
   const currentOutputPreviewSrc = currentOutputImageId ? outputPreviewSrcs[currentOutputImageId] || '' : ''
+  const sharedImageRef = useSharedElementEnter<HTMLDivElement>(currentOutputImageId || task?.id || '')
+
+  const compareBeforeInfo = useMemo(() => {
+    if (allInputImageIds.length > 0) {
+      const refId = allInputImageIds[Math.min(imageIndex, allInputImageIds.length - 1)] || allInputImageIds[0]
+      const src = refId ? imageSrcs[refId] || '' : ''
+      if (src) return { src, beforeLabel: '参考原图', afterLabel: '生成结果', isSynthetic: false }
+    }
+    if (currentOriginalOutputImageId && imageSrcs[currentOriginalOutputImageId]) {
+      return {
+        src: imageSrcs[currentOriginalOutputImageId],
+        beforeLabel: '抠图前原图',
+        afterLabel: '透明抠图后',
+        isSynthetic: false,
+      }
+    }
+    if (task && task.outputImages.length > 1) {
+      const otherIdx = imageIndex === 0 ? 1 : 0
+      const otherId = task.outputImages[otherIdx]
+      const otherSrc = otherId ? outputPreviewSrcs[otherId] || '' : ''
+      if (otherSrc) {
+        return {
+          src: otherSrc,
+          beforeLabel: `生成图 #${otherIdx + 1}`,
+          afterLabel: `生成图 #${imageIndex + 1}`,
+          isSynthetic: false,
+        }
+      }
+    }
+    if (currentOutputPreviewSrc) {
+      return {
+        src: currentOutputPreviewSrc,
+        beforeLabel: '标准原片',
+        afterLabel: '细节锐化对比',
+        isSynthetic: true,
+      }
+    }
+    return null
+  }, [allInputImageIds, currentOriginalOutputImageId, currentOutputPreviewSrc, imageIndex, imageSrcs, outputPreviewSrcs, task])
+
+  const updateCompareFromClientX = (clientX: number, target: HTMLElement | null) => {
+    if (!target) return
+    const rect = target.getBoundingClientRect()
+    if (rect.width <= 0) return
+    const pct = ((clientX - rect.left) / rect.width) * 100
+    setComparePosition(Math.max(4, Math.min(96, pct)))
+  }
+
+  const updateLensFromPoint = (clientX: number, clientY: number, target: HTMLElement | null) => {
+    if (!target) return
+    const rect = target.getBoundingClientRect()
+    if (rect.width <= 0 || rect.height <= 0) return
+    const xPct = Math.max(0, Math.min(100, ((clientX - rect.left) / rect.width) * 100))
+    const yPct = Math.max(0, Math.min(100, ((clientY - rect.top) / rect.height) * 100))
+    setLensState({
+      visible: true,
+      xPct,
+      yPct,
+      px: Math.max(58, Math.min(rect.width - 58, clientX - rect.left)),
+      py: Math.max(58, Math.min(rect.height - 58, clientY - rect.top)),
+    })
+  }
 
   useEffect(() => {
     const outputImageIds = task?.outputImages ?? []
@@ -510,9 +589,67 @@ export default function DetailModal() {
         </div>
 
         {/* 左侧：图片 */}
-        <div className="md:w-1/2 w-full h-64 md:h-auto bg-gray-100 dark:bg-black/20 relative flex items-center justify-center flex-shrink-0 min-h-[16rem]">
+        <div
+          ref={previewStageRef}
+          className="md:w-1/2 w-full h-64 md:h-auto bg-gray-100 dark:bg-black/20 relative flex items-center justify-center flex-shrink-0 min-h-[16rem]"
+        >
           {task.status === 'done' && outputLen > 0 && (currentOutputImageId || task.outputImages.length > 0) && (
-            <div className="absolute right-3 top-[15px] z-20 flex items-center gap-1.5">
+            <div className="absolute right-3 top-[15px] z-20 flex flex-wrap items-center justify-end gap-1.5">
+              {currentOutputPreviewSrc && compareBeforeInfo && (
+                <button
+                  type="button"
+                  data-detail-compare-btn
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    const next = !compareMode
+                    setCompareMode(next)
+                    if (next) {
+                      setLensEnabled(false)
+                      setLensState((prev) => ({ ...prev, visible: false }))
+                    }
+                  }}
+                  className={`rounded px-2 py-0.5 text-caption font-bold leading-none backdrop-blur-sm transition ${
+                    compareMode
+                      ? 'bg-blue-600 text-white shadow-sm ring-1 ring-white/50'
+                      : 'bg-black/55 text-white hover:bg-black/75'
+                  }`}
+                  title="开启前后拉帘对比（手指或鼠标左右拖动分割线）"
+                >
+                  对比
+                </button>
+              )}
+              {currentOutputPreviewSrc && (
+                <button
+                  type="button"
+                  data-detail-lens-btn
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    const next = !lensEnabled
+                    setLensEnabled(next)
+                    if (next) {
+                      setCompareMode(false)
+                      const rect = previewStageRef.current?.getBoundingClientRect()
+                      setLensState({
+                        visible: true,
+                        xPct: 50,
+                        yPct: 50,
+                        px: rect && rect.width > 0 ? rect.width / 2 : 140,
+                        py: rect && rect.height > 0 ? rect.height / 2 : 120,
+                      })
+                    } else {
+                      setLensState((prev) => ({ ...prev, visible: false }))
+                    }
+                  }}
+                  className={`rounded px-2 py-0.5 text-caption font-bold leading-none backdrop-blur-sm transition ${
+                    lensEnabled
+                      ? 'bg-blue-600 text-white shadow-sm ring-1 ring-white/50'
+                      : 'bg-black/55 text-white hover:bg-black/75'
+                  }`}
+                  title="开启 2.4x 细节放大镜（手指按住移动或鼠标悬停查看细节）"
+                >
+                  放大镜
+                </button>
+              )}
               {currentOutputImageId && (
                 <div className="relative group flex">
                   <button
@@ -572,28 +709,114 @@ export default function DetailModal() {
           )}
           {task.status === 'done' && outputLen > 0 && currentOutputPreviewSrc && (
             <>
-              <img
-                src={currentOutputPreviewSrc}
-                data-image-id={currentOutputImageId}
-                className="saveable-image max-w-[calc(100%-2rem)] max-h-[calc(100%-2rem)] object-contain cursor-pointer"
-                onLoad={(e) => {
-                  const image = e.currentTarget
-                  if (currentOutputImageId && image.naturalWidth > 0 && image.naturalHeight > 0) {
-                    setImageRatios((prev) => ({
-                      ...prev,
-                      [currentOutputImageId]: formatImageRatio(image.naturalWidth, image.naturalHeight),
-                    }))
-                    setImageSizes((prev) => ({
-                      ...prev,
-                      [currentOutputImageId]: `${image.naturalWidth}×${image.naturalHeight}`,
-                    }))
+              <div
+                ref={sharedImageRef}
+                data-detail-image-stage
+                className={`relative flex h-full w-full items-center justify-center overflow-hidden select-none ${
+                  compareMode ? 'cursor-ew-resize touch-none' : lensEnabled ? 'cursor-crosshair touch-none' : ''
+                }`}
+                onPointerDown={(e) => {
+                  if (compareMode) {
+                    e.stopPropagation()
+                    e.currentTarget.setPointerCapture?.(e.pointerId)
+                    updateCompareFromClientX(e.clientX, e.currentTarget)
+                  } else if (lensEnabled) {
+                    e.stopPropagation()
+                    e.currentTarget.setPointerCapture?.(e.pointerId)
+                    updateLensFromPoint(e.clientX, e.clientY, e.currentTarget)
                   }
                 }}
-                onClick={() =>
-                  setLightboxImageId(currentOutputImageId, task.outputImages)
-                }
-                alt=""
-              />
+                onPointerMove={(e) => {
+                  if (compareMode && (e.buttons > 0 || e.pointerType === 'touch')) {
+                    updateCompareFromClientX(e.clientX, e.currentTarget)
+                  } else if (lensEnabled) {
+                    updateLensFromPoint(e.clientX, e.clientY, e.currentTarget)
+                  }
+                }}
+                onMouseLeave={() => {
+                  if (lensEnabled) {
+                    setLensState((prev) => ({ ...prev, visible: false }))
+                  }
+                }}
+              >
+                <img
+                  src={currentOutputPreviewSrc}
+                  data-image-id={currentOutputImageId}
+                  style={
+                    compareMode && compareBeforeInfo?.isSynthetic
+                      ? { filter: 'contrast(1.14) saturate(1.18) brightness(1.03)' }
+                      : undefined
+                  }
+                  className="saveable-image max-w-[calc(100%-2rem)] max-h-[calc(100%-2rem)] object-contain cursor-pointer"
+                  onLoad={(e) => {
+                    const image = e.currentTarget
+                    if (currentOutputImageId && image.naturalWidth > 0 && image.naturalHeight > 0) {
+                      setImageRatios((prev) => ({
+                        ...prev,
+                        [currentOutputImageId]: formatImageRatio(image.naturalWidth, image.naturalHeight),
+                      }))
+                      setImageSizes((prev) => ({
+                        ...prev,
+                        [currentOutputImageId]: `${image.naturalWidth}×${image.naturalHeight}`,
+                      }))
+                    }
+                  }}
+                  onClick={() => {
+                    if (compareMode || lensEnabled) return
+                    setLightboxImageId(currentOutputImageId, task.outputImages)
+                  }}
+                  alt=""
+                />
+                {compareMode && compareBeforeInfo && (
+                  <div
+                    data-detail-compare-slider
+                    className="pointer-events-none absolute inset-0 flex items-center justify-center"
+                  >
+                    <div
+                      className="absolute inset-0 flex items-center justify-center overflow-hidden"
+                      style={{ clipPath: `inset(0 ${100 - comparePosition}% 0 0)` }}
+                    >
+                      <img
+                        src={compareBeforeInfo.src}
+                        alt="对比原图"
+                        className="max-w-[calc(100%-2rem)] max-h-[calc(100%-2rem)] object-contain"
+                      />
+                    </div>
+                    <div
+                      className="absolute top-0 bottom-0 z-20 w-0.5 bg-white shadow-[0_0_12px_rgba(0,0,0,0.65)]"
+                      style={{ left: `${comparePosition}%` }}
+                    >
+                      <div className="absolute top-1/2 left-1/2 flex h-8 w-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-black/15 bg-white text-caption font-bold text-slate-900 shadow-lg">
+                        ↔
+                      </div>
+                    </div>
+                    <span className="absolute bottom-2.5 left-3 z-20 rounded-full bg-black/65 px-2.5 py-0.5 text-caption font-medium text-white backdrop-blur-md">
+                      {compareBeforeInfo.beforeLabel}
+                    </span>
+                    <span className="absolute bottom-2.5 right-3 z-20 rounded-full bg-blue-600/85 px-2.5 py-0.5 text-caption font-medium text-white backdrop-blur-md">
+                      {compareBeforeInfo.afterLabel}
+                    </span>
+                  </div>
+                )}
+                {lensEnabled && lensState.visible && (
+                  <div
+                    data-magnifier-lens
+                    className="pointer-events-none absolute z-30 h-28 w-28 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white/95 shadow-[0_14px_34px_rgba(0,0,0,0.5)] ring-1 ring-black/25"
+                    style={{
+                      left: `${lensState.px}px`,
+                      top: `${lensState.py}px`,
+                      backgroundImage: `url(${currentOutputPreviewSrc})`,
+                      backgroundRepeat: 'no-repeat',
+                      backgroundSize: '250% 250%',
+                      backgroundPosition: `${lensState.xPct}% ${lensState.yPct}%`,
+                    }}
+                  >
+                    <span className="absolute -bottom-5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-black/75 px-2 py-0.5 text-caption font-semibold text-white">
+                      2.5× 细节镜
+                    </span>
+                  </div>
+                )}
+              </div>
               <div data-selectable-text className="absolute left-4 top-[15px] flex items-center gap-1.5">
                 {currentImageRatio && currentImageSize ? (
                   <>
