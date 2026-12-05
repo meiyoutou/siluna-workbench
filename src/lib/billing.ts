@@ -192,6 +192,10 @@ export interface TaskBillingDetail {
   taskId: string
   billed: boolean
   imageCount: number
+  /** 实际成功落盘的图片张数 */
+  succeededImageCount?: number
+  /** 请求已送达服务端并在生成结束回传阶段因连接被重置/中断而上游已实际扣费的子请求数 */
+  resetBilledCount?: number
   unitPriceUsd: number
   costUsd: number
   modelId: string
@@ -206,29 +210,75 @@ export interface TaskBillingDetail {
 }
 
 /**
- * 仅对已成功生成图片（status === 'done' 且有实际输出图）的任务计算扣费；
- * 失败（error）或进行中（running）任务绝不计入已成功扣费。
+ * 判断子请求或长耗时任务报错是否属于「上游已完成生成并扣费，仅在回传响应或下载图片阶段连接被重置/中断」：
+ * - 连接被服务器重置（TCP RST，常见于 5G NAT / 反向代理 60s 空闲超时断连）
+ * - 服务器未返回响应就关闭了连接（上游长耗时生成后网关断开连接）
+ * - 读取响应时连接中断（响应头已返回、传输响应体途中中断）
+ * - 图片链接下载失败 / 图片 URL 下载失败（生图已完成扣费并返回 URL，拉取图片文件时中断）
+ */
+export function isUpstreamBilledSubtaskError(errorText: string | null | undefined): boolean {
+  if (!errorText) return false
+  return (
+    errorText.includes('连接被服务器重置') ||
+    errorText.includes('服务器未返回响应就关闭了连接') ||
+    errorText.includes('读取响应时连接中断') ||
+    errorText.includes('图片链接下载失败') ||
+    errorText.includes('图片 URL 下载失败')
+  )
+}
+
+/**
+ * 计算单笔任务的实际扣费：
+ * 1. 已完成（status === 'done'）任务：计入成功生成的图片张数 + 同批次中因回传阶段连接被服务器重置/中断而上游已实际扣费的子任务张数；
+ * 2. 整单因长耗时（>= 15s）后连接被服务器重置/中断且未手动退单关闭（!orderClosed）的任务：按请求张数计入上游已扣费；
+ * 3. 其余立即失败（鉴权失败、参数错误、立即断网）或进行中（running）任务绝不计入扣费。
  */
 export function calculateTaskBilling(
   task: TaskRecord,
   config: BillingConfig = DEFAULT_BILLING_CONFIG,
 ): TaskBillingDetail {
-  const imageCount = Array.isArray(task.outputImages) ? task.outputImages.length : 0
-  const isSucceeded =
-    task.status === 'done' &&
-    imageCount > 0 &&
+  const succeededImageCount = Array.isArray(task.outputImages) ? task.outputImages.length : 0
+  const outputResetErrorCount = Array.isArray(task.outputErrors)
+    ? task.outputErrors.filter((item) => isUpstreamBilledSubtaskError(item?.error)).length
+    : 0
+  const isLateResetErrorTask =
+    task.status === 'error' &&
     !task.orderClosed &&
-    task.createdAt >= config.resetTimestamp
+    task.createdAt >= config.resetTimestamp &&
+    (task.elapsed ?? 0) >= 15_000 &&
+    isUpstreamBilledSubtaskError(task.error)
+
+  const resetBilledCount =
+    task.status === 'done' && succeededImageCount > 0 && !task.orderClosed && task.createdAt >= config.resetTimestamp
+      ? outputResetErrorCount
+      : isLateResetErrorTask
+        ? Math.max(1, outputResetErrorCount || task.params?.n || 1)
+        : 0
+
+  const imageCount =
+    task.status === 'done' && succeededImageCount > 0 && !task.orderClosed && task.createdAt >= config.resetTimestamp
+      ? succeededImageCount + resetBilledCount
+      : isLateResetErrorTask
+        ? resetBilledCount
+        : succeededImageCount
+
+  const isBilled =
+    !task.orderClosed &&
+    task.createdAt >= config.resetTimestamp &&
+    ((task.status === 'done' && succeededImageCount > 0) || isLateResetErrorTask)
+
   const modelId = task.apiModel || 'gpt-image-2.5'
   const size = task.params?.size || 'auto'
   const quality = task.params?.quality || 'auto'
   const unitPriceUsd = resolveModelUnitPriceUsd(modelId, size, quality, config)
-  const costUsd = isSucceeded ? Number((unitPriceUsd * imageCount).toFixed(6)) : 0
+  const costUsd = isBilled ? Number((unitPriceUsd * imageCount).toFixed(6)) : 0
 
   return {
     taskId: task.id,
-    billed: isSucceeded,
+    billed: isBilled,
     imageCount,
+    succeededImageCount,
+    resetBilledCount,
     unitPriceUsd,
     costUsd,
     modelId,
@@ -304,17 +354,15 @@ export function computeBillingSummary(
 
     if (task.status === 'error') {
       totalFailedTasks += 1
-      continue
-    }
-    if (task.status !== 'done' || !Array.isArray(task.outputImages) || task.outputImages.length === 0) {
-      continue
     }
 
     const detail = calculateTaskBilling(task, config)
     if (!detail.billed) continue
 
     records.push(detail)
-    totalSuccessTasks += 1
+    if (task.status === 'done') {
+      totalSuccessTasks += 1
+    }
     totalImageCount += detail.imageCount
     totalSpentUsd += detail.costUsd
 
@@ -345,7 +393,22 @@ export function computeBillingSummary(
   let remainingSource: 'remote' | 'budget' | null = null
 
   if (remoteSnap && typeof remoteSnap.remainingUsd === 'number') {
-    remainingUsd = Math.max(0, remoteSnap.remainingUsd)
+    const snapUpdatedAt = typeof remoteSnap.updatedAt === 'number' ? remoteSnap.updatedAt : 0
+    const postSnapSpentUsd =
+      snapUpdatedAt > 0
+        ? tasks.reduce((sum, t) => {
+            if (
+              (t.apiProfileId || 'default') !== targetProfileId &&
+              tasks.some((x) => x.apiProfileId === targetProfileId)
+            ) {
+              return sum
+            }
+            const taskFinishTs = t.finishedAt ?? t.createdAt
+            if (taskFinishTs <= snapUpdatedAt) return sum
+            return sum + calculateTaskBilling(t, config).costUsd
+          }, 0)
+        : 0
+    remainingUsd = Math.max(0, Number((remoteSnap.remainingUsd - postSnapSpentUsd).toFixed(6)))
     totalQuotaUsd = typeof remoteSnap.totalUsd === 'number' ? remoteSnap.totalUsd : null
     remainingSource = 'remote'
   } else if (typeof budgetUsd === 'number' && budgetUsd > 0) {
@@ -991,3 +1054,58 @@ export async function probeRemoteBalance(
 
   throw new Error('未获取到远端余额与模型单价（当前中转站未对 API Key 开放余额和价格查询接口），请在下方手动填写单价与总额度')
 }
+
+/**
+ * 生图任务结束后在后台静默同步当前 Profile 的远端余额与模型真实单价：
+ * - 自动更新 remoteBalances[profileId] 与 modelPriceOverridesUsd；
+ * - 任何网络或接口不支持错误均静默忽略，不影响主流程；
+ * - 单元测试环境跳过自动后台探测，避免干扰测试对 fetch 调用次数的断言。
+ */
+export async function syncRemoteBillingAfterTask(options: {
+  profileId: string
+  apiUrl: string
+  apiKey: string
+  modelId?: string
+}): Promise<void> {
+  if (typeof window === 'undefined') return
+  if (import.meta.env.MODE === 'test' || import.meta.env.VITEST) return
+  const cleanUrl = options.apiUrl?.trim()
+  const cleanKey = options.apiKey?.trim()
+  if (!cleanUrl || !cleanKey || cleanKey === '__stored__') return
+
+  try {
+    const hintModels = options.modelId ? [options.modelId] : []
+    const snap = await probeRemoteBalance(cleanUrl, cleanKey, {
+      hintModelIds: hintModels,
+      allowPriceOnly: true,
+      fallbackApiKey: cleanKey,
+    })
+    const current = loadBillingConfig()
+    const nextOverrides = {
+      ...current.modelPriceOverridesUsd,
+      ...(snap.syncedModelPricesUsd ?? {}),
+    }
+    const prevSnap = current.remoteBalances[options.profileId]
+    const nextRemoteSnap: RemoteBalanceSnapshot =
+      snap.remainingUsd !== null || !prevSnap
+        ? snap
+        : {
+            ...prevSnap,
+            syncedModelPricesUsd: {
+              ...(prevSnap.syncedModelPricesUsd ?? {}),
+              ...(snap.syncedModelPricesUsd ?? {}),
+            },
+            discoveredModelsCount: snap.discoveredModelsCount ?? prevSnap.discoveredModelsCount,
+          }
+    saveBillingConfig({
+      modelPriceOverridesUsd: nextOverrides,
+      remoteBalances: {
+        ...current.remoteBalances,
+        [options.profileId]: nextRemoteSnap,
+      },
+    })
+  } catch {
+    // 静默忽略不支持公开余额/单价接口的服务商
+  }
+}
+

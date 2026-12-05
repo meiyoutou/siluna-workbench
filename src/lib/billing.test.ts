@@ -34,6 +34,8 @@ function makeTask(overrides: Partial<TaskRecord>): TaskRecord {
     finishedAt: overrides.finishedAt ?? 1_700_000_003_200,
     inputImageIds: overrides.inputImageIds ?? [],
     outputImages: overrides.outputImages ?? ['img-1'],
+    outputErrors: overrides.outputErrors,
+    orderClosed: overrides.orderClosed,
     elapsed: overrides.elapsed ?? 3200,
   }
 }
@@ -245,6 +247,72 @@ describe('billing engine (CC Switch style)', () => {
     expect(snap.remainingUsd).toBe(3)
     expect(snap.usedUsd).toBe(1)
     expect(snap.totalUsd).toBe(4)
+  })
+
+  it('counts upstream-billed subtasks when partial subtasks fail with connection reset and deducts post-snapshot spend from remote balance', () => {
+    const snapTs = new Date('2026-11-30T13:10:00+08:00').getTime()
+    const taskCreatedAt = new Date('2026-11-30T13:16:35+08:00').getTime()
+    const taskFinishedAt = new Date('2026-11-30T13:17:42+08:00').getTime()
+
+    const partialResetTask = makeTask({
+      id: 'subtask-5-reset-4',
+      status: 'done',
+      apiModel: 'gpt-image-2.6-sunburst',
+      apiProfileId: 'profile-official',
+      createdAt: taskCreatedAt,
+      finishedAt: taskFinishedAt,
+      elapsed: 67_000,
+      params: {
+        size: 'auto',
+        quality: 'auto',
+        output_format: 'png',
+        output_compression: null,
+        moderation: 'auto',
+        n: 5,
+        transparent_output: false,
+      },
+      outputImages: ['img-ok-1'],
+      outputErrors: [
+        { requestIndex: 1, error: '连接被服务器重置。未通过软件内的自定义代理，连接由系统网络或系统代理处理。' },
+        { requestIndex: 2, error: '连接被服务器重置。未通过软件内的自定义代理，连接由系统网络或系统代理处理。' },
+        { requestIndex: 3, error: '连接被服务器重置。未通过软件内的自定义代理，连接由系统网络或系统代理处理。' },
+        { requestIndex: 4, error: '连接被服务器重置。未通过软件内的自定义代理，连接由系统网络或系统代理处理。' },
+      ],
+    })
+
+    const config: BillingConfig = {
+      ...DEFAULT_BILLING_CONFIG,
+      capsuleMode: 'remaining',
+      currency: 'USD',
+      modelPriceOverridesUsd: {
+        'gpt-image-2.6-sunburst': 0.04,
+      },
+      remoteBalances: {
+        'profile-official': {
+          remainingUsd: 1.56,
+          usedUsd: 1.36,
+          totalUsd: 2.92,
+          updatedAt: snapTs,
+          source: 'token/quota',
+        },
+      },
+    }
+
+    const detail = calculateTaskBilling(partialResetTask, config)
+    expect(detail.billed).toBe(true)
+    expect(detail.succeededImageCount).toBe(1)
+    expect(detail.resetBilledCount).toBe(4)
+    expect(detail.imageCount).toBe(5)
+    expect(detail.costUsd).toBeCloseTo(0.2, 5)
+
+    const summary = computeBillingSummary([partialResetTask], config, {
+      activeProfileId: 'profile-official',
+      activeModelId: 'gpt-image-2.6-sunburst',
+      now: taskFinishedAt + 1000,
+    })
+    expect(summary.totalSpentUsd).toBeCloseTo(0.2, 4)
+    expect(summary.totalImageCount).toBe(5)
+    expect(summary.remainingUsd).toBeCloseTo(1.36, 4)
   })
 
   it('provides a universal AI skill generator prompt and parses AI JSON output', () => {

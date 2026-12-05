@@ -14,6 +14,7 @@ import {
   getApiErrorMessage,
   getDataUrlDecodedByteSize,
   getDataUrlEncodedByteSize,
+  getOrPrepareInputBlobs,
   getResponsesImageResultBase64,
   isDataUrl,
   isHttpUrl,
@@ -25,6 +26,8 @@ import {
   normalizeBase64Image,
   pickActualParams,
   PROMPT_REWRITE_GUARD_PREFIX,
+  resolveSubtaskRequestConcurrency,
+  runWithConcurrencySettled,
 } from './imageApiShared'
 import { getImageGenerationModel } from './imageModels'
 import { apiFetch, FetchConnectError } from './platform'
@@ -464,21 +467,24 @@ async function callImagesApi(opts: CallApiOptions, profile: ApiProfile): Promise
 }
 
 async function callImagesApiConcurrent(opts: CallApiOptions, profile: ApiProfile, n: number): Promise<CallApiResult> {
-  const singleOpts = {
+  const sharedInputBlobsHolder = opts.sharedInputBlobsHolder ?? {}
+  const singleOpts: CallApiOptions = {
     ...opts,
+    sharedInputBlobsHolder,
     params: {
       ...opts.params,
       n: 1,
       ...(profile.codexCli ? { quality: 'auto' as const } : {}),
     },
   }
-  const results = await Promise.allSettled(
-    Array.from({ length: n }).map((_, requestIndex) => callImagesApiSingle({
+  const results = await runWithConcurrencySettled(
+    Array.from({ length: n }, (_, requestIndex) => () => callImagesApiSingle({
       ...singleOpts,
       onPartialImage: opts.onPartialImage
         ? (partial) => opts.onPartialImage?.({ ...partial, requestIndex })
         : undefined,
     }, profile)),
+    resolveSubtaskRequestConcurrency(opts),
   )
 
   return mergeConcurrentApiResults(results)
@@ -538,16 +544,7 @@ async function callImagesApiSingle(opts: CallApiOptions, profile: ApiProfile): P
         formData.append('partial_images', String(getStreamPartialImages(profile)))
       }
 
-      const imageBlobs: Blob[] = []
-      for (let i = 0; i < inputImageDataUrls.length; i++) {
-        const dataUrl = inputImageDataUrls[i]
-        const blob = opts.maskDataUrl && i === 0
-          ? await imageDataUrlToPngBlob(dataUrl)
-          : await dataUrlToBlob(dataUrl)
-        imageBlobs.push(blob)
-      }
-
-      const maskBlob = opts.maskDataUrl ? await maskDataUrlToPngBlob(opts.maskDataUrl) : null
+      const { imageBlobs, maskBlob } = await getOrPrepareInputBlobs(opts)
       if (opts.maskDataUrl) {
         assertMaskEditFileSize('遮罩主图文件', imageBlobs[0]?.size ?? 0)
         assertMaskEditFileSize('遮罩文件', maskBlob?.size ?? 0)
@@ -756,17 +753,9 @@ async function createCustomMultipartBody(mapping: CustomProviderSubmitMapping, o
     }
   }
 
-  const needsInputImages = mapping.files?.some((file) => file.source === 'inputImages')
-  const needsMask = mapping.files?.some((file) => file.source === 'mask')
-  const imageBlobs: Blob[] = []
-  if (needsInputImages) {
-    for (let i = 0; i < opts.inputImageDataUrls.length; i++) {
-      const dataUrl = opts.inputImageDataUrls[i]
-      const blob = opts.maskDataUrl && i === 0 ? await imageDataUrlToPngBlob(dataUrl) : await dataUrlToBlob(dataUrl)
-      imageBlobs.push(blob)
-    }
-  }
-  const maskBlob = needsMask && opts.maskDataUrl ? await maskDataUrlToPngBlob(opts.maskDataUrl) : null
+  const needsInputImages = Boolean(mapping.files?.some((file) => file.source === 'inputImages'))
+  const needsMask = Boolean(mapping.files?.some((file) => file.source === 'mask'))
+  const { imageBlobs, maskBlob } = await getOrPrepareInputBlobs(opts, { needsInputImages, needsMask })
   if (opts.maskDataUrl && (needsInputImages || needsMask)) {
     assertMaskEditFileSize('遮罩主图文件', imageBlobs[0]?.size ?? 0)
     assertMaskEditFileSize('遮罩文件', maskBlob?.size ?? 0)
@@ -1035,7 +1024,11 @@ function mergeConcurrentApiResults(results: PromiseSettledResult<CallApiResult>[
   const revisedPrompts = successfulResults.flatMap((result) =>
     result.revisedPrompts?.length ? result.revisedPrompts : result.images.map(() => undefined),
   )
-  const rawImageUrls = successfulResults.flatMap((result) => result.rawImageUrls ?? [])
+  const rawImageUrls = results.flatMap((result) =>
+    result.status === 'fulfilled'
+      ? (result.value.rawImageUrls ?? [])
+      : ((result.reason as ApiErrorWithMeta | undefined)?.rawImageUrls ?? []),
+  )
   const failedRequests = results.flatMap((result, requestIndex) =>
     result.status === 'rejected' ? [{ requestIndex, error: getErrorMessage(result.reason) }] : [],
   )
@@ -1056,10 +1049,15 @@ async function callCustomHttpImageApiConcurrent(
   customProvider: CustomProviderDefinition,
   n: number,
 ): Promise<CallApiResult> {
-  const results = await Promise.allSettled(Array.from({ length: n }).map(() => callCustomHttpImageApi({
-    ...opts,
-    params: { ...opts.params, n: 1 },
-  }, profile, customProvider)))
+  const sharedInputBlobsHolder = opts.sharedInputBlobsHolder ?? {}
+  const results = await runWithConcurrencySettled(
+    Array.from({ length: n }, () => () => callCustomHttpImageApi({
+      ...opts,
+      sharedInputBlobsHolder,
+      params: { ...opts.params, n: 1 },
+    }, profile, customProvider)),
+    resolveSubtaskRequestConcurrency(opts),
+  )
   return mergeConcurrentApiResults(results)
 }
 
@@ -1069,13 +1067,15 @@ async function callResponsesImageApi(opts: CallApiOptions, profile: ApiProfile):
     return callResponsesImageApiSingle(opts, profile)
   }
 
-  const promises = Array.from({ length: n }).map((_, requestIndex) => callResponsesImageApiSingle({
-    ...opts,
-    onPartialImage: opts.onPartialImage
-      ? (partial) => opts.onPartialImage?.({ ...partial, requestIndex })
-      : undefined,
-  }, profile))
-  const results = await Promise.allSettled(promises)
+  const results = await runWithConcurrencySettled(
+    Array.from({ length: n }, (_, requestIndex) => () => callResponsesImageApiSingle({
+      ...opts,
+      onPartialImage: opts.onPartialImage
+        ? (partial) => opts.onPartialImage?.({ ...partial, requestIndex })
+        : undefined,
+    }, profile)),
+    resolveSubtaskRequestConcurrency(opts),
+  )
   return mergeConcurrentApiResults(results)
 }
 

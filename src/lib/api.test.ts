@@ -1854,6 +1854,48 @@ describe('callImageApi', () => {
       images: ['data:image/png;base64,aW1hZ2U='],
     })
   })
+
+  it('bounds concurrent subtask uploads to 2 in-flight requests and decodes reference image blobs once when reference images are attached', async () => {
+    let activeInFlight = 0
+    let maxObservedInFlight = 0
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.startsWith('data:')) {
+        return new Response(new Uint8Array([137, 80, 78, 71]), {
+          status: 200,
+          headers: { 'Content-Type': 'image/png' },
+        })
+      }
+      activeInFlight += 1
+      maxObservedInFlight = Math.max(maxObservedInFlight, activeInFlight)
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      activeInFlight -= 1
+      return new Response(JSON.stringify({
+        data: [{ b64_json: 'aW1hZ2U=' }],
+      }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    })
+
+    const result = await callImageApi({
+      settings: {
+        ...DEFAULT_SETTINGS,
+        apiKey: 'test-key',
+        concurrencyMode: 'subtask',
+      },
+      prompt: '调整照片光影',
+      params: { ...DEFAULT_PARAMS, n: 5 },
+      inputImageDataUrls: ['data:image/png;base64,aW1hZ2U='],
+    })
+
+    const dataUrlDecodeCalls = fetchMock.mock.calls.filter(([u]) => String(u).startsWith('data:'))
+    const apiSubmitCalls = fetchMock.mock.calls.filter(([u]) => !String(u).startsWith('data:'))
+    expect(dataUrlDecodeCalls).toHaveLength(1)
+    expect(apiSubmitCalls).toHaveLength(5)
+    expect(maxObservedInFlight).toBeLessThanOrEqual(2)
+    expect(result.images).toHaveLength(5)
+  })
 })
 
 describe('custom async recovery deadline', () => {

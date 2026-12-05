@@ -202,13 +202,18 @@ fn subscribe(state: &Requests, id: &str) -> Result<watch::Receiver<bool>, String
 }
 
 /// 构造遵循当前代理设置与 Android 根证书信任链的 HTTP 客户端
+/// 开启 15s TCP Keepalive 与 HTTP/2 Keepalive PING，防止长耗时生图等待响应头期间被移动运营商 NAT 或反向代理按 60s 空闲静默 RST
 pub(crate) fn build_client(
     route: &Route,
     connect_timeout: std::time::Duration,
 ) -> Result<reqwest::Client, String> {
     let builder = reqwest::Client::builder()
         .user_agent(USER_AGENT)
-        .connect_timeout(connect_timeout);
+        .connect_timeout(connect_timeout)
+        .tcp_keepalive(std::time::Duration::from_secs(15))
+        .http2_keep_alive_interval(Some(std::time::Duration::from_secs(15)))
+        .http2_keep_alive_timeout(std::time::Duration::from_secs(15))
+        .http2_keep_alive_while_idle(true);
     #[cfg(target_os = "android")]
     let builder = builder.tls_certs_only(android_root_certs());
     route

@@ -29,6 +29,7 @@ import type {
 } from './types'
 import { DEFAULT_AGENT_MAX_TOOL_ROUNDS, DEFAULT_PARAMS, MAX_INPUT_IMAGES } from './types'
 import { DEFAULT_SETTINGS, getActiveApiProfile, getAgentImageApiProfile, getAgentTextApiProfile, getCustomProviderDefinition, mergeImportedSettings, mergePresetImportedSettings, normalizeSettings, resolveApiProfileModel, splitModelList, validateApiProfile } from './lib/apiProfiles'
+import { isUpstreamBilledSubtaskError, syncRemoteBillingAfterTask } from './lib/billing'
 import { enforcePresetConfigPolicy, getPresetConfig, getPresetProfileIds, getPresetProviderIds, isPresetConfigDeletionPrevented, isPresetConfigOnlyEnabled, isPresetConfigParamsLocked, isPresetProfile, isPresetProviderDeletionPrevented } from './lib/presetConfig'
 import { dismissAllTooltips } from './lib/tooltipDismiss'
 import { getTaskPromptText, remapImageMentionsForOrder, replaceImageMentionsForApi, stripImageMentionMarkers } from './lib/promptImageMentions'
@@ -4959,6 +4960,12 @@ async function executeTask(taskId: string) {
       return
     }
     void deleteUnreferencedImageIds(partialImageIdsToClean)
+    void syncRemoteBillingAfterTask({
+      profileId: activeProfile.id,
+      apiUrl: activeProfile.baseUrl,
+      apiKey: activeProfile.apiKey,
+      modelId: activeProfile.model,
+    })
 
     const failedCount = result.failedRequests?.length ?? 0
     const completionMessage = recoveredFromTimeout
@@ -5027,15 +5034,27 @@ async function executeTask(taskId: string) {
       if (networkErrorHint && !errorMessage.includes(IMAGE_FETCH_CORS_HINT)) {
         errorMessage += `\n${networkErrorHint}`
       }
+      const finishedAt = Date.now()
+      const elapsedMs = finishedAt - (latestTask.startedAt ?? latestTask.createdAt)
+      const isLateUpstreamBilledReset =
+        elapsedMs >= 15_000 && isUpstreamBilledSubtaskError(errorMessage)
       const outcome = await persistTaskTerminal(taskId, {
-        ...createTaskErrorPatch(task, errorMessage, Date.now()),
+        ...createTaskErrorPatch(task, errorMessage, finishedAt),
         ...getRawErrorPayload(err),
         falRecoverable: false,
         customRecoverable: false,
         timeoutPendingRecovery: false,
-        orderClosed: true,
+        orderClosed: !isLateUpstreamBilledReset,
       }, '任务失败状态保存失败，请检查磁盘空间或数据库。')
       if (outcome === 'superseded') return
+      if (isLateUpstreamBilledReset && profile) {
+        void syncRemoteBillingAfterTask({
+          profileId: profile.id,
+          apiUrl: profile.baseUrl,
+          apiKey: profile.apiKey,
+          modelId: latestTask.apiModel || profile.model,
+        })
+      }
       // 批量任务不自动打开失败详情，避免连续弹窗打断
       if (!batchTaskIds.has(taskId) && !isTaskHiddenByPrivacyMode(task)) useStore.getState().setDetailTaskId(taskId)
       showTaskFailureNotification(task)

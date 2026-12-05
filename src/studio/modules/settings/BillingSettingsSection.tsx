@@ -944,6 +944,9 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
                         <span>· {item.profileName}</span>
                         <span>
                           · {item.size} / {item.quality} / {item.imageCount}张
+                          {item.resetBilledCount
+                            ? `（成图${item.succeededImageCount ?? 0}·重置已扣${item.resetBilledCount}）`
+                            : ''}
                         </span>
                         <span>· {timeStr}</span>
                         {item.elapsedMs ? <span>· {(item.elapsedMs / 1000).toFixed(1)}s</span> : null}
@@ -955,7 +958,9 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
                     <div className="font-mono text-caption font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
                       -{costFormatted}
                     </div>
-                    <div className="text-micro text-slate-400">已成功扣费</div>
+                    <div className="text-micro text-slate-400">
+                      {item.resetBilledCount ? '含连接重置已扣' : '已成功扣费'}
+                    </div>
                   </div>
                 </div>
               )

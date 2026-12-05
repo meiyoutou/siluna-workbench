@@ -5,6 +5,8 @@ import {
   createRequestTimeoutError,
   getApiErrorMessage,
   linkAbortSignal,
+  resolveSubtaskRequestConcurrency,
+  runWithConcurrencySettled,
   type CallApiOptions,
   type CallApiResult,
 } from './imageApiShared'
@@ -149,8 +151,8 @@ export async function callGeminiImageApi(options: CallApiOptions, profile: ApiPr
   try {
     const count = Math.max(1, Math.min(50, options.params.n || 1))
     const shouldLockSubtasks = Boolean(options.settings.concurrencyMode === 'subtask' || options.params.subtask_lock) && count > 1
-    const results = await Promise.all(
-      Array.from({ length: count }, (_, idx) => {
+    const settled = await runWithConcurrencySettled(
+      Array.from({ length: count }, (_, idx) => () => {
         const subOptions = shouldLockSubtasks
           ? {
               ...options,
@@ -164,12 +166,26 @@ export async function callGeminiImageApi(options: CallApiOptions, profile: ApiPr
           : options
         return requestOnce(profile, subOptions, controller.signal)
       }),
+      resolveSubtaskRequestConcurrency(options),
+    )
+    const results = settled
+      .filter((item): item is PromiseFulfilledResult<Awaited<ReturnType<typeof requestOnce>>> => item.status === 'fulfilled')
+      .map((item) => item.value)
+    if (!results.length) {
+      const firstRejected = settled.find((item): item is PromiseRejectedResult => item.status === 'rejected')!
+      throw firstRejected.reason
+    }
+    const failedRequests = settled.flatMap((res, requestIndex) =>
+      res.status === 'rejected'
+        ? [{ requestIndex, error: res.reason instanceof Error ? res.reason.message : String(res.reason) }]
+        : [],
     )
     return {
       images: results.flatMap((result) => result.images),
       actualParams: results[0]?.actualParams,
       actualParamsList: results.flatMap((result) => result.images.map(() => result.actualParams)),
       revisedPrompts: results.flatMap((result) => result.images.map(() => result.revisedPrompt)),
+      ...(failedRequests.length ? { failedRequests } : {}),
     }
   } finally {
     clearTimeout(timeoutId)

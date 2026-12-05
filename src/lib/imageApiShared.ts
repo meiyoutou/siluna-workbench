@@ -1,6 +1,12 @@
 import type { AppSettings, ResponsesOutputItem, TaskParams } from '../types'
+import { dataUrlToBlob, imageDataUrlToPngBlob, maskDataUrlToPngBlob } from './canvasImage'
 import { blobToDataUrl } from './dataUrl'
-import { apiFetch, isTauri } from './platform'
+import { apiFetch, FetchConnectError, isTauri } from './platform'
+
+export interface PreparedInputBlobs {
+  imageBlobs: Blob[]
+  maskBlob: Blob | null
+}
 
 export const MIME_MAP: Record<string, string> = {
   png: 'image/png',
@@ -27,6 +33,8 @@ export interface CallApiOptions {
   softTimeoutGraceMs?: number
   maskDataUrl?: string
   skipCodexCliSizePrompt?: boolean
+  /** 多子任务并发时共享复用已解码的参考图/遮罩 Blob Promise，避免每个子任务重复解码大体积参考图 */
+  sharedInputBlobsHolder?: { promise?: Promise<PreparedInputBlobs> }
   onFalRequestEnqueued?: (request: { requestId: string; endpoint: string }) => void
   onCustomTaskEnqueued?: (task: { taskId: string }) => void
   onPartialImage?: (partial: { image: string; partialImageIndex?: number; requestIndex?: number }) => void
@@ -190,10 +198,22 @@ export async function fetchImageUrlAsDataUrl(url: string, fallbackMime: string, 
 
   let response: Response
   try {
-    response = await apiFetch(url, {
-      cache: 'no-store',
-      signal,
-    })
+    try {
+      response = await apiFetch(url, {
+        cache: 'no-store',
+        signal,
+      })
+    } catch (firstErr) {
+      // 图片结果 URL 的 GET 下载是幂等操作（后端已扣费）；若遇到瞬时连接重置/中断且未主动取消，立即重试 1 次
+      if (!signal?.aborted && firstErr instanceof FetchConnectError) {
+        response = await apiFetch(url, {
+          cache: 'no-store',
+          signal,
+        })
+      } else {
+        throw firstErr
+      }
+    }
   } catch (err) {
     if (err instanceof TypeError) {
       // 客户端由 Rust 侧发出请求，不存在跨域问题，也不需要 no-cors 探测
@@ -287,3 +307,86 @@ export function buildSubtaskLockedPrompt(
     `本次仅输出第 ${subtaskIndex} 张独立完整的单幅画面，严禁生成多宫格拼图、分屏对比图或组图。`
   return trimmed ? `${trimmed}\n\n${singleFrameDirective}` : singleFrameDirective
 }
+
+/**
+ * 懒加载并在同一父任务的多个并发子任务之间共享解码后的参考图与遮罩 Blob，
+ * 避免 5~10 个子任务各自重复执行耗时的 base64/Canvas 解码与内存翻倍。
+ */
+export async function getOrPrepareInputBlobs(
+  opts: CallApiOptions,
+  options?: { needsInputImages?: boolean; needsMask?: boolean },
+): Promise<PreparedInputBlobs> {
+  const needsInputImages = options?.needsInputImages ?? true
+  const needsMask = options?.needsMask ?? true
+
+  const decodeNow = async (): Promise<PreparedInputBlobs> => {
+    const imageBlobs: Blob[] = []
+    if (needsInputImages) {
+      for (let i = 0; i < opts.inputImageDataUrls.length; i++) {
+        const dataUrl = opts.inputImageDataUrls[i]
+        const blob = opts.maskDataUrl && i === 0
+          ? await imageDataUrlToPngBlob(dataUrl)
+          : await dataUrlToBlob(dataUrl)
+        imageBlobs.push(blob)
+      }
+    }
+    const maskBlob = needsMask && opts.maskDataUrl
+      ? await maskDataUrlToPngBlob(opts.maskDataUrl)
+      : null
+    return { imageBlobs, maskBlob }
+  }
+
+  if (opts.sharedInputBlobsHolder && needsInputImages && needsMask) {
+    if (!opts.sharedInputBlobsHolder.promise) {
+      opts.sharedInputBlobsHolder.promise = decodeNow()
+    }
+    return opts.sharedInputBlobsHolder.promise
+  }
+
+  return decodeNow()
+}
+
+/**
+ * 计算单任务内拆分子请求时的滑动并发度：
+ * - 携带参考图/遮罩（多 MB multipart 或 base64 上传）时默认最多同时在途 2 路，
+ *   防止 5G/移动网络下 5 路大图同时抢占上行带宽导致 Nginx 缓冲排队 20s+ 并跨过 60s 空闲连接重置阈值；
+ * - 无参考图（纯文本轻量请求）时最多同时在途 4 路。
+ */
+export function resolveSubtaskRequestConcurrency(
+  opts: Pick<CallApiOptions, 'inputImageDataUrls' | 'maskDataUrl'>,
+): number {
+  const hasHeavyUpload = opts.inputImageDataUrls.length > 0 || Boolean(opts.maskDataUrl)
+  return hasHeavyUpload ? 2 : 4
+}
+
+/**
+ * 以滑动并发窗口执行一组异步任务并按原索引顺序返回 PromiseSettledResult[]：
+ * 首批任务同步启动，无额外定时器等待，兼容 fake timers。
+ */
+export async function runWithConcurrencySettled<T>(
+  factories: Array<() => Promise<T>>,
+  maxConcurrency: number,
+): Promise<PromiseSettledResult<T>[]> {
+  const total = factories.length
+  if (total === 0) return []
+  const limit = Math.max(1, Math.min(total, Math.floor(maxConcurrency) || 1))
+  const results = new Array<PromiseSettledResult<T>>(total)
+  let nextIndex = 0
+
+  async function worker() {
+    while (nextIndex < total) {
+      const currentIndex = nextIndex
+      nextIndex += 1
+      try {
+        const value = await factories[currentIndex]()
+        results[currentIndex] = { status: 'fulfilled', value }
+      } catch (reason) {
+        results[currentIndex] = { status: 'rejected', reason }
+      }
+    }
+  }
+
+  await Promise.all(Array.from({ length: limit }, () => worker()))
+  return results
+}
+

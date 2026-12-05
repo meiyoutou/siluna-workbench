@@ -5,6 +5,8 @@ import { callOpenAICompatibleImageApi } from './openaiCompatibleImageApi'
 import {
   buildSubtaskLockedPrompt,
   mergeActualParams,
+  resolveSubtaskRequestConcurrency,
+  runWithConcurrencySettled,
   type CallApiOptions,
   type CallApiResult,
 } from './imageApiShared'
@@ -27,10 +29,12 @@ export async function callImageApi(opts: CallApiOptions): Promise<CallApiResult>
   )
 
   if (useSubtaskLock && (count > 1 || opts.inputImageDataUrls.length > 0)) {
-    const settled = await Promise.allSettled(
-      Array.from({ length: count }, (_, requestIndex) =>
+    const sharedInputBlobsHolder = opts.sharedInputBlobsHolder ?? {}
+    const settled = await runWithConcurrencySettled(
+      Array.from({ length: count }, (_, requestIndex) => () =>
         dispatchSingleProviderCall({
           ...opts,
+          sharedInputBlobsHolder,
           prompt: buildSubtaskLockedPrompt(
             opts.prompt,
             requestIndex + 1,
@@ -47,6 +51,7 @@ export async function callImageApi(opts: CallApiOptions): Promise<CallApiResult>
             : undefined,
         }),
       ),
+      resolveSubtaskRequestConcurrency(opts),
     )
 
     const successful = settled
@@ -65,7 +70,11 @@ export async function callImageApi(opts: CallApiOptions): Promise<CallApiResult>
     const revisedPrompts = successful.flatMap((res) =>
       res.revisedPrompts?.length ? res.revisedPrompts : res.images.map(() => undefined),
     )
-    const rawImageUrls = successful.flatMap((res) => res.rawImageUrls ?? [])
+    const rawImageUrls = settled.flatMap((res) =>
+      res.status === 'fulfilled'
+        ? (res.value.rawImageUrls ?? [])
+        : ((res.reason as { rawImageUrls?: string[] } | undefined)?.rawImageUrls ?? []),
+    )
     const failedRequests = settled.flatMap((res, requestIndex) =>
       res.status === 'rejected'
         ? [{ requestIndex, error: res.reason instanceof Error ? res.reason.message : String(res.reason) }]
