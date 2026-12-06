@@ -11,7 +11,7 @@ import { useViewportLayout } from '../../hooks/useViewportLayout'
 import type { GenerationParams } from '../types'
 import type { Skill, SkillSlotValue } from '../../types'
 import { useStore } from '../../store'
-import { formatCompactModelName, isImageModelConfigured } from '../../lib/apiProfiles'
+import { formatCompactModelName, getActiveApiProfile, isImageModelConfigured, splitModelList } from '../../lib/apiProfiles'
 import {
   addCustomHomeBgItem,
   compressHomeBgImageFileWithMeta,
@@ -102,12 +102,14 @@ export function HomeHubView({
   const atMenuRef = useRef<HTMLDivElement>(null)
   const [builtinSkills, setBuiltinSkills] = useState<Skill[]>([])
   const [builtinLoaded, setBuiltinLoaded] = useState(false)
-  const [activeMenu, setActiveMenu] = useState<'model' | 'size' | 'count' | 'format' | 'quality' | null>(null)
+  const [activeMenu, setActiveMenu] = useState<'model' | 'size' | 'count' | 'format' | 'quality' | 'transparent' | null>(null)
+  const [modelSearchQuery, setModelSearchQuery] = useState('')
   const modelRef = useRef<HTMLButtonElement>(null)
   const sizeRef = useRef<HTMLButtonElement>(null)
   const countRef = useRef<HTMLButtonElement>(null)
   const formatRef = useRef<HTMLButtonElement>(null)
   const qualityRef = useRef<HTMLButtonElement>(null)
+  const transparentRef = useRef<HTMLButtonElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const inputImages = useStore((s) => s.inputImages)
@@ -650,7 +652,7 @@ export function HomeHubView({
                   <Upload className="h-3 w-3" />
                   <span>+ 上传图片</span>
                 </button>
-                {(homeBgPreset !== DEFAULT_HOME_BG_PRESET || homeBgBlur !== DEFAULT_HOME_BG_BLUR || settings.homeBgTransparentBars) && (
+                {(homeBgPreset !== DEFAULT_HOME_BG_PRESET || homeBgBlur !== DEFAULT_HOME_BG_BLUR || settings.homeBgTransparentBars || settings.homeBgSyncAllTabs === false) && (
                   <button
                     type="button"
                     data-home-bg-reset
@@ -659,6 +661,7 @@ export function HomeHubView({
                         homeBgPreset: DEFAULT_HOME_BG_PRESET,
                         homeBgBlur: DEFAULT_HOME_BG_BLUR,
                         homeBgTransparentBars: false,
+                        homeBgSyncAllTabs: true,
                       })
                     }}
                     className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full bg-black/[0.05] px-2.5 text-micro font-medium text-slate-600 hover:bg-black hover:text-white dark:bg-white/[0.08] dark:text-slate-300 dark:hover:bg-white dark:hover:text-black transition cursor-pointer"
@@ -880,6 +883,36 @@ export function HomeHubView({
                 <span
                   className={`h-4 w-4 rounded-full bg-white transition-transform dark:bg-slate-950 ${
                     settings.homeBgTransparentBars ? 'translate-x-4' : 'translate-x-0'
+                  }`}
+                />
+              </button>
+            </div>
+
+            {/* 同步背景到其他界面开关 */}
+            <div className="flex items-center justify-between gap-3 border-t border-black/[0.06] pt-3 dark:border-white/[0.08]">
+              <div className="min-w-0">
+                <div className="font-semibold text-slate-800 dark:text-slate-200">
+                  同步背景到其他界面
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                  开启后工作区、工作流与技能库共享此背景；关闭仅在首页生效
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                data-home-bg-sync-tabs
+                aria-checked={settings.homeBgSyncAllTabs !== false}
+                onClick={() => setSettings({ homeBgSyncAllTabs: settings.homeBgSyncAllTabs === false })}
+                className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full p-0.5 transition-colors ${
+                  settings.homeBgSyncAllTabs !== false
+                    ? 'bg-black dark:bg-white'
+                    : 'bg-slate-300 dark:bg-slate-700'
+                }`}
+              >
+                <span
+                  className={`h-4 w-4 rounded-full bg-white transition-transform dark:bg-slate-950 ${
+                    settings.homeBgSyncAllTabs !== false ? 'translate-x-4' : 'translate-x-0'
                   }`}
                 />
               </button>
@@ -1603,36 +1636,112 @@ export function HomeHubView({
                     <span className="sr-only">{params.model}</span>
                   </span>
                 </button>
-                <PopMenu open={activeMenu === 'model'} anchorRef={modelRef} width={236} onClose={() => setActiveMenu(null)}>
-                  {modelOptions.map((item) => {
-                    const compact = formatCompactModelName(item.label)
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        aria-label={item.label}
-                        onClick={() => {
-                          onParamsChange({ ...params, model: item.id })
-                          setActiveMenu(null)
-                        }}
-                        className={`flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-caption transition ${
-                          params.model === item.id
-                            ? 'bg-black/[0.08] font-medium text-slate-900 dark:bg-white/[0.12] dark:text-white'
-                            : 'text-slate-700 hover:bg-black/5 dark:text-slate-200 dark:hover:bg-white/10'
-                        }`}
-                      >
-                        <div className="min-w-0 flex-1">
-                          <div className="truncate font-semibold">{compact}</div>
-                          {compact !== item.label && (
-                            <div className="truncate font-mono text-micro text-slate-400 dark:text-slate-500">
-                              {item.label}
-                            </div>
-                          )}
-                        </div>
-                        {params.model === item.id && <Check className="h-3 w-3 shrink-0 stroke-[2.4]" />}
-                      </button>
-                    )
-                  })}
+                <PopMenu
+                  open={activeMenu === 'model'}
+                  anchorRef={modelRef}
+                  width={268}
+                  onClose={() => {
+                    setActiveMenu(null)
+                    setModelSearchQuery('')
+                  }}
+                >
+                  {settings.profiles.length > 0 && (
+                    <div
+                      className="mb-1.5 border-b border-black/[0.06] px-1.5 pb-2 pt-1 dark:border-white/[0.08]"
+                      onPointerDown={(e) => e.stopPropagation()}
+                    >
+                      <div className="mb-1 flex items-center justify-between text-[11px] font-semibold text-slate-400 dark:text-slate-500">
+                        <span>API 渠道切换</span>
+                        <span className="font-mono">{settings.profiles.length} 个渠道</span>
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        {settings.profiles.map((profile) => {
+                          const isCurrentProfile = profile.id === getActiveApiProfile(settings).id
+                          return (
+                            <button
+                              key={profile.id}
+                              type="button"
+                              data-model-profile-id={profile.id}
+                              onClick={() => {
+                                const firstModel = splitModelList(profile.model)[0] || profile.model
+                                setSettings({ activeProfileId: profile.id })
+                                if (firstModel) {
+                                  onParamsChange({ ...params, model: firstModel })
+                                }
+                              }}
+                              className={`max-w-[120px] truncate rounded-full px-2 py-0.5 text-[11px] font-medium transition cursor-pointer ${
+                                isCurrentProfile
+                                  ? 'bg-black text-white dark:bg-white dark:text-black'
+                                  : 'bg-black/[0.05] text-slate-600 hover:bg-black/[0.09] dark:bg-white/[0.08] dark:text-slate-300'
+                              }`}
+                              title={profile.name}
+                            >
+                              {profile.name}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  )}
+                  {modelOptions.length > 5 && (
+                    <div className="mb-1 px-1" onPointerDown={(e) => e.stopPropagation()}>
+                      <input
+                        type="text"
+                        value={modelSearchQuery}
+                        onChange={(e) => setModelSearchQuery(e.target.value)}
+                        placeholder="搜索模型名称…"
+                        className="h-7 w-full rounded-md border border-black/10 bg-black/[0.03] px-2 text-caption text-slate-800 outline-none focus:border-black/30 dark:border-white/10 dark:bg-white/[0.05] dark:text-slate-100"
+                      />
+                    </div>
+                  )}
+                  {modelOptions
+                    .filter((item) => {
+                      const q = modelSearchQuery.trim().toLowerCase()
+                      if (!q) return true
+                      return item.label.toLowerCase().includes(q) || item.id.toLowerCase().includes(q)
+                    })
+                    .map((item) => {
+                      const compact = formatCompactModelName(item.label)
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          aria-label={item.label}
+                          onClick={() => {
+                            onParamsChange({ ...params, model: item.id })
+                            setActiveMenu(null)
+                            setModelSearchQuery('')
+                          }}
+                          className={`flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-caption transition ${
+                            params.model === item.id
+                              ? 'bg-black/[0.08] font-medium text-slate-900 dark:bg-white/[0.12] dark:text-white'
+                              : 'text-slate-700 hover:bg-black/5 dark:text-slate-200 dark:hover:bg-white/10'
+                          }`}
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate font-semibold">{compact}</div>
+                            {compact !== item.label && (
+                              <div className="truncate font-mono text-micro text-slate-400 dark:text-slate-500">
+                                {item.label}
+                              </div>
+                            )}
+                          </div>
+                          {params.model === item.id && <Check className="h-3 w-3 shrink-0 stroke-[2.4]" />}
+                        </button>
+                      )
+                    })}
+                  <button
+                    type="button"
+                    data-manage-models-btn
+                    onClick={() => {
+                      setActiveMenu(null)
+                      setModelSearchQuery('')
+                      useStore.getState().setShowSettings(true, 'api')
+                    }}
+                    className="mt-1 w-full rounded-md border-t border-black/5 px-2 py-1.5 text-left text-caption text-slate-500 transition hover:bg-black/5 dark:border-white/10 dark:text-slate-400 dark:hover:bg-white/10 cursor-pointer"
+                  >
+                    管理模型列表 / 渠道…
+                  </button>
                 </PopMenu>
               </div>
 
@@ -1768,7 +1877,7 @@ export function HomeHubView({
                   <span className="shrink-0 text-slate-400">格式</span>
                   <span className="truncate font-mono">{params.format}</span>
                 </button>
-                <PopMenu open={activeMenu === 'format'} anchorRef={formatRef} width={112} onClose={() => setActiveMenu(null)}>
+                <PopMenu open={activeMenu === 'format'} anchorRef={formatRef} width={212} onClose={() => setActiveMenu(null)}>
                   {STUDIO_FORMATS.map((format) => (
                     <button
                       key={format}
@@ -1787,6 +1896,28 @@ export function HomeHubView({
                       {params.format === format ? <Check className="h-3 w-3" /> : null}
                     </button>
                   ))}
+                  {(params.format === 'PNG' || params.format === 'WebP') && (
+                    <div
+                      className="mt-1 border-t border-black/[0.06] px-2 pt-2 pb-1 dark:border-white/[0.08]"
+                      onPointerDown={(e) => e.stopPropagation()}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-caption font-medium text-slate-600 dark:text-slate-300">透明底通道</span>
+                        <button
+                          type="button"
+                          data-format-transparent-toggle
+                          onClick={() => onParamsChange({ ...params, transparent: !params.transparent })}
+                          className={`rounded-md px-2 py-0.5 text-micro font-semibold transition cursor-pointer ${
+                            params.transparent
+                              ? 'bg-black text-white dark:bg-white dark:text-black'
+                              : 'bg-black/[0.05] text-slate-600 dark:bg-white/[0.08] dark:text-slate-300'
+                          }`}
+                        >
+                          {params.transparent ? '已开启' : '未开启'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
                   {(params.format === 'GIF' || params.format === 'SVG') && (
                     <p className="px-2 pb-1 pt-1.5 text-caption leading-relaxed text-slate-400">
                       {params.format === 'GIF' ? '本地转换；GIF 最长边上限 2048px，超出等比缩小。' : '本地转换；SVG 内嵌位图。'}
@@ -1827,19 +1958,130 @@ export function HomeHubView({
               </div>
 
               {(params.format === 'PNG' || params.format === 'WebP') && (
-                <button
-                  type="button"
-                  onClick={() => onParamsChange({ ...params, transparent: !params.transparent })}
-                  aria-pressed={Boolean(params.transparent)}
-                  className={`flex h-8 w-[84px] shrink-0 items-center justify-center gap-1 rounded-full px-3 text-body-sm font-medium transition ${
-                    params.transparent
-                      ? 'bg-black text-white dark:bg-white dark:text-black'
-                      : 'bg-black/[0.04] text-slate-600 hover:bg-black/[0.07] dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.1]'
-                  }`}
-                  title="透明背景输出"
-                >
-                  <span>透明底</span>
-                </button>
+                <div className="relative shrink-0">
+                  <button
+                    ref={transparentRef}
+                    type="button"
+                    data-transparent-capsule
+                    onClick={() => {
+                      if (!params.transparent) {
+                        onParamsChange({ ...params, transparent: true })
+                        setActiveMenu('transparent')
+                      } else {
+                        setActiveMenu(activeMenu === 'transparent' ? null : 'transparent')
+                      }
+                    }}
+                    aria-pressed={Boolean(params.transparent)}
+                    className={`flex h-8 w-[84px] shrink-0 items-center justify-center gap-1 rounded-full px-3 text-body-sm font-medium transition ${
+                      params.transparent
+                        ? 'bg-black text-white dark:bg-white dark:text-black'
+                        : 'bg-black/[0.04] text-slate-600 hover:bg-black/[0.07] dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.1]'
+                    }`}
+                    title="透明背景输出与画布预览衬底设置"
+                  >
+                    <span>透明底</span>
+                  </button>
+                  <PopMenu
+                    open={activeMenu === 'transparent'}
+                    anchorRef={transparentRef}
+                    width={240}
+                    onClose={() => setActiveMenu(null)}
+                  >
+                    <div
+                      data-transparent-popover
+                      className="space-y-2.5 p-1.5 text-caption"
+                      onPointerDown={(e) => e.stopPropagation()}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <div className="font-semibold text-slate-800 dark:text-slate-100">启用透明底输出</div>
+                          <div className="text-[11px] text-slate-400">输出带 Alpha 通道的透明图像</div>
+                        </div>
+                        <button
+                          type="button"
+                          role="switch"
+                          data-transparent-output-switch
+                          aria-checked={Boolean(params.transparent)}
+                          onClick={() => onParamsChange({ ...params, transparent: !params.transparent })}
+                          className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full p-0.5 transition-colors ${
+                            params.transparent ? 'bg-black dark:bg-white' : 'bg-slate-300 dark:bg-slate-700'
+                          }`}
+                        >
+                          <span
+                            className={`h-4 w-4 rounded-full bg-white transition-transform dark:bg-slate-950 ${
+                              params.transparent ? 'translate-x-4' : 'translate-x-0'
+                            }`}
+                          />
+                        </button>
+                      </div>
+
+                      <div className="space-y-1 border-t border-black/[0.06] pt-2 dark:border-white/[0.08]">
+                        <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                          画布预览衬底
+                        </div>
+                        <div className="grid grid-cols-3 gap-1">
+                          {([
+                            { id: 'transparent', label: '透底直显' },
+                            { id: 'checkerboard', label: '棋盘格' },
+                            { id: 'dark', label: '深色底' },
+                          ] as const).map((item) => {
+                            const activeBackdrop = (settings.transparentPreviewBackdrop ?? 'transparent') === item.id
+                            return (
+                              <button
+                                key={item.id}
+                                type="button"
+                                data-transparent-backdrop-option={item.id}
+                                onClick={() => setSettings({ transparentPreviewBackdrop: item.id })}
+                                className={`rounded-lg py-1 text-micro font-medium transition cursor-pointer ${
+                                  activeBackdrop
+                                    ? 'bg-black text-white dark:bg-white dark:text-black'
+                                    : 'bg-black/[0.04] text-slate-600 hover:bg-black/[0.08] dark:bg-white/[0.07] dark:text-slate-300'
+                                }`}
+                              >
+                                {item.label}
+                              </button>
+                            )
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="space-y-1 border-t border-black/[0.06] pt-2 dark:border-white/[0.08]">
+                        <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                          去背抠图引擎
+                        </div>
+                        <div className="grid grid-cols-2 gap-1">
+                          {([
+                            { id: 'local', label: '智能本地去背' },
+                            { id: 'api', label: 'API 原生直出' },
+                          ] as const).map((item) => {
+                            const activeProfile = getActiveApiProfile(settings)
+                            const isSelected = activeProfile.transparentBackgroundMethod === item.id
+                            return (
+                              <button
+                                key={item.id}
+                                type="button"
+                                data-transparent-method-option={item.id}
+                                onClick={() => {
+                                  const nextProfiles = settings.profiles.map((p) =>
+                                    p.id === activeProfile.id ? { ...p, transparentBackgroundMethod: item.id } : p,
+                                  )
+                                  setSettings({ profiles: nextProfiles })
+                                }}
+                                className={`rounded-lg py-1 text-micro font-medium transition cursor-pointer ${
+                                  isSelected
+                                    ? 'bg-black text-white dark:bg-white dark:text-black'
+                                    : 'bg-black/[0.04] text-slate-600 hover:bg-black/[0.08] dark:bg-white/[0.07] dark:text-slate-300'
+                                }`}
+                              >
+                                {item.label}
+                              </button>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  </PopMenu>
+                </div>
               )}
             </div>
 

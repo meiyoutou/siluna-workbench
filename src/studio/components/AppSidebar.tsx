@@ -284,9 +284,14 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
         >
         <div data-project-rail className={`siluna-slide-panel ${SIDEBAR_PANEL_CLASS} ${overlayDrawer ? 'z-50 shadow-2xl studio-safe-top studio-safe-bottom' : 'z-10'} transition-all duration-150`}>
           <div className={SIDEBAR_HEADER_CLASS}>
-            <div className="min-w-0">
-              <h2 className={SIDEBAR_TITLE_CLASS}>项目</h2>
-              <p className={`${SIDEBAR_SUBTITLE_CLASS} truncate`}>{appName} · 共 {projects.length} 个项目</p>
+            <div className="flex min-w-0 items-center gap-2.5">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-black/[0.03] dark:bg-white/[0.05]">
+                <AppLogo size={22} className="h-[22px] w-[22px]" />
+              </div>
+              <div className="min-w-0">
+                <h2 className={SIDEBAR_TITLE_CLASS}>项目</h2>
+                <p className={`${SIDEBAR_SUBTITLE_CLASS} truncate`}>{appName} · 共 {projects.length} 个项目</p>
+              </div>
             </div>
             <div className="flex items-center gap-1">
               <button

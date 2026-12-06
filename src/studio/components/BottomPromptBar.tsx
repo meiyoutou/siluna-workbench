@@ -24,7 +24,7 @@ import {
 import { useViewportLayout } from '../../hooks/useViewportLayout';
 import type { GenerationParams, ReferenceImage } from '../types.ts';
 import type { Skill, SkillSlotValue } from '../../types';
-import { formatCompactModelName, isImageModelConfigured } from '../../lib/apiProfiles';
+import { formatCompactModelName, getActiveApiProfile, isImageModelConfigured, splitModelList } from '../../lib/apiProfiles';
 import { getAtImageQuery, imageMentionMatches } from '../../lib/promptImageMentions';
 import { normalizeDeepLinkDimension, normalizeDeepLinkQuality, parseGenerateDeepLink } from '../../lib/importLink';
 import { MAX_PROMPT_LENGTH, clampPrompt } from '../../lib/promptLimits';
@@ -145,6 +145,8 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
     variant: 'solid',
   });
   const [draggedRefIndex, setDraggedRefIndex] = useState<number | null>(null);
+  const [modelSearchQuery, setModelSearchQuery] = useState('');
+  const setSettings = useStore((s) => s.setSettings);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
   const [refContextMenu, setRefContextMenu] = useState<{ x: number; y: number; index: number; refItem: ReferenceImage } | null>(null);
   const refLongPressRef = useRef<{ timer: number | null; startX: number; startY: number; triggered: boolean; dragMoved: boolean }>({
@@ -1145,39 +1147,103 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
                   <span className="sr-only">{params.model}</span>
                 </span>
               </button>
-              <PopMenu open={activeDropdown === 'model'} anchorRef={modelMenuRef} width={236} onClose={() => setActiveDropdown(null)}>
-                {modelOptions.map((m) => {
-                  const compact = formatCompactModelName(m.label);
-                  return (
-                    <button
-                      key={m.id}
-                      type="button"
-                      role="menuitem"
-                      aria-label={m.label}
-                      tabIndex={-1}
-                      data-active={params.model === m.id ? 'true' : undefined}
-                      onClick={() => {
-                        setParams({ ...params, model: m.id });
-                        setActiveDropdown(null);
-                      }}
-                      className={`text-caption w-full text-left px-2 py-1.5 rounded-md cursor-pointer transition flex items-center justify-between gap-2 ${
-                        params.model === m.id
-                          ? 'bg-black/[0.08] dark:bg-white/[0.12] text-slate-900 dark:text-white font-medium'
-                          : 'hover:bg-black/5 dark:hover:bg-white/10 text-slate-700 dark:text-slate-200'
-                      }`}
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate font-semibold">{compact}</div>
-                        {compact !== m.label && (
-                          <div className="truncate font-mono text-micro text-slate-400 dark:text-slate-500">
-                            {m.label}
-                          </div>
-                        )}
-                      </div>
-                      {params.model === m.id && <Check className="w-3 h-3 shrink-0 stroke-[2.5]" />}
-                    </button>
-                  );
-                })}
+              <PopMenu
+                open={activeDropdown === 'model'}
+                anchorRef={modelMenuRef}
+                width={268}
+                onClose={() => {
+                  setActiveDropdown(null);
+                  setModelSearchQuery('');
+                }}
+              >
+                {settings.profiles.length > 0 && (
+                  <div
+                    className="mb-1.5 border-b border-black/[0.06] px-1.5 pb-2 pt-1 dark:border-white/[0.08]"
+                    onPointerDown={(e) => e.stopPropagation()}
+                  >
+                    <div className="mb-1 flex items-center justify-between text-[11px] font-semibold text-slate-400 dark:text-slate-500">
+                      <span>API 渠道切换</span>
+                      <span className="font-mono">{settings.profiles.length} 个渠道</span>
+                    </div>
+                    <div className="flex flex-wrap gap-1">
+                      {settings.profiles.map((profile) => {
+                        const isCurrentProfile = profile.id === getActiveApiProfile(settings).id;
+                        return (
+                          <button
+                            key={profile.id}
+                            type="button"
+                            data-model-profile-id={profile.id}
+                            onClick={() => {
+                              const firstModel = splitModelList(profile.model)[0] || profile.model;
+                              setSettings({ activeProfileId: profile.id });
+                              if (firstModel) {
+                                setParams({ ...params, model: firstModel });
+                              }
+                            }}
+                            className={`max-w-[120px] truncate rounded-full px-2 py-0.5 text-[11px] font-medium transition cursor-pointer ${
+                              isCurrentProfile
+                                ? 'bg-black text-white dark:bg-white dark:text-black'
+                                : 'bg-black/[0.05] text-slate-600 hover:bg-black/[0.09] dark:bg-white/[0.08] dark:text-slate-300'
+                            }`}
+                            title={profile.name}
+                          >
+                            {profile.name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+                {modelOptions.length > 5 && (
+                  <div className="mb-1 px-1" onPointerDown={(e) => e.stopPropagation()}>
+                    <input
+                      type="text"
+                      value={modelSearchQuery}
+                      onChange={(e) => setModelSearchQuery(e.target.value)}
+                      placeholder="搜索模型名称…"
+                      className="h-7 w-full rounded-md border border-black/10 bg-black/[0.03] px-2 text-caption text-slate-800 outline-none focus:border-black/30 dark:border-white/10 dark:bg-white/[0.05] dark:text-slate-100"
+                    />
+                  </div>
+                )}
+                {modelOptions
+                  .filter((m) => {
+                    const q = modelSearchQuery.trim().toLowerCase();
+                    if (!q) return true;
+                    return m.label.toLowerCase().includes(q) || m.id.toLowerCase().includes(q);
+                  })
+                  .map((m) => {
+                    const compact = formatCompactModelName(m.label);
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        role="menuitem"
+                        aria-label={m.label}
+                        tabIndex={-1}
+                        data-active={params.model === m.id ? 'true' : undefined}
+                        onClick={() => {
+                          setParams({ ...params, model: m.id });
+                          setActiveDropdown(null);
+                          setModelSearchQuery('');
+                        }}
+                        className={`text-caption w-full text-left px-2 py-1.5 rounded-md cursor-pointer transition flex items-center justify-between gap-2 ${
+                          params.model === m.id
+                            ? 'bg-black/[0.08] dark:bg-white/[0.12] text-slate-900 dark:text-white font-medium'
+                            : 'hover:bg-black/5 dark:hover:bg-white/10 text-slate-700 dark:text-slate-200'
+                        }`}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate font-semibold">{compact}</div>
+                          {compact !== m.label && (
+                            <div className="truncate font-mono text-micro text-slate-400 dark:text-slate-500">
+                              {m.label}
+                            </div>
+                          )}
+                        </div>
+                        {params.model === m.id && <Check className="w-3 h-3 shrink-0 stroke-[2.5]" />}
+                      </button>
+                    );
+                  })}
                 {onManageModels && (
                   <button
                     type="button"
@@ -1185,11 +1251,12 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
                     tabIndex={-1}
                     onClick={() => {
                       setActiveDropdown(null);
+                      setModelSearchQuery('');
                       onManageModels();
                     }}
                     className="mt-0.5 w-full text-left cursor-pointer rounded-md border-t border-black/5 px-2 py-1 text-caption text-slate-500 hover:bg-black/5 dark:border-white/10 dark:text-slate-400 dark:hover:bg-white/10"
                   >
-                    管理模型列表…
+                    管理模型列表 / 渠道…
                   </button>
                 )}
               </PopMenu>
@@ -1420,6 +1487,34 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
                       {params.transparent ? '开启' : '关闭'}
                     </button>
                   </div>
+                  {params.transparent && (
+                    <div className="flex items-center justify-between">
+                      <span className="text-caption text-slate-500">画布预览衬底</span>
+                      <div className="flex gap-1">
+                        {([
+                          { value: 'transparent', label: '透底直显' },
+                          { value: 'checkerboard', label: '棋盘格' },
+                          { value: 'dark', label: '深色底' },
+                        ] as const).map((item) => (
+                          <button
+                            key={item.value}
+                            type="button"
+                            role="menuitem"
+                            tabIndex={-1}
+                            data-transparent-backdrop-option={item.value}
+                            onClick={() => setSettings({ transparentPreviewBackdrop: item.value })}
+                            className={`px-2 py-0.5 rounded text-caption transition cursor-pointer ${
+                              (settings.transparentPreviewBackdrop ?? 'transparent') === item.value
+                                ? 'bg-black text-white dark:bg-white dark:text-black font-medium'
+                                : 'bg-black/5 dark:bg-white/10 text-slate-600 dark:text-slate-400'
+                            }`}
+                          >
+                            {item.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                   <div className="flex items-center justify-between">
                     <span className="text-caption text-slate-500">内容审核</span>
                     <div className="flex gap-1">

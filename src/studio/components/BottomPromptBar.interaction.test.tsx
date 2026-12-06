@@ -9,6 +9,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BottomPromptBar } from './BottomPromptBar'
+import { useStore } from '../../store'
 import type { GenerationParams } from '../types'
 
 const BASE_PARAMS: GenerationParams = {
@@ -275,6 +276,29 @@ describe('BottomPromptBar 下拉交互（防 BUG-01 回归）', () => {
       saveBtn!.click()
     })
     expect(onSaveAsSkill).toHaveBeenCalledTimes(1)
+  })
+
+  it('开启透明底输出后，更多菜单中支持切换画布预览衬底模式（透底直显 / 棋盘格 / 深色底）', () => {
+    act(() => {
+      root.render(
+        <BottomPromptBar
+          prompt=""
+          onPromptChange={() => {}}
+          onGenerate={() => {}}
+          isGenerating={false}
+          referenceImages={[]}
+          params={{ ...BASE_PARAMS, transparent: true }}
+          onParamsChange={onParamsChange}
+        />,
+      )
+    })
+    act(() => mouse(capsule('更多'), 'click'))
+    const checkerboardBtn = openMenu().querySelector<HTMLButtonElement>('[data-transparent-backdrop-option="checkerboard"]')
+    expect(checkerboardBtn).toBeTruthy()
+    act(() => {
+      checkerboardBtn!.click()
+    })
+    expect(useStore.getState().settings.transparentPreviewBackdrop).toBe('checkerboard')
   })
 })
 

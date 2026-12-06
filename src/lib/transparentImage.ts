@@ -3,6 +3,7 @@ import { loadImage } from './canvasImage'
 
 export const GREEN_KEY_COLOR = '#00FF00'
 export const MAGENTA_KEY_COLOR = '#FF00FF'
+export const WHITE_KEY_COLOR = '#FFFFFF'
 
 export interface TransparentOutputMeta {
   transparentOutput: true
@@ -12,7 +13,19 @@ export interface TransparentOutputMeta {
 const KEY_COLOR_RGB = {
   [GREEN_KEY_COLOR]: { r: 0, g: 255, b: 0 },
   [MAGENTA_KEY_COLOR]: { r: 255, g: 0, b: 255 },
+  [WHITE_KEY_COLOR]: { r: 255, g: 255, b: 255 },
 } as const
+
+export function shouldUseLocalTransparentMatting(
+  profile?: { provider?: string; model?: string; transparentBackgroundMethod?: string } | null,
+  selectedModel?: string,
+): boolean {
+  if (!profile) return false
+  if (profile.transparentBackgroundMethod === 'local') return true
+  if (profile.provider === 'google') return true
+  const modelId = `${selectedModel || ''} ${profile.model || ''}`.toLowerCase()
+  return /gemini|imagen|flux|seedream|jimeng|kling|ideogram|midjourney|recraft|sdxl|stable-diffusion/.test(modelId)
+}
 
 const TRANSPARENT_PROMPT_TEMPLATE = [
   '[Background instructions]',
@@ -80,6 +93,7 @@ export function detectKeyColorFromPixels(data: Uint8ClampedArray, width: number,
 
   let greenScore = 0
   let magentaScore = 0
+  let whiteScore = 0
   const greenRgb = KEY_COLOR_RGB[GREEN_KEY_COLOR]
   const magentaRgb = KEY_COLOR_RGB[MAGENTA_KEY_COLOR]
 
@@ -94,6 +108,11 @@ export function detectKeyColorFromPixels(data: Uint8ClampedArray, width: number,
 
     if (greenDist < 100) greenScore += 1
     if (magentaDist < 100) magentaScore += 1
+    if (r >= 238 && g >= 238 && b >= 238) whiteScore += 1
+  }
+
+  if (greenScore === 0 && magentaScore === 0 && borderIndices.length > 0 && whiteScore / borderIndices.length >= 0.72) {
+    return WHITE_KEY_COLOR
   }
 
   return magentaScore > greenScore ? MAGENTA_KEY_COLOR : GREEN_KEY_COLOR
@@ -112,9 +131,15 @@ export function removeKeyedBackgroundFromPixels(
   return data
 }
 
+function isWhiteKeyRgb(keyRgb: Rgb) {
+  return keyRgb.r === 255 && keyRgb.g === 255 && keyRgb.b === 255
+}
+
 function buildBackgroundMask(data: Uint8ClampedArray, width: number, height: number, keyRgb: Rgb) {
   const mask = buildConnectedBackgroundMask(data, width, height, keyRgb)
-  addInteriorKeyColorIslands(data, width, height, keyRgb, mask)
+  if (!isWhiteKeyRgb(keyRgb)) {
+    addInteriorKeyColorIslands(data, width, height, keyRgb, mask)
+  }
   return mask
 }
 
@@ -336,7 +361,8 @@ function getBackgroundConfidence(data: Uint8ClampedArray, index: number, keyRgb:
     (data[offset + 1] - keyRgb.g) ** 2 +
     (data[offset + 2] - keyRgb.b) ** 2,
   )
-  return clamp01((150 - colorDistance) / 150)
+  const radius = isWhiteKeyRgb(keyRgb) ? 46 : 150
+  return clamp01((radius - colorDistance) / radius)
 }
 
 function getEdgeTransparency(
@@ -347,6 +373,7 @@ function getEdgeTransparency(
   distance: number,
   keyRgb: Rgb,
 ) {
+  if (isWhiteKeyRgb(keyRgb) && distance > 1) return 0
   const edgeStrength = distance <= 1 ? 1 : distance === 2 ? 0.75 : distance === 3 ? 0.45 : 0.25
   const distanceEstimate = clamp01(((confidence - 0.08) / 0.84) * edgeStrength)
   const channelEstimate = getKeyChannelMix(red, green, blue, keyRgb) * edgeStrength
@@ -354,6 +381,7 @@ function getEdgeTransparency(
 }
 
 function getKeyChannelMix(red: number, green: number, blue: number, keyRgb: Rgb) {
+  if (isWhiteKeyRgb(keyRgb)) return 0
   if (keyRgb.g === 255) return clamp01((green - Math.min(red, blue)) / 255)
   return clamp01((Math.min(red, blue) - green * 0.65) / 255)
 }

@@ -69,6 +69,16 @@ import { useCanvasViewStore } from './lib/canvasViewStore'
 import { runWithConcurrency, splitBatchPrompts } from './lib/batchPrompts'
 import { getManualTaskConcurrency } from './lib/manualTaskQueue'
 import { createTransparentOutputMeta, getTransparentRequestParams, removeKeyedBackgroundFromDataUrl } from './lib/transparentImage'
+
+function shouldUseLocalTransparentMatting(
+  profile?: { provider?: string; model?: string; transparentBackgroundMethod?: string } | null,
+): boolean {
+  if (!profile) return false
+  if (profile.transparentBackgroundMethod === 'local') return true
+  if (profile.provider === 'google') return true
+  const modelId = (profile.model || '').toLowerCase()
+  return /gemini|imagen|flux|seedream|jimeng|kling|ideogram|midjourney|recraft|sdxl|stable-diffusion/.test(modelId)
+}
 import { blobToDataUrl, dataUrlToBytes } from './lib/dataUrl'
 import { cacheImage, cacheThumbnail, clearImageCaches, deleteCachedImage, deleteImageCacheEntry, ensureImageCached, scheduleMissingThumbnailBackfill } from './lib/imageCache'
 import { migrateImagesToBlob } from './lib/imageBlob'
@@ -2575,7 +2585,7 @@ export async function submitTask(options: SubmitTaskOptions = {}): Promise<strin
         defaultFavoriteCollectionId: useStore.getState().defaultFavoriteCollectionId,
       })
       : null
-    const transparentMeta = taskParams.transparent_output && activeProfile.transparentBackgroundMethod === 'local'
+    const transparentMeta = taskParams.transparent_output && shouldUseLocalTransparentMatting(activeProfile)
       ? createTransparentOutputMeta(taskPrompt)
       : null
     // 批量任务在同一行向右排开，避免重叠
@@ -5343,7 +5353,7 @@ export async function retryTask(task: TaskRecord, options: { remoteSettled?: boo
   const taskParams = shouldUseTransparentOutput
     ? getTransparentRequestParams(normalizedParams)
     : { ...normalizedParams, transparent_output: false }
-  const transparentMeta = taskParams.transparent_output && activeProfile.transparentBackgroundMethod === 'local'
+  const transparentMeta = taskParams.transparent_output && shouldUseLocalTransparentMatting(activeProfile)
     ? createTransparentOutputMeta(source.prompt.trim())
     : null
   const overwrite = !isAgentTask(source) && (

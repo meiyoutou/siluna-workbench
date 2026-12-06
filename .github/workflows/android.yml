@@ -145,6 +145,41 @@ jobs:
             </intent-filter>`;
                 xml = xml.replace("</activity>", `${deepLinkFilters}\n        </activity>`);
               }
+              if (!xml.includes("LauncherCinnabar")) {
+                xml = xml.replace(
+                  /<category\s+android:name="android\.intent\.category\.LAUNCHER"\s*\/>/,
+                  "<category android:name=\"android.intent.category.DEFAULT\" />"
+                );
+                const aliasDefs = [
+                  { name: ".LauncherCinnabar", enabled: "true", icon: "@mipmap/ic_launcher", roundIcon: "@mipmap/ic_launcher_round" },
+                  { name: ".LauncherBlack", enabled: "false", icon: "@mipmap/ic_launcher_black", roundIcon: "@mipmap/ic_launcher_black" },
+                  { name: ".LauncherIvory", enabled: "false", icon: "@mipmap/ic_launcher_ivory", roundIcon: "@mipmap/ic_launcher_ivory" },
+                  { name: ".LauncherIndigo", enabled: "false", icon: "@mipmap/ic_launcher_indigo", roundIcon: "@mipmap/ic_launcher_indigo" },
+                  { name: ".LauncherOracleMacos", enabled: "false", icon: "@mipmap/ic_launcher_oracle_macos", roundIcon: "@mipmap/ic_launcher_oracle_macos" },
+                  { name: ".LauncherOracleIos", enabled: "false", icon: "@mipmap/ic_launcher_oracle_ios", roundIcon: "@mipmap/ic_launcher_oracle_ios" },
+                  { name: ".LauncherCFold", enabled: "false", icon: "@mipmap/ic_launcher_c_fold", roundIcon: "@mipmap/ic_launcher_c_fold" },
+                  { name: ".LauncherPanda", enabled: "false", icon: "@mipmap/ic_launcher_panda", roundIcon: "@mipmap/ic_launcher_panda" },
+                  { name: ".LauncherFrame", enabled: "false", icon: "@mipmap/ic_launcher_frame", roundIcon: "@mipmap/ic_launcher_frame" },
+                  { name: ".LauncherScroll", enabled: "false", icon: "@mipmap/ic_launcher_scroll", roundIcon: "@mipmap/ic_launcher_scroll" },
+                  { name: ".LauncherP", enabled: "false", icon: "@mipmap/ic_launcher_p", roundIcon: "@mipmap/ic_launcher_p" },
+                ];
+                const aliasesXml = aliasDefs.map((a) => [
+                  `        <activity-alias`,
+                  `            android:name="${a.name}"`,
+                  `            android:enabled="${a.enabled}"`,
+                  `            android:exported="true"`,
+                  `            android:icon="${a.icon}"`,
+                  `            android:roundIcon="${a.roundIcon}"`,
+                  `            android:label="@string/main_activity_title"`,
+                  `            android:targetActivity=".MainActivity">`,
+                  `            <intent-filter>`,
+                  `                <action android:name="android.intent.action.MAIN" />`,
+                  `                <category android:name="android.intent.category.LAUNCHER" />`,
+                  `            </intent-filter>`,
+                  `        </activity-alias>`
+                ].join("\n")).join("\n");
+                xml = xml.replace("</activity>", `</activity>\n${aliasesXml}`);
+              }
               if (!xml.includes(".apkprovider")) {
                 const providerXml = [
                   "        <provider",
@@ -184,13 +219,16 @@ jobs:
           import android.app.NotificationChannel
           import android.app.NotificationManager
           import android.app.PendingIntent
+          import android.content.ComponentName
           import android.content.Context
           import android.content.Intent
           import android.content.pm.PackageManager
+          import android.graphics.BitmapFactory
           import android.media.MediaScannerConnection
           import android.os.Build
           import android.os.Bundle
           import android.os.FileObserver
+          import android.util.Base64
           import android.webkit.JavascriptInterface
           import android.webkit.WebView
           import androidx.core.view.ViewCompat
@@ -444,6 +482,80 @@ jobs:
                     }
                   }
                 }
+              }
+
+              @JavascriptInterface
+              fun setAppIcon(iconId: String, base64Png: String, exitAndRefresh: Boolean): Boolean {
+                val cleanId = iconId.trim()
+                val aliasMap = mapOf(
+                  "cinnabar" to ".LauncherCinnabar",
+                  "black" to ".LauncherBlack",
+                  "ivory" to ".LauncherIvory",
+                  "indigo" to ".LauncherIndigo",
+                  "oracle-moon-macos" to ".LauncherOracleMacos",
+                  "oracle-moon-ios" to ".LauncherOracleIos",
+                  "c-fold" to ".LauncherCFold",
+                  "legacy-panda" to ".LauncherPanda",
+                  "legacy-frame" to ".LauncherFrame",
+                  "legacy-scroll" to ".LauncherScroll",
+                  "legacy-p" to ".LauncherP"
+                )
+                val targetSuffix = aliasMap[cleanId] ?: ".LauncherCinnabar"
+                val allSuffixes = aliasMap.values.toList()
+                runOnUiThread {
+                  runCatching {
+                    if (base64Png.isNotEmpty()) {
+                      val bytes = Base64.decode(base64Png, Base64.DEFAULT)
+                      val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                      if (bmp != null) {
+                        val currentTitle = this@MainActivity.title?.toString()?.takeIf { it.isNotEmpty() } ?: "月帛"
+                        @Suppress("DEPRECATION")
+                        setTaskDescription(ActivityManager.TaskDescription(currentTitle, bmp))
+                      }
+                    }
+                  }
+                  runCatching {
+                    val pm = packageManager
+                    val targetComp = ComponentName(packageName, packageName + targetSuffix)
+                    val currentTargetState = pm.getComponentEnabledSetting(targetComp)
+                    val defaultEnabled = targetSuffix == ".LauncherCinnabar" && currentTargetState == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
+                    var changed = false
+                    if (currentTargetState != PackageManager.COMPONENT_ENABLED_STATE_ENABLED && !defaultEnabled) {
+                      pm.setComponentEnabledSetting(
+                        targetComp,
+                        PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                        PackageManager.DONT_KILL_APP
+                      )
+                      changed = true
+                    }
+                    for (suffix in allSuffixes) {
+                      if (suffix == targetSuffix) continue
+                      val comp = ComponentName(packageName, packageName + suffix)
+                      val state = pm.getComponentEnabledSetting(comp)
+                      val isCurrentlyEnabled = state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED ||
+                        (suffix == ".LauncherCinnabar" && state == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT)
+                      if (isCurrentlyEnabled) {
+                        pm.setComponentEnabledSetting(
+                          comp,
+                          PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                          PackageManager.DONT_KILL_APP
+                        )
+                        changed = true
+                      }
+                    }
+                    if (exitAndRefresh || changed && exitAndRefresh) {
+                      val homeIntent = Intent(Intent.ACTION_MAIN).apply {
+                        addCategory(Intent.CATEGORY_HOME)
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                      }
+                      runCatching { startActivity(homeIntent) }
+                      window.decorView.postDelayed({
+                        runCatching { finishAndRemoveTask() }
+                      }, 180)
+                    }
+                  }
+                }
+                return true
               }
 
               @JavascriptInterface

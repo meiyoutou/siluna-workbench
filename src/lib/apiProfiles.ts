@@ -825,6 +825,11 @@ export function normalizeSettings(input: Partial<AppSettings> | unknown): AppSet
     homeBgPreset: normalizeHomeBgPreset(record.homeBgPreset),
     homeBgBlur: normalizeHomeBgBlur(record.homeBgBlur),
     homeBgTransparentBars: typeof record.homeBgTransparentBars === 'boolean' ? record.homeBgTransparentBars : false,
+    homeBgSyncAllTabs: typeof record.homeBgSyncAllTabs === 'boolean' ? record.homeBgSyncAllTabs : true,
+    transparentPreviewBackdrop:
+      record.transparentPreviewBackdrop === 'checkerboard' || record.transparentPreviewBackdrop === 'dark'
+        ? record.transparentPreviewBackdrop
+        : 'transparent',
     concurrencyMode: record.concurrencyMode === 'subtask' ? 'subtask' : 'multiple',
     fileNaming: normalizeLightroomFileNaming(record.fileNaming),
     aiLinkAutoSubmit: typeof record.aiLinkAutoSubmit === 'boolean' ? record.aiLinkAutoSubmit : false,

@@ -39,8 +39,11 @@ import {
   getCustomAppIcons,
   normalizeAppIconId,
   removeCustomAppIcon,
+  syncAndroidLauncherIcon,
+  type AppIconId,
   type CustomAppIconItem,
 } from '../../../lib/appIcons';
+import { flushTauriStorageStrict } from '../../../lib/tauriStorage';
 import { BillingSettingsSection } from './BillingSettingsSection';
 import { useCloseOnEscape } from '../../../hooks/useCloseOnEscape';
 import { useGooeyTabIndicator, useScrollEdgeFade } from '../../../hooks/useMotionEffects';
@@ -1114,6 +1117,47 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   // Filtered discovered models for Step 3
   const [customAppIcons, setCustomAppIcons] = useState<CustomAppIconItem[]>(() => getCustomAppIcons());
   const customAppIconInputRef = useRef<HTMLInputElement | null>(null);
+  const [autoRefreshLauncherIcon, setAutoRefreshLauncherIcon] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('siluna_auto_exit_refresh_icon') !== '0';
+    } catch {
+      return true;
+    }
+  });
+
+  const handleToggleAutoRefreshLauncherIcon = () => {
+    const next = !autoRefreshLauncherIcon;
+    setAutoRefreshLauncherIcon(next);
+    try {
+      localStorage.setItem('siluna_auto_exit_refresh_icon', next ? '1' : '0');
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleSelectAppIcon = (nextIconId: AppIconId, forceExitRefresh = false) => {
+    setSettings({ appIcon: nextIconId });
+    try {
+      localStorage.setItem('siluna_active_app_icon_v1', nextIconId);
+    } catch {
+      // ignore
+    }
+    const preset = getAppIconPreset(nextIconId);
+    const shouldExit = forceExitRefresh || autoRefreshLauncherIcon;
+    const hasNativeIconBridge =
+      typeof window !== 'undefined' &&
+      typeof (window as Window & { __SILUNA_ANDROID__?: { setAppIcon?: unknown } }).__SILUNA_ANDROID__?.setAppIcon === 'function';
+    if (shouldExit && hasNativeIconBridge) {
+      useStore.getState().showToast(`已切换为「${preset.name}」，正在退出并刷新桌面图标…`, 'success');
+    }
+    window.setTimeout(() => {
+      void flushTauriStorageStrict()
+        .catch(() => {})
+        .finally(() => {
+          void syncAndroidLauncherIcon(nextIconId, { exitAndRefresh: shouldExit });
+        });
+    }, 60);
+  };
 
   const handleUploadCustomAppIcon = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -1127,7 +1171,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       const { name, dataUrl } = await compressCustomAppIconFile(file);
       const created = addCustomAppIcon(name, dataUrl);
       setCustomAppIcons(getCustomAppIcons());
-      setSettings({ appIcon: created.id });
+      handleSelectAppIcon(created.id);
       useStore.getState().showToast(`已上传并切换至自定义图标「${created.name}」`, 'success');
     } catch (err) {
       console.error(err);
@@ -1140,7 +1184,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     const next = removeCustomAppIcon(id);
     setCustomAppIcons(next);
     if (settings.appIcon === id) {
-      setSettings({ appIcon: DEFAULT_APP_ICON_ID });
+      handleSelectAppIcon(DEFAULT_APP_ICON_ID, false);
     }
     useStore.getState().showToast('已删除自定义软件图标', 'info');
   };
@@ -3143,6 +3187,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     />
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2 min-w-0">
+                        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#f3f4f8] dark:bg-white/[0.07]">
+                          <AppLogo size={20} className="h-5 w-5" />
+                        </div>
                         <h4 className="text-body font-bold text-slate-900 dark:text-white shrink-0">
                           软件图标
                         </h4>
@@ -3163,17 +3210,56 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           <Upload className="w-3.5 h-3.5 stroke-[2]" />
                           <span>上传图标</span>
                         </button>
+                        <button
+                          type="button"
+                          data-refresh-launcher-icon
+                          onClick={() => handleSelectAppIcon(normalizeAppIconId(settings.appIcon), true)}
+                          className="shrink-0 h-8 px-3 rounded-full bg-[#f3f4f8] dark:bg-white/[0.08] hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black text-caption font-medium flex items-center gap-1 transition cursor-pointer"
+                          title="立即保存并退出应用以刷新手机桌面图标"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5" />
+                          <span>退出并刷新图标</span>
+                        </button>
                         {normalizeAppIconId(settings.appIcon) !== DEFAULT_APP_ICON_ID && (
                           <button
                             type="button"
                             data-reset-app-icon
-                            onClick={() => setSettings({ appIcon: DEFAULT_APP_ICON_ID })}
+                            onClick={() => handleSelectAppIcon(DEFAULT_APP_ICON_ID)}
                             className="shrink-0 h-8 px-3 rounded-full bg-[#f3f4f8] dark:bg-white/[0.08] hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black text-caption font-medium transition cursor-pointer"
                           >
                             恢复默认
                           </button>
                         )}
                       </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-3 rounded-xl bg-[#f8f9fc] dark:bg-white/[0.03] border border-black/[0.05] dark:border-white/[0.06] px-3 py-2">
+                      <div className="min-w-0">
+                        <div className="text-caption font-semibold text-slate-800 dark:text-slate-200">
+                          更换图标后自动退出并刷新桌面
+                        </div>
+                        <div className="text-micro text-slate-500 dark:text-slate-400">
+                          开启后，点选新图标将同步应用内与系统图标并自动返回桌面完成刷新
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        data-auto-refresh-launcher-icon
+                        aria-checked={autoRefreshLauncherIcon}
+                        onClick={handleToggleAutoRefreshLauncherIcon}
+                        className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full p-0.5 transition-colors ${
+                          autoRefreshLauncherIcon
+                            ? 'bg-black dark:bg-white'
+                            : 'bg-slate-300 dark:bg-slate-700'
+                        }`}
+                      >
+                        <span
+                          className={`h-4 w-4 rounded-full bg-white transition-transform dark:bg-slate-950 ${
+                            autoRefreshLauncherIcon ? 'translate-x-4' : 'translate-x-0'
+                          }`}
+                        />
+                      </button>
                     </div>
 
                     <div
@@ -3195,11 +3281,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                   tabIndex={0}
                                   data-app-icon-option={item.id}
                                   aria-pressed={active}
-                                  onClick={() => setSettings({ appIcon: item.id })}
+                                  onClick={() => handleSelectAppIcon(item.id)}
                                   onKeyDown={(e) => {
                                     if (e.key === 'Enter' || e.key === ' ') {
                                       e.preventDefault();
-                                      setSettings({ appIcon: item.id });
+                                      handleSelectAppIcon(item.id);
                                     }
                                   }}
                                   className={`group relative p-3 rounded-2xl border flex flex-col items-center text-center gap-2 transition-all cursor-pointer ${
@@ -3259,7 +3345,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                 type="button"
                                 data-app-icon-option={item.id}
                                 aria-pressed={active}
-                                onClick={() => setSettings({ appIcon: item.id })}
+                                onClick={() => handleSelectAppIcon(item.id)}
                                 className={`group relative p-3 rounded-2xl border flex flex-col items-center text-center gap-2 transition-all cursor-pointer ${
                                   active
                                     ? 'border-black dark:border-white bg-black/[0.03] dark:bg-white/[0.07] shadow-sm ring-1 ring-black/15 dark:ring-white/25'
@@ -3308,7 +3394,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                 type="button"
                                 data-app-icon-option={item.id}
                                 aria-pressed={active}
-                                onClick={() => setSettings({ appIcon: item.id })}
+                                onClick={() => handleSelectAppIcon(item.id)}
                                 className={`group relative p-2.5 rounded-2xl border flex items-center gap-2.5 text-left transition-all cursor-pointer ${
                                   active
                                     ? 'border-black dark:border-white bg-black/[0.03] dark:bg-white/[0.07] shadow-sm ring-1 ring-black/15 dark:ring-white/25'

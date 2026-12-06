@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { type AppIconId, getAppIconPreset } from '../../lib/appIcons';
 import { useStore } from '../../store';
 
@@ -18,16 +18,24 @@ export const AppLogo: React.FC<AppLogoProps> = ({
   iconId,
 }) => {
   const storeAppIcon = useStore((s) => s.settings.appIcon);
+  const [, setIconEpoch] = useState(0);
+
+  useEffect(() => {
+    const onIconChanged = () => setIconEpoch((v) => v + 1);
+    window.addEventListener('siluna:app-icon-changed', onIconChanged);
+    return () => window.removeEventListener('siluna:app-icon-changed', onIconChanged);
+  }, []);
+
   const preset = getAppIconPreset(iconId ?? storeAppIcon);
 
   const contrastFilterClass =
     preset.id === 'ivory'
-      ? 'drop-shadow-[0_1px_2.5px_rgba(15,23,42,0.55)] dark:drop-shadow-none'
+      ? 'rounded-[22%] bg-[#12151E] p-[2px] ring-1 ring-white/15'
       : preset.id === 'black'
-        ? 'dark:drop-shadow-[0_0_4px_rgba(255,253,247,0.55)]'
+        ? 'rounded-[22%] bg-[#F6F5F1] p-[2px] ring-1 ring-black/10'
         : preset.id === 'indigo'
-          ? 'dark:drop-shadow-[0_0_4px_rgba(148,190,255,0.45)]'
-          : preset.id === 'oracle-moon-ios'
+          ? 'rounded-[22%] bg-[#F2F6FA] dark:bg-[#131C2B] p-[2px] ring-1 ring-[#335882]/25'
+          : preset.id === 'oracle-moon-ios' || preset.group === 'custom'
             ? 'rounded-[22%]'
             : '';
 

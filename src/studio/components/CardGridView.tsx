@@ -115,6 +115,8 @@ export const CardGridView: React.FC<CardGridViewProps> = ({
   const { startIndex, endIndex, paddingTop, paddingBottom } = useVirtualGrid(gridRef, artboards.length, { scrollerRef: scrollRef });
   const pendingFocusTaskId = useCanvasViewStore((s) => s.pendingFocusTaskId);
   const requestFocusTask = useCanvasViewStore((s) => s.requestFocusTask);
+  const transparentBackdrop = useStore((s) => s.settings.transparentPreviewBackdrop ?? 'transparent');
+  const tasksById = useStore((s) => s.tasks);
 
   useEffect(() => {
     if (!pendingFocusTaskId) return;
@@ -285,7 +287,16 @@ export const CardGridView: React.FC<CardGridViewProps> = ({
                     setInspectArtboard(artboard)
                   }
                 }}
-                className={`relative aspect-[4/3] sm:aspect-[16/9] w-full bg-surface-2 overflow-hidden ring-1 ring-inset ring-black/[0.04] dark:ring-white/[0.06] cursor-pointer ${selectionMode && selectedTaskIds?.has(artboard.taskId ?? '') ? 'ring-2 ring-blue-500 ring-inset' : ''}`}
+                className={`relative aspect-[4/3] sm:aspect-[16/9] w-full ${
+                  (() => {
+                    const matchedTask = artboard.taskId ? tasksById.find((t) => t.id === artboard.taskId) : undefined;
+                    const isTrans = Boolean(artboard.isAsset || matchedTask?.params?.transparent_output || matchedTask?.transparentOutput);
+                    if (!isTrans) return 'bg-surface-2';
+                    if (transparentBackdrop === 'checkerboard') return 'siluna-checkerboard';
+                    if (transparentBackdrop === 'dark') return 'bg-slate-900/90';
+                    return 'bg-transparent';
+                  })()
+                } overflow-hidden ring-1 ring-inset ring-black/[0.04] dark:ring-white/[0.06] cursor-pointer ${selectionMode && selectedTaskIds?.has(artboard.taskId ?? '') ? 'ring-2 ring-blue-500 ring-inset' : ''}`}
               >
                 {artboard.isAsset && !selectionMode && (
                   <span className="pointer-events-none absolute left-1.5 top-1.5 sm:left-2 sm:top-2 z-20 flex h-5 max-w-[calc(100%-12px)] items-center gap-1 rounded-chip bg-black/70 px-2 text-caption font-medium text-white backdrop-blur-md">

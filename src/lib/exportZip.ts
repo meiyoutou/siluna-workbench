@@ -91,7 +91,7 @@ const SAFE_SETTINGS_KEYS = new Set([
   'batchPromptConcurrency', 'referenceImageEditAction', 'zipDownloadRoutes',
   'saveLocationMode', 'agentScrollToBottomAfterSubmit', 'agentMaxToolRounds',
   'agentWebSearch', 'agentMathFormattingPrompt', 'agentApiConfigMode',
-  'agentTextProfileId', 'agentImageProfileId', 'studioShellEnabled', 'customAppName', 'appIcon', 'homeBgPreset', 'homeBgBlur', 'fileNaming', 'aiLinkAutoSubmit', 'uiScale',
+  'agentTextProfileId', 'agentImageProfileId', 'studioShellEnabled', 'customAppName', 'appIcon', 'homeBgPreset', 'homeBgBlur', 'homeBgTransparentBars', 'homeBgSyncAllTabs', 'transparentPreviewBackdrop', 'fileNaming', 'aiLinkAutoSubmit', 'uiScale',
   'profiles', 'activeProfileId',
 ])
 

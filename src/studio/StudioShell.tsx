@@ -6,7 +6,7 @@ import { useCanvasTasks } from '../hooks/useCanvasTasks'
 import { useCloseOnEscape } from '../hooks/useCloseOnEscape'
 import { useViewportLayout } from '../hooks/useViewportLayout'
 import { isMobile, isTauri, isTouchDevice } from '../lib/platform'
-import { getAppIconPreset, renderAppIconPngBytes } from '../lib/appIcons'
+import { getAppIconPreset, renderAppIconPngBytes, syncAndroidLauncherIcon } from '../lib/appIcons'
 import { getActiveApiProfile, resolveApiProfileModel, splitModelList } from '../lib/apiProfiles'
 import { ensureImageCached } from '../lib/imageCache'
 import { formatCompactSizeLabel } from '../lib/size'
@@ -1032,7 +1032,17 @@ export default function StudioShell() {
   )
 
   const appDisplayName = settings.customAppName?.trim() || '月帛'
-  const appIconPreset = useMemo(() => getAppIconPreset(settings.appIcon), [settings.appIcon])
+  const [iconEpoch, setIconEpoch] = useState(0)
+  useEffect(() => {
+    const onIconChanged = () => setIconEpoch((v) => v + 1)
+    window.addEventListener('siluna:app-icon-changed', onIconChanged)
+    return () => window.removeEventListener('siluna:app-icon-changed', onIconChanged)
+  }, [])
+  const appIconPreset = useMemo(
+    () => getAppIconPreset(settings.appIcon),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [settings.appIcon, iconEpoch],
+  )
 
   useEffect(() => {
     document.title = appDisplayName
@@ -1077,6 +1087,7 @@ export default function StudioShell() {
         })
         .catch(() => {})
     }
+    void syncAndroidLauncherIcon(appIconPreset.id, { exitAndRefresh: false })
   }, [appIconPreset])
 
   const [shellCustomBgUrl, setShellCustomBgUrl] = useState<string | null>(() => readCustomHomeBgDataUrl())
@@ -1093,9 +1104,12 @@ export default function StudioShell() {
   const homeBgPreset = normalizeHomeBgPreset(settings.homeBgPreset)
   const homeBgBlur = normalizeHomeBgBlur(settings.homeBgBlur)
   const activeBgPreset = getHomeBgPreset(homeBgPreset)
-  const hasActiveHomeWallpaper =
+  const hasConfiguredHomeWallpaper =
     (homeBgPreset === 'custom' && Boolean(shellCustomBgUrl)) ||
     (homeBgPreset !== 'default' && homeBgPreset !== 'custom')
+  const syncBgAllTabs = settings.homeBgSyncAllTabs !== false
+  const hasActiveHomeWallpaper =
+    hasConfiguredHomeWallpaper && (activeActivity === 'home' || syncBgAllTabs)
   const globalBgTone: 'light' | 'dark' | null = hasActiveHomeWallpaper
     ? homeBgPreset === 'custom'
       ? shellCustomBgTone
@@ -1292,9 +1306,13 @@ export default function StudioShell() {
                         <path d="M2.5 5h13M2.5 9h13M2.5 13h9" />
                       </svg>
                     </button>
+                    <div className="flex h-7 w-7 shrink-0 items-center justify-center" aria-hidden="true">
+                      <AppLogo size={20} className="h-5 w-5" />
+                    </div>
                     {activeCanvas && !isFavoritesCanvas(activeCanvas.id) && (
                       <button
                         type="button"
+                        data-mobile-canvas-capsule
                         onClick={() => setMobileCanvasSheetOpen(true)}
                         className="flex min-w-0 max-w-[92px] items-center gap-1 rounded-full border border-black/[0.08] bg-black/[0.03] px-2.5 py-1 text-[12px] font-medium text-slate-800 dark:border-white/[0.1] dark:bg-white/[0.06] dark:text-slate-100"
                         aria-label="切换画布"
@@ -1774,6 +1792,50 @@ export default function StudioShell() {
                 onClick={(event) => event.stopPropagation()}
               >
                 <div className="mx-auto mb-3 h-1 w-9 rounded-full bg-black/15 dark:bg-white/20" />
+                {workspace.projects.length > 0 && (
+                  <div className="mb-3.5 border-b border-black/[0.06] pb-3 dark:border-white/[0.08]">
+                    <div className="mb-2 flex items-center justify-between">
+                      <span className="text-[12px] font-semibold text-slate-500 dark:text-slate-400">
+                        切换所属项目 ({workspace.projects.length})
+                      </span>
+                      <button
+                        type="button"
+                        data-mobile-create-project
+                        onClick={() => {
+                          setMobileEditingCanvasId(null)
+                          const created = useWorkspaceStore.getState().createProject()
+                          selectProject(created.projectId)
+                        }}
+                        className="rounded-full bg-black/[0.05] px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-black/[0.09] dark:bg-white/[0.08] dark:text-slate-200"
+                      >
+                        + 新建项目
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {workspace.projects.map((proj) => {
+                        const isCurrentProj = proj.id === activeProject.id
+                        return (
+                          <button
+                            key={proj.id}
+                            type="button"
+                            data-mobile-project-pill={proj.id}
+                            onClick={() => {
+                              setMobileEditingCanvasId(null)
+                              selectProject(proj.id)
+                            }}
+                            className={`max-w-[148px] truncate rounded-full px-3 py-1 text-[12px] font-medium transition ${
+                              isCurrentProj
+                                ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
+                                : 'bg-black/[0.04] text-slate-700 hover:bg-black/[0.08] dark:bg-white/[0.06] dark:text-slate-200'
+                            }`}
+                          >
+                            {proj.name}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+                )}
                 <div className="mb-3 flex items-center justify-between">
                   <div>
                     <div className="text-[14px] font-semibold text-slate-900 dark:text-white">

@@ -3,10 +3,12 @@ import { DEFAULT_PARAMS } from '../types'
 import {
   GREEN_KEY_COLOR,
   MAGENTA_KEY_COLOR,
+  WHITE_KEY_COLOR,
   buildTransparentPrompt,
   detectKeyColorFromPixels,
   getTransparentRequestParams,
   removeKeyedBackgroundFromPixels,
+  shouldUseLocalTransparentMatting,
 } from './transparentImage'
 
 describe('transparent image prompt and params', () => {
@@ -74,9 +76,40 @@ describe('key color auto-detection', () => {
 
     expect(detectKeyColorFromPixels(pixels, 5, 5)).toBe(GREEN_KEY_COLOR)
   })
+
+  it('detects solid white border when model outputs white background instead of chroma key', () => {
+    const pixels = createImagePixels(5, 5, [255, 255, 255, 255])
+    setPixel(pixels, 2, 2, 5, [20, 40, 180, 255])
+
+    expect(detectKeyColorFromPixels(pixels, 5, 5)).toBe(WHITE_KEY_COLOR)
+  })
+
+  it('automatically enables local transparent matting for non-native models even when method is api', () => {
+    expect(shouldUseLocalTransparentMatting({ provider: 'openai', model: 'gpt-image-1.5', transparentBackgroundMethod: 'api' })).toBe(false)
+    expect(shouldUseLocalTransparentMatting({ provider: 'openai', model: 'gpt-image-1.5', transparentBackgroundMethod: 'local' })).toBe(true)
+    expect(shouldUseLocalTransparentMatting({ provider: 'google', model: 'gemini-3-pro-image-preview', transparentBackgroundMethod: 'api' })).toBe(true)
+    expect(shouldUseLocalTransparentMatting({ provider: 'openai', model: 'flux-1.1-pro', transparentBackgroundMethod: 'api' })).toBe(true)
+  })
 })
 
 describe('transparent image chroma key removal', () => {
+  it('removes border-connected solid white background while keeping inner white foreground enclosed by colored border', () => {
+    const pixels = createImagePixels(5, 5, [255, 255, 255, 255])
+    // Colored ring around (2,2) so (2,2) is an enclosed white highlight
+    setPixel(pixels, 2, 1, 5, [30, 60, 200, 255])
+    setPixel(pixels, 1, 2, 5, [30, 60, 200, 255])
+    setPixel(pixels, 3, 2, 5, [30, 60, 200, 255])
+    setPixel(pixels, 2, 3, 5, [30, 60, 200, 255])
+
+    removeKeyedBackgroundFromPixels(pixels, 5, 5, WHITE_KEY_COLOR)
+
+    // Outer white corner is removed
+    expect(getPixel(pixels, 0, 0, 5)[3]).toBe(0)
+    // Colored ring stays opaque
+    expect(getPixel(pixels, 2, 1, 5)[3]).toBe(255)
+    // Enclosed white highlight inside the subject stays opaque
+    expect(getPixel(pixels, 2, 2, 5)[3]).toBe(255)
+  })
   it('removes disconnected green background islands between foreground strands', () => {
     const pixels = createImagePixels(5, 5, [0, 255, 0, 255])
     setPixel(pixels, 2, 0, 5, [180, 20, 20, 255])

@@ -66,18 +66,26 @@ export function getCustomAppIcons(): CustomAppIconItem[] {
   }
 }
 
+function notifyAppIconChanged(): void {
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+    window.dispatchEvent(new CustomEvent('siluna:app-icon-changed'))
+  }
+}
+
 function writeCustomAppIcons(items: CustomAppIconItem[]): void {
   const bounded = items.slice(0, MAX_CUSTOM_APP_ICONS)
   memoryCustomAppIcons = bounded
   try {
-    if (typeof localStorage === 'undefined' || typeof localStorage.setItem !== 'function') return
-    localStorage.setItem(
-      CUSTOM_APP_ICONS_STORAGE_KEY,
-      JSON.stringify(bounded),
-    )
+    if (typeof localStorage !== 'undefined' && typeof localStorage.setItem === 'function') {
+      localStorage.setItem(
+        CUSTOM_APP_ICONS_STORAGE_KEY,
+        JSON.stringify(bounded),
+      )
+    }
   } catch {
     // ignore storage errors
   }
+  notifyAppIconChanged()
 }
 
 export function addCustomAppIcon(name: string, dataUrl: string): CustomAppIconItem {
@@ -355,5 +363,75 @@ export async function renderAppIconPngBytes(preset: AppIconPreset, size = 128): 
     img.onerror = () => resolve(null)
     img.src = preset.src
   })
+}
+
+export async function renderAppIconDataUrl(preset: AppIconPreset, size = 192): Promise<string | null> {
+  if (typeof document === 'undefined') return null
+  return new Promise((resolve) => {
+    const img = new Image()
+    img.crossOrigin = 'anonymous'
+    img.onload = () => {
+      try {
+        const canvas = document.createElement('canvas')
+        canvas.width = size
+        canvas.height = size
+        const ctx = canvas.getContext('2d')
+        if (!ctx) {
+          resolve(null)
+          return
+        }
+        if (preset.isTransparentGlyph) {
+          const palette = GLYPH_BG_HEX[preset.id] ?? GLYPH_BG_HEX.cinnabar
+          const pad = Math.round(size * 0.04)
+          const box = size - pad * 2
+          const radius = Math.round(box * 0.225)
+          ctx.beginPath()
+          ctx.roundRect(pad, pad, box, box, radius)
+          ctx.fillStyle = palette.fill
+          ctx.fill()
+          ctx.lineWidth = Math.max(1.5, size * 0.015)
+          ctx.strokeStyle = palette.stroke
+          ctx.stroke()
+          const drawSize = Math.round(box * 0.8)
+          const offset = Math.round((size - drawSize) / 2)
+          ctx.drawImage(img, offset, offset, drawSize, drawSize)
+        } else {
+          ctx.drawImage(img, 0, 0, size, size)
+        }
+        resolve(canvas.toDataURL('image/png'))
+      } catch {
+        resolve(null)
+      }
+    }
+    img.onerror = () => resolve(null)
+    img.src = preset.src
+  })
+}
+
+export function hasAndroidAppIconBridge(): boolean {
+  if (typeof window === 'undefined') return false
+  const bridge = (window as Window & {
+    __SILUNA_ANDROID__?: { setAppIcon?: (iconId: string, base64Png: string, exitAndRefresh: boolean) => boolean }
+  }).__SILUNA_ANDROID__
+  return typeof bridge?.setAppIcon === 'function'
+}
+
+export async function syncAndroidLauncherIcon(
+  iconId?: string | null,
+  options?: { exitAndRefresh?: boolean },
+): Promise<boolean> {
+  if (typeof window === 'undefined') return false
+  const bridge = (window as Window & {
+    __SILUNA_ANDROID__?: { setAppIcon?: (iconId: string, base64Png: string, exitAndRefresh: boolean) => boolean }
+  }).__SILUNA_ANDROID__
+  if (typeof bridge?.setAppIcon !== 'function') return false
+  const preset = getAppIconPreset(iconId)
+  const dataUrl = await renderAppIconDataUrl(preset, 192)
+  const base64Png = dataUrl && dataUrl.includes(',') ? dataUrl.split(',')[1] || '' : ''
+  try {
+    return Boolean(bridge.setAppIcon(preset.id, base64Png, Boolean(options?.exitAndRefresh)))
+  } catch {
+    return false
+  }
 }
 

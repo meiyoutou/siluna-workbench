@@ -46,6 +46,8 @@ function statusLabel(task: TaskRecord) {
 }
 
 function CanvasTaskNode({ task, x, y, width, height, scale, selected, compact, spaceDown = false, now = Date.now(), onSelect, onOpen, onMove, onResize }: Props) {
+  const transparentBackdrop = useStore((s) => s.settings.transparentPreviewBackdrop ?? 'transparent')
+  const isTransparentTask = Boolean(task.params.transparent_output || task.transparentOutput)
   const [activeOutputIndex, setActiveOutputIndex] = useState(0)
   const safeOutputIndex = task.outputImages.length > 0 ? Math.min(activeOutputIndex, task.outputImages.length - 1) : 0
   const imageId = task.outputImages[safeOutputIndex] ?? task.outputImages[0] ?? task.inputImageIds[0] ?? ''
@@ -54,6 +56,7 @@ function CanvasTaskNode({ task, x, y, width, height, scale, selected, compact, s
   const [resized, setResized] = useState<{ x: number; y: number; width: number; height: number } | null>(null)
   const [downloadMenu, setDownloadMenu] = useState(false)
   const [moreMenu, setMoreMenu] = useState(false)
+  const [paramPopoverOpen, setParamPopoverOpen] = useState(false)
   const [downloading, setDownloading] = useState(false)
   const [revealing, setRevealing] = useState(false)
   const prevStatusRef = useRef(task.status)
@@ -321,13 +324,28 @@ function CanvasTaskNode({ task, x, y, width, height, scale, selected, compact, s
 
   const label = statusLabel(task)
   const title = task.prompt.trim() || '未命名任务'
+  const cardSurfaceClass = isTransparentTask
+    ? transparentBackdrop === 'checkerboard'
+      ? 'siluna-checkerboard'
+      : transparentBackdrop === 'dark'
+        ? 'bg-slate-900/90'
+        : 'bg-transparent'
+    : 'bg-white dark:bg-[#161822]'
+  const innerSurfaceClass = isTransparentTask
+    ? transparentBackdrop === 'checkerboard'
+      ? 'siluna-checkerboard'
+      : transparentBackdrop === 'dark'
+        ? 'bg-slate-900/90'
+        : 'bg-transparent'
+    : 'bg-slate-100 dark:bg-black/40'
 
   if (compact) {
     return (
       <div
         data-canvas-node
         data-task-id={task.id}
-        className={`group absolute select-none overflow-hidden rounded-lg border bg-white dark:bg-[#161822] ${selected ? 'border-transparent ring-2 ring-brand' : 'border-black/10 dark:border-white/10'}`}
+        data-transparent-node={isTransparentTask ? 'true' : undefined}
+        className={`group absolute select-none overflow-hidden rounded-lg border ${cardSurfaceClass} ${selected ? 'border-transparent ring-2 ring-brand' : isTransparentTask && transparentBackdrop === 'transparent' ? 'border-dashed border-black/15 dark:border-white/20' : 'border-black/10 dark:border-white/10'}`}
         style={{
           left: resized?.x ?? x,
           top: resized?.y ?? y,
@@ -369,7 +387,8 @@ function CanvasTaskNode({ task, x, y, width, height, scale, selected, compact, s
     <div
       data-canvas-node
       data-task-id={task.id}
-      className={`group absolute select-none overflow-visible rounded-xl border bg-white dark:bg-[#161822] shadow-lg ${selected ? 'z-30 border-transparent ring-2 ring-brand' : 'border-black/10 dark:border-white/10'}`}
+      data-transparent-node={isTransparentTask ? 'true' : undefined}
+      className={`group absolute select-none overflow-visible rounded-xl border ${cardSurfaceClass} ${isTransparentTask && transparentBackdrop === 'transparent' ? 'shadow-none' : 'shadow-lg'} ${selected ? 'z-30 border-transparent ring-2 ring-brand' : isTransparentTask && transparentBackdrop === 'transparent' ? 'border-dashed border-black/15 dark:border-white/20' : 'border-black/10 dark:border-white/10'}`}
       style={{
         left: resized?.x ?? x,
         top: resized?.y ?? y,
@@ -386,7 +405,7 @@ function CanvasTaskNode({ task, x, y, width, height, scale, selected, compact, s
       onDoubleClick={() => onOpen(task.id)}
       onContextMenu={handleContextMenu}
     >
-      <div className="relative h-full w-full overflow-hidden rounded-lg bg-slate-100 dark:bg-black/40">
+      <div className={`relative h-full w-full overflow-hidden rounded-lg ${innerSurfaceClass}`}>
         {thumb ? (
           <img
             src={thumb}
@@ -577,11 +596,88 @@ function CanvasTaskNode({ task, x, y, width, height, scale, selected, compact, s
         </Menu>
       </div>
 
-      {/* 选中时在底部显示一行提示词，替代原来的悬浮半透明卡片与原生 tooltip */}
+      {/* 选中时在底部显示一行提示词与可点击参数胶囊 */}
       {selected && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center gap-2 rounded-b-lg bg-white/90 px-2 py-1 backdrop-blur-md dark:bg-black/75">
+        <div
+          className="absolute inset-x-0 bottom-0 flex items-center gap-2 rounded-b-lg bg-white/90 px-2 py-1 backdrop-blur-md dark:bg-black/75"
+          onPointerDown={stop}
+        >
           <span className="min-w-0 flex-1 truncate text-body-sm text-slate-700 dark:text-slate-200">{title}</span>
-          <span className="shrink-0 font-mono text-caption text-slate-500 dark:text-slate-400">{task.params.size}</span>
+          <button
+            type="button"
+            data-task-param-pill
+            onClick={(event) => {
+              event.stopPropagation()
+              setParamPopoverOpen((prev) => !prev)
+            }}
+            onDoubleClick={(event) => event.stopPropagation()}
+            className="shrink-0 rounded-full border border-black/10 bg-black/[0.04] px-2 py-0.5 font-mono text-caption font-medium text-slate-600 transition hover:bg-brand/10 hover:text-brand dark:border-white/15 dark:bg-white/[0.06] dark:text-slate-300 cursor-pointer"
+            title="点击查看任务参数并快捷复用"
+          >
+            {task.params.size}
+          </button>
+        </div>
+      )}
+
+      {selected && paramPopoverOpen && (
+        <div
+          data-task-param-popover
+          onPointerDown={stop}
+          onDoubleClick={(event) => event.stopPropagation()}
+          className="absolute bottom-9 right-2 z-50 w-60 rounded-xl border border-black/10 bg-white/96 p-3 text-caption shadow-2xl backdrop-blur-xl dark:border-white/15 dark:bg-[#1a1d28]/96"
+        >
+          <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-black/[0.06] dark:border-white/[0.08]">
+            <span className="font-semibold text-slate-800 dark:text-slate-100">任务生成参数</span>
+            <span className="font-mono text-micro text-slate-400">
+              {(task.params.output_format || 'png').toUpperCase()}
+              {isTransparentTask ? ' · 透明底' : ''}
+            </span>
+          </div>
+          <div className="mt-2 space-y-1 text-slate-600 dark:text-slate-300">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-slate-400">模型</span>
+              <span className="max-w-[148px] truncate font-mono font-medium text-slate-800 dark:text-slate-100">
+                {task.apiModel || '默认模型'}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-slate-400">尺寸 / 质量</span>
+              <span className="font-mono font-medium text-slate-800 dark:text-slate-100">
+                {task.params.size} · {task.params.quality || 'auto'}
+              </span>
+            </div>
+            <p className="mt-1.5 line-clamp-2 rounded-lg bg-black/[0.04] px-2 py-1 text-micro text-slate-600 dark:bg-white/[0.05] dark:text-slate-300">
+              {title}
+            </p>
+          </div>
+          <div className="mt-2.5 grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              data-task-param-apply
+              onClick={(event) => {
+                event.stopPropagation()
+                setParamPopoverOpen(false)
+                void reuseTaskConfig(task)
+              }}
+              className="flex items-center justify-center gap-1 rounded-lg bg-brand/12 px-2 py-1.5 text-caption font-semibold text-brand transition hover:bg-brand/20 cursor-pointer"
+            >
+              <RotateCcw className="h-3 w-3" />
+              应用此参数
+            </button>
+            <button
+              type="button"
+              data-task-param-retry
+              onClick={(event) => {
+                event.stopPropagation()
+                setParamPopoverOpen(false)
+                void retryTaskAction(task)
+              }}
+              className="flex items-center justify-center gap-1 rounded-lg bg-slate-900 px-2 py-1.5 text-caption font-semibold text-white transition hover:opacity-90 dark:bg-white dark:text-slate-900 cursor-pointer"
+            >
+              <RefreshCw className="h-3 w-3" />
+              再来一张
+            </button>
+          </div>
         </div>
       )}
 

@@ -209,6 +209,10 @@ export interface AppSettings {
   homeBgBlur?: number
   /** 背景切换时是否使应用上栏和下栏也变透明（默认 false） */
   homeBgTransparentBars?: boolean
+  /** 是否将首页背景同步到工作区、工作流、技能库等其他界面（默认 true） */
+  homeBgSyncAllTabs?: boolean
+  /** 透明底图片在画布与卡片中的预览衬底样式（默认 'transparent' 直接透底） */
+  transparentPreviewBackdrop?: 'transparent' | 'checkerboard' | 'dark'
   /** 并发生成默认模式：'multiple' 为单纯多生成多张，'subtask' 为默认子任务（注入单图锁定指令） */
   concurrencyMode?: 'multiple' | 'subtask'
   /** Lightroom Classic（传统版）文件下载命名与冲突策略 */

@@ -89,6 +89,7 @@ export default function CanvasBoard({ tasks: providedTasks, allTaskCount, canvas
     })
   }
   const selectionClearNonce = useCanvasSelectionStore((s) => s.selectionClearNonce)
+  const transparentBackdrop = useStore((s) => s.settings.transparentPreviewBackdrop ?? 'transparent')
   const imageNodes = useWorkspaceStore((s) => s.canvases.find((canvas) => canvas.id === canvasId)?.imageNodes ?? EMPTY_NODES)
   const updateCanvas = useWorkspaceStore((s) => s.updateCanvas)
   const [imageUrls, setImageUrls] = useState<Record<string, string>>({})
@@ -1284,12 +1285,17 @@ export default function CanvasBoard({ tasks: providedTasks, allTaskCount, canvas
             const url = imageUrls[node.imageId] || (refIndex >= 0 ? inputImages[refIndex]?.dataUrl : undefined) || getCachedImage(node.imageId)
             const selected = selectedImageIds.has(node.id)
             const nodeLabel = refIndex >= 0 ? `图${refIndex + 1}` : '素材'
+            const imageNodeSurfaceClass = transparentBackdrop === 'checkerboard'
+              ? 'siluna-checkerboard'
+              : transparentBackdrop === 'dark'
+                ? 'bg-slate-900/90'
+                : 'bg-transparent'
             return (
               <div
                 key={node.id}
                 data-canvas-image-node
                 data-image-node-id={node.id}
-                className={`group absolute select-none overflow-visible rounded-lg border bg-white dark:bg-[#161822] ${selected ? 'z-20 border-black/30 ring-2 ring-black dark:border-white/40 dark:ring-white' : 'border-black/10 dark:border-white/10'}`}
+                className={`group absolute select-none overflow-visible rounded-lg border ${imageNodeSurfaceClass} ${selected ? 'z-20 border-black/30 ring-2 ring-black dark:border-white/40 dark:ring-white' : transparentBackdrop === 'transparent' ? 'border-dashed border-black/15 dark:border-white/20' : 'border-black/10 dark:border-white/10'}`}
                 style={{ left: view.x + (selected && groupDrag ? groupDrag.dx : 0), top: view.y + (selected && groupDrag ? groupDrag.dy : 0), width: view.w, height: view.h }}
                 onPointerDown={(event) => {
                   if (event.button !== 0) return
@@ -1347,7 +1353,7 @@ export default function CanvasBoard({ tasks: providedTasks, allTaskCount, canvas
                     src={url}
                     alt=""
                     draggable={false}
-                    className="h-full w-full rounded-lg bg-slate-100 object-contain pointer-events-none dark:bg-black/40"
+                    className={`h-full w-full rounded-lg ${imageNodeSurfaceClass} object-contain pointer-events-none`}
                     referrerPolicy="no-referrer"
                   />
                 ) : (
