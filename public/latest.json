@@ -1,30 +1,30 @@
 {
-  "version": "1.9.3",
-  "notes": "月帛 (Siluna) v1.9.1 跨端生图工作台更新：\n1. 生图尺寸与技能画幅比例默认统一设为「自动」，选择非自动尺寸时统一显示「**K *:*」（如 1K 1:1、2K 16:9、4K 9:16）；\n2. 下载文件命名内置预设模板与模板编辑器全面升级为下拉框交互，各预设实时遵循自定义文字与起始编号规则；\n3. 全面优化移动端首页/工作区底栏胶囊排版、参考图角标显示、网格搜索栏宽度、技能公式预览框与设置页布局。",
-  "pub_date": "2026-04-12T18:30:00Z",
+  "version": "1.9.4",
+  "notes": "月帛 (Siluna) v1.9.4 跨端生图工作台更新：\n1. 新增背景设置「同步背景到其他界面」开关，并固定顶部「上传背景图片」入口；\n2. 全面同步应用内图标展示，支持 Android 原生桌面图标切换与「退出并刷新图标」；\n3. 修复透明底 PNG 在画布与网格中显示白底的问题，支持透底直显/棋盘格/深色底切换与非原生模型智能抠除纯白底；\n4. 升级模型胶囊（渠道切换与搜索）、格式胶囊、透明底胶囊、顶栏账单速览浮窗、移动端项目切换与画布节点参数胶囊；\n5. 优化详情预览「局部放大镜」与固定宽度参数胶囊。",
+  "pub_date": "2026-12-06T14:25:00Z",
   "platforms": {
     "android-aarch64": {
-      "url": "https://ghfast.top/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.3/Siluna-v1.9.3-arm64.apk",
+      "url": "https://ghfast.top/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.4/Siluna-v1.9.4-Android-arm64.apk",
       "fallback_urls": [
-        "https://gh-proxy.com/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.3/Siluna-v1.9.3-arm64.apk",
-        "https://ghproxy.net/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.3/Siluna-v1.9.3-arm64.apk",
-        "https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.3/Siluna-v1.9.3-arm64.apk"
+        "https://gh-proxy.com/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.4/Siluna-v1.9.4-Android-arm64.apk",
+        "https://ghproxy.net/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.4/Siluna-v1.9.4-Android-arm64.apk",
+        "https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.4/Siluna-v1.9.4-Android-arm64.apk"
       ]
     },
     "windows-x86_64": {
-      "url": "https://ghfast.top/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.3/Siluna-v1.9.3-setup.exe",
+      "url": "https://ghfast.top/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.4/Siluna-v1.9.4-Windows-x64-setup.exe",
       "fallback_urls": [
-        "https://gh-proxy.com/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.3/Siluna-v1.9.3-setup.exe",
-        "https://ghproxy.net/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.3/Siluna-v1.9.3-setup.exe",
-        "https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.3/Siluna-v1.9.3-setup.exe"
+        "https://gh-proxy.com/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.4/Siluna-v1.9.4-Windows-x64-setup.exe",
+        "https://ghproxy.net/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.4/Siluna-v1.9.4-Windows-x64-setup.exe",
+        "https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.4/Siluna-v1.9.4-Windows-x64-setup.exe"
       ]
     },
     "darwin-universal": {
-      "url": "https://ghfast.top/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.3/Siluna-v1.9.3-Universal.dmg",
+      "url": "https://ghfast.top/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.4/Siluna-v1.9.4-macOS-Universal.dmg",
       "fallback_urls": [
-        "https://gh-proxy.com/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.3/Siluna-v1.9.3-Universal.dmg",
-        "https://ghproxy.net/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.3/Siluna-v1.9.3-Universal.dmg",
-        "https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.3/Siluna-v1.9.3-Universal.dmg"
+        "https://gh-proxy.com/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.4/Siluna-v1.9.4-macOS-Universal.dmg",
+        "https://ghproxy.net/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.4/Siluna-v1.9.4-macOS-Universal.dmg",
+        "https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.4/Siluna-v1.9.4-macOS-Universal.dmg"
       ]
     }
   }

@@ -1,6 +1,6 @@
 [package]
 name = "gpt-image-playground"
-version = "1.9.3"
+version = "1.9.4"
 description = "月帛"
 license = "MIT"
 edition = "2021"
