@@ -75,9 +75,11 @@ describe('Four-Part UI & Feature Enhancements Verification', () => {
     const mockTask: TaskRecord = {
       id: 'task-trans-1',
       prompt: '透明底水晶图标',
-      status: 'success',
+      status: 'done',
       createdAt: Date.now() - 5000,
-      completedAt: Date.now(),
+      finishedAt: Date.now(),
+      elapsed: 5000,
+      error: null,
       params: {
         ...DEFAULT_PARAMS,
         size: '1024x1024',
@@ -87,7 +89,7 @@ describe('Four-Part UI & Feature Enhancements Verification', () => {
       },
       inputImageIds: [],
       outputImages: [],
-      favorite: false,
+      isFavorite: false,
       apiModel: 'gpt-image-1.5',
     }
 
