@@ -1,4 +1,5 @@
 import { useEffect, useState, useMemo, useRef } from 'react'
+import { MoveHorizontal, Search } from 'lucide-react'
 import { useStore, showCodexCliPrompt, getCodexCliPromptKey, closeTimedOutTaskOrder } from '../store'
 import { deleteTask, editTaskOutputs, retryTaskAction, reuseTaskConfig, saveTaskAsSkill } from '../lib/taskActions'
 import { useCloseOnEscape } from '../hooks/useCloseOnEscape'
@@ -57,9 +58,14 @@ export default function DetailModal() {
     yPct: number
     px: number
     py: number
-  }>({ visible: false, xPct: 50, yPct: 50, px: 140, py: 120 })
+    bgW: number
+    bgH: number
+    bgX: number
+    bgY: number
+  }>({ visible: false, xPct: 50, yPct: 50, px: 140, py: 120, bgW: 600, bgH: 600, bgX: -240, bgY: -240 })
   const modalRef = useRef<HTMLDivElement>(null)
   const previewStageRef = useRef<HTMLDivElement>(null)
+  const previewImgRef = useRef<HTMLImageElement>(null)
   const rawUrlsModalRef = useRef<HTMLDivElement>(null)
   const rawResponseModalRef = useRef<HTMLDivElement>(null)
 
@@ -255,18 +261,64 @@ export default function DetailModal() {
     setComparePosition(Math.max(4, Math.min(96, pct)))
   }
 
+  const getRenderedImageBox = (stageEl: HTMLElement) => {
+    const imgEl = previewImgRef.current
+    if (imgEl) {
+      const r = imgEl.getBoundingClientRect()
+      if (r.width > 0 && r.height > 0) {
+        if (imgEl.naturalWidth > 0 && imgEl.naturalHeight > 0) {
+          const imgAspect = imgEl.naturalWidth / imgEl.naturalHeight
+          const boxAspect = r.width / r.height
+          if (Math.abs(imgAspect - boxAspect) > 0.01) {
+            if (imgAspect > boxAspect) {
+              const renderH = r.width / imgAspect
+              return { left: r.left, top: r.top + (r.height - renderH) / 2, width: r.width, height: renderH }
+            }
+            const renderW = r.height * imgAspect
+            return { left: r.left + (r.width - renderW) / 2, top: r.top, width: renderW, height: r.height }
+          }
+        }
+        return { left: r.left, top: r.top, width: r.width, height: r.height }
+      }
+    }
+    const sr = stageEl.getBoundingClientRect()
+    return { left: sr.left, top: sr.top, width: sr.width, height: sr.height }
+  }
+
+  const LENS_DIAMETER = 128
+  const LENS_ZOOM = 2.5
+
   const updateLensFromPoint = (clientX: number, clientY: number, target: HTMLElement | null) => {
-    if (!target) return
-    const rect = target.getBoundingClientRect()
-    if (rect.width <= 0 || rect.height <= 0) return
-    const xPct = Math.max(0, Math.min(100, ((clientX - rect.left) / rect.width) * 100))
-    const yPct = Math.max(0, Math.min(100, ((clientY - rect.top) / rect.height) * 100))
+    const stageEl = target ?? sharedImageRef.current ?? previewStageRef.current
+    if (!stageEl) return
+    const stageRect = stageEl.getBoundingClientRect()
+    if (stageRect.width <= 0 || stageRect.height <= 0) return
+    const imgBox = getRenderedImageBox(stageEl)
+    if (imgBox.width <= 0 || imgBox.height <= 0) return
+
+    const relX = Math.max(0, Math.min(imgBox.width, clientX - imgBox.left))
+    const relY = Math.max(0, Math.min(imgBox.height, clientY - imgBox.top))
+    const xPct = (relX / imgBox.width) * 100
+    const yPct = (relY / imgBox.height) * 100
+
+    const stageX = imgBox.left - stageRect.left + relX
+    const stageY = imgBox.top - stageRect.top + relY
+    const radius = LENS_DIAMETER / 2
+    const bgW = Math.round(imgBox.width * LENS_ZOOM)
+    const bgH = Math.round(imgBox.height * LENS_ZOOM)
+    const bgX = Math.round(radius - relX * LENS_ZOOM)
+    const bgY = Math.round(radius - relY * LENS_ZOOM)
+
     setLensState({
       visible: true,
       xPct,
       yPct,
-      px: Math.max(58, Math.min(rect.width - 58, clientX - rect.left)),
-      py: Math.max(58, Math.min(rect.height - 58, clientY - rect.top)),
+      px: Math.max(36, Math.min(stageRect.width - 36, stageX)),
+      py: Math.max(36, Math.min(stageRect.height - 36, stageY)),
+      bgW,
+      bgH,
+      bgX,
+      bgY,
     })
   }
 
@@ -578,47 +630,107 @@ export default function DetailModal() {
         className="relative z-10 flex max-h-full w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-black/[0.06] bg-white shadow-2xl animate-modal-in dark:border-white/[0.08] dark:bg-[#141620] md:flex-row"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex h-14 items-center justify-end px-4 md:hidden">
-          <button
-            onClick={() => setDetailTaskId(null)}
-            className="p-1 rounded-full hover:bg-gray-100 dark:hover:bg-white/[0.06] transition text-gray-400"
-            aria-label="关闭"
-          >
-            <CloseIcon className="w-6 h-6" />
-          </button>
-        </div>
-
         {/* 左侧：图片 */}
         <div
           ref={previewStageRef}
-          className="md:w-1/2 w-full h-64 md:h-auto bg-gray-100 dark:bg-black/20 relative flex items-center justify-center flex-shrink-0 min-h-[16rem]"
+          className="md:w-1/2 w-full h-60 sm:h-64 md:h-auto bg-gray-100 dark:bg-black/20 relative flex items-center justify-center flex-shrink-0 min-h-[15rem]"
         >
-          {task.status === 'done' && outputLen > 0 && (currentOutputImageId || task.outputImages.length > 0) && (
-            <div className="absolute right-3 top-[15px] z-20 flex flex-wrap items-center justify-end gap-1.5">
-              {currentOutputPreviewSrc && compareBeforeInfo && (
-                <button
-                  type="button"
-                  data-detail-compare-btn
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    const next = !compareMode
-                    setCompareMode(next)
-                    if (next) {
-                      setLensEnabled(false)
-                      setLensState((prev) => ({ ...prev, visible: false }))
-                    }
-                  }}
-                  className={`rounded px-2 py-0.5 text-caption font-bold leading-none backdrop-blur-sm transition ${
-                    compareMode
-                      ? 'bg-blue-600 text-white shadow-sm ring-1 ring-white/50'
-                      : 'bg-black/55 text-white hover:bg-black/75'
-                  }`}
-                  title="开启前后拉帘对比（手指或鼠标左右拖动分割线）"
-                >
-                  对比
-                </button>
+          <div className="absolute right-3 top-[15px] z-20 flex flex-col items-end gap-1.5">
+            <div className="flex flex-wrap items-center justify-end gap-1.5">
+              {task.status === 'done' && outputLen > 0 && (currentOutputImageId || task.outputImages.length > 0) && (
+                <>
+                  {currentOutputImageId && (
+                    <div className="relative group flex">
+                      <button
+                        type="button"
+                        {...downloadImageTooltip.handlers}
+                        onClick={(e) => {
+                          downloadImageTooltip.handlers.onClick()
+                          handleDownloadCurrentOutput(e)
+                        }}
+                        className="flex h-7 w-7 items-center justify-center bg-black/55 text-white rounded backdrop-blur-sm hover:bg-black/75 transition focus:outline-none focus:ring-1 focus:ring-white/50"
+                        aria-label="下载图片"
+                      >
+                        <DownloadIcon className="h-4 w-4" />
+                      </button>
+                      <ViewportTooltip visible={downloadImageTooltip.visible} className="whitespace-nowrap">
+                        下载图片
+                      </ViewportTooltip>
+                    </div>
+                  )}
+                  {task.outputImages.length > 1 && (
+                    <div className="relative group flex">
+                      <button
+                        type="button"
+                        {...downloadAllTooltip.handlers}
+                        onClick={(e) => {
+                          downloadAllTooltip.handlers.onClick()
+                          handleDownloadAllOutputs(e)
+                        }}
+                        className="flex h-7 items-center justify-center pl-1.5 pr-2 gap-0.5 bg-black/55 text-white rounded backdrop-blur-sm hover:bg-black/75 transition focus:outline-none focus:ring-1 focus:ring-white/50"
+                        aria-label="下载全部"
+                      >
+                        <DownloadIcon className="h-4 w-4" />
+                        <span className="text-caption font-bold leading-none mt-[1px]">ALL</span>
+                      </button>
+                      <ViewportTooltip visible={downloadAllTooltip.visible} className="whitespace-nowrap">
+                        下载全部
+                      </ViewportTooltip>
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={(e) => { void handleExportCurrentGif(e) }}
+                    className="flex h-7 items-center justify-center rounded bg-black/55 px-1.5 text-caption font-bold leading-none text-white backdrop-blur-sm transition hover:bg-black/75"
+                    title="导出 GIF（多图按顺序动画，最长边 2048px）"
+                  >
+                    GIF
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => { void handleExportCurrentSvg(e) }}
+                    className="flex h-7 items-center justify-center rounded bg-black/55 px-1.5 text-caption font-bold leading-none text-white backdrop-blur-sm transition hover:bg-black/75"
+                    title="导出 SVG"
+                  >
+                    SVG
+                  </button>
+                </>
               )}
-              {currentOutputPreviewSrc && (
+              <button
+                type="button"
+                onClick={() => setDetailTaskId(null)}
+                className="flex md:hidden h-7 w-7 items-center justify-center rounded bg-black/55 text-white backdrop-blur-sm transition hover:bg-black/75"
+                aria-label="关闭"
+              >
+                <CloseIcon className="w-4 h-4" />
+              </button>
+            </div>
+            {task.status === 'done' && outputLen > 0 && currentOutputPreviewSrc && (
+              <div className="flex items-center justify-end gap-1.5">
+                {compareBeforeInfo && (
+                  <button
+                    type="button"
+                    data-detail-compare-btn
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      const next = !compareMode
+                      setCompareMode(next)
+                      if (next) {
+                        setLensEnabled(false)
+                        setLensState((prev) => ({ ...prev, visible: false }))
+                      }
+                    }}
+                    className={`flex h-7 w-7 items-center justify-center rounded backdrop-blur-sm transition ${
+                      compareMode
+                        ? 'bg-blue-600 text-white shadow-sm ring-1 ring-white/50'
+                        : 'bg-black/55 text-white hover:bg-black/75'
+                    }`}
+                    title="开启前后拉帘对比（手指或鼠标左右拖动分割线）"
+                    aria-label="对比"
+                  >
+                    <MoveHorizontal className="h-4 w-4" />
+                  </button>
+                )}
                 <button
                   type="button"
                   data-detail-lens-btn
@@ -628,85 +740,28 @@ export default function DetailModal() {
                     setLensEnabled(next)
                     if (next) {
                       setCompareMode(false)
-                      const rect = previewStageRef.current?.getBoundingClientRect()
-                      setLensState({
-                        visible: true,
-                        xPct: 50,
-                        yPct: 50,
-                        px: rect && rect.width > 0 ? rect.width / 2 : 140,
-                        py: rect && rect.height > 0 ? rect.height / 2 : 120,
-                      })
+                      const stageEl = sharedImageRef.current ?? previewStageRef.current
+                      if (stageEl) {
+                        const imgBox = getRenderedImageBox(stageEl)
+                        updateLensFromPoint(imgBox.left + imgBox.width / 2, imgBox.top + imgBox.height / 2, stageEl)
+                      }
                     } else {
                       setLensState((prev) => ({ ...prev, visible: false }))
                     }
                   }}
-                  className={`rounded px-2 py-0.5 text-caption font-bold leading-none backdrop-blur-sm transition ${
+                  className={`flex h-7 w-7 items-center justify-center rounded backdrop-blur-sm transition ${
                     lensEnabled
                       ? 'bg-blue-600 text-white shadow-sm ring-1 ring-white/50'
                       : 'bg-black/55 text-white hover:bg-black/75'
                   }`}
-                  title="开启 2.4x 细节放大镜（手指按住移动或鼠标悬停查看细节）"
+                  title="开启 2.5x 细节放大镜（点击或按住原图任意位置直接放大该处）"
+                  aria-label="放大镜"
                 >
-                  放大镜
+                  <Search className="h-4 w-4" />
                 </button>
-              )}
-              {currentOutputImageId && (
-                <div className="relative group flex">
-                  <button
-                    type="button"
-                    {...downloadImageTooltip.handlers}
-                    onClick={(e) => {
-                      downloadImageTooltip.handlers.onClick()
-                      handleDownloadCurrentOutput(e)
-                    }}
-                      className="flex items-center justify-center px-1.5 py-0.5 bg-black/50 text-white rounded backdrop-blur-sm hover:bg-black/70 transition focus:outline-none focus:ring-1 focus:ring-white/50"
-                    aria-label="下载图片"
-                  >
-                    <DownloadIcon className="h-4 w-4" />
-                  </button>
-                  <ViewportTooltip visible={downloadImageTooltip.visible} className="whitespace-nowrap">
-                    下载图片
-                  </ViewportTooltip>
-                </div>
-              )}
-              {task.outputImages.length > 1 && (
-                <div className="relative group flex">
-                  <button
-                    type="button"
-                    {...downloadAllTooltip.handlers}
-                    onClick={(e) => {
-                      downloadAllTooltip.handlers.onClick()
-                      handleDownloadAllOutputs(e)
-                    }}
-                    className="flex items-center justify-center pl-1.5 pr-2 py-0.5 gap-0.5 bg-black/50 text-white rounded backdrop-blur-sm hover:bg-black/70 transition focus:outline-none focus:ring-1 focus:ring-white/50"
-                    aria-label="下载全部"
-                  >
-                    <DownloadIcon className="h-4 w-4" />
-                    <span className="text-caption font-bold leading-none mt-[1px]">ALL</span>
-                  </button>
-                  <ViewportTooltip visible={downloadAllTooltip.visible} className="whitespace-nowrap">
-                    下载全部
-                  </ViewportTooltip>
-                </div>
-              )}
-              <button
-                type="button"
-                onClick={(e) => { void handleExportCurrentGif(e) }}
-                className="rounded bg-black/50 px-1.5 py-0.5 text-caption font-bold leading-none text-white backdrop-blur-sm transition hover:bg-black/70"
-                title="导出 GIF（多图按顺序动画，最长边 2048px）"
-              >
-                GIF
-              </button>
-              <button
-                type="button"
-                onClick={(e) => { void handleExportCurrentSvg(e) }}
-                className="rounded bg-black/50 px-1.5 py-0.5 text-caption font-bold leading-none text-white backdrop-blur-sm transition hover:bg-black/70"
-                title="导出 SVG"
-              >
-                SVG
-              </button>
-            </div>
-          )}
+              </div>
+            )}
+          </div>
           {task.status === 'done' && outputLen > 0 && currentOutputPreviewSrc && (
             <>
               <div
@@ -729,17 +784,18 @@ export default function DetailModal() {
                 onPointerMove={(e) => {
                   if (compareMode && (e.buttons > 0 || e.pointerType === 'touch')) {
                     updateCompareFromClientX(e.clientX, e.currentTarget)
-                  } else if (lensEnabled) {
+                  } else if (lensEnabled && (e.pointerType !== 'touch' || e.buttons > 0)) {
                     updateLensFromPoint(e.clientX, e.clientY, e.currentTarget)
                   }
                 }}
-                onMouseLeave={() => {
-                  if (lensEnabled) {
+                onMouseLeave={(e) => {
+                  if (lensEnabled && (e.nativeEvent as PointerEvent).pointerType !== 'touch') {
                     setLensState((prev) => ({ ...prev, visible: false }))
                   }
                 }}
               >
                 <img
+                  ref={previewImgRef}
                   src={currentOutputPreviewSrc}
                   data-image-id={currentOutputImageId}
                   style={
@@ -801,16 +857,17 @@ export default function DetailModal() {
                 {lensEnabled && lensState.visible && (
                   <div
                     data-magnifier-lens
-                    className="pointer-events-none absolute z-30 h-28 w-28 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white/95 shadow-[0_14px_34px_rgba(0,0,0,0.5)] ring-1 ring-black/25"
+                    className="pointer-events-none absolute z-30 h-32 w-32 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white/95 shadow-[0_14px_34px_rgba(0,0,0,0.5)] ring-1 ring-black/25"
                     style={{
                       left: `${lensState.px}px`,
                       top: `${lensState.py}px`,
                       backgroundImage: `url(${currentOutputPreviewSrc})`,
                       backgroundRepeat: 'no-repeat',
-                      backgroundSize: '250% 250%',
-                      backgroundPosition: `${lensState.xPct}% ${lensState.yPct}%`,
+                      backgroundSize: `${lensState.bgW}px ${lensState.bgH}px`,
+                      backgroundPosition: `${lensState.bgX}px ${lensState.bgY}px`,
                     }}
                   >
+                    <span className="pointer-events-none absolute left-1/2 top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/90 bg-black/25 shadow-sm" />
                     <span className="absolute -bottom-5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-black/75 px-2 py-0.5 text-caption font-semibold text-white">
                       2.5× 细节镜
                     </span>
@@ -1169,7 +1226,7 @@ export default function DetailModal() {
         </div>
 
         {/* 右侧：信息 */}
-        <div className="md:w-1/2 w-full p-5 overflow-y-auto overscroll-contain flex flex-col">
+        <div className="md:w-1/2 w-full flex-1 min-h-0 flex flex-col overflow-hidden">
           <button
             onClick={() => setDetailTaskId(null)}
             className="absolute top-3 right-3 hidden p-1 rounded-full hover:bg-gray-100 dark:hover:bg-white/[0.06] transition text-gray-400 z-10 md:block"
@@ -1178,7 +1235,7 @@ export default function DetailModal() {
             <CloseIcon className="w-5 h-5" />
           </button>
 
-          <div data-selectable-text className="flex-1">
+          <div data-selectable-text className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-5">
             <div className="flex items-center gap-1.5 mb-2 flex-wrap">
               <h3 className="text-body-sm font-medium text-gray-400 dark:text-gray-500 uppercase tracking-wider">
                 输入内容
@@ -1291,38 +1348,32 @@ export default function DetailModal() {
             )}
 
             {/* 参数 */}
-            <h3 className="text-body-sm font-medium text-gray-400 dark:text-gray-500 uppercase tracking-wider mb-2">
+            <h3 className="text-body-sm font-medium text-gray-400 dark:text-gray-500 uppercase tracking-wider mb-1.5">
               参数配置
             </h3>
             {showSourceInfo && (
-              <div className="mb-2 min-w-0 overflow-hidden rounded-lg bg-gray-50 px-3 py-2 text-body-sm dark:bg-white/[0.03]">
-                <span className="text-gray-400 dark:text-gray-500">来源</span>
-                <br />
-                <div className="mt-0.5 overflow-x-auto hide-scrollbar whitespace-nowrap mask-edge-r pr-2">
-                  <span className="font-medium text-gray-700 dark:text-gray-200">{taskProviderName}</span>
-                  <span className="text-gray-400 dark:text-gray-500"> · {taskProfileName} · {taskModel}</span>
-                </div>
+              <div className="mb-1.5 min-w-0 overflow-hidden rounded-lg bg-gray-50 px-2.5 py-1.5 text-body-sm dark:bg-white/[0.03]">
+                <span className="text-gray-400 dark:text-gray-500 mr-2">来源</span>
+                <span className="font-medium text-gray-700 dark:text-gray-200">{taskProviderName}</span>
+                <span className="text-gray-400 dark:text-gray-500"> · {taskProfileName} · {taskModel}</span>
               </div>
             )}
-            <div className="grid grid-cols-2 gap-2 text-body-sm mb-4 min-w-0">
-              <div className="bg-gray-50 dark:bg-white/[0.03] rounded-lg px-3 py-2 min-w-0 overflow-hidden">
-                <span className="text-gray-400 dark:text-gray-500">尺寸</span>
-                <br />
-                <div className="mt-0.5 overflow-x-auto hide-scrollbar whitespace-nowrap mask-edge-r pr-2">
+            <div className="grid grid-cols-3 sm:grid-cols-2 gap-1.5 sm:gap-2 text-body-sm mb-3 min-w-0">
+              <div className="bg-gray-50 dark:bg-white/[0.03] rounded-lg px-2.5 py-1.5 min-w-0 overflow-hidden">
+                <span className="text-caption text-gray-400 dark:text-gray-500">尺寸</span>
+                <div className="mt-0.5 overflow-x-auto hide-scrollbar whitespace-nowrap mask-edge-r pr-1">
                   <DetailParamValue task={task} paramKey="size" className="font-medium" actualParams={currentActualParams} />
                 </div>
               </div>
-              <div className="bg-gray-50 dark:bg-white/[0.03] rounded-lg px-3 py-2 min-w-0 overflow-hidden">
-                <span className="text-gray-400 dark:text-gray-500">质量</span>
-                <br />
-                <div className="mt-0.5 overflow-x-auto hide-scrollbar whitespace-nowrap mask-edge-r pr-2">
+              <div className="bg-gray-50 dark:bg-white/[0.03] rounded-lg px-2.5 py-1.5 min-w-0 overflow-hidden">
+                <span className="text-caption text-gray-400 dark:text-gray-500">质量</span>
+                <div className="mt-0.5 overflow-x-auto hide-scrollbar whitespace-nowrap mask-edge-r pr-1">
                   <DetailParamValue task={task} paramKey="quality" className="font-medium" actualParams={currentActualParams} />
                 </div>
               </div>
-              <div className="bg-gray-50 dark:bg-white/[0.03] rounded-lg px-3 py-2 min-w-0 overflow-hidden">
-                <span className="text-gray-400 dark:text-gray-500">格式</span>
-                <br />
-                <div className="mt-0.5 overflow-x-auto hide-scrollbar whitespace-nowrap mask-edge-r pr-2">
+              <div className="bg-gray-50 dark:bg-white/[0.03] rounded-lg px-2.5 py-1.5 min-w-0 overflow-hidden">
+                <span className="text-caption text-gray-400 dark:text-gray-500">格式</span>
+                <div className="mt-0.5 overflow-x-auto hide-scrollbar whitespace-nowrap mask-edge-r pr-1">
                   {task.localExportFormat ? (
                     <span data-export-format className="font-medium" title={`API 仍返回 PNG，下载时本地转换为 ${task.localExportFormat.toUpperCase()}${task.localExportFormat === 'gif' ? '；最长边上限 2048px' : ''}`}>
                       {task.localExportFormat.toUpperCase()}（本地转换）
@@ -1336,10 +1387,9 @@ export default function DetailModal() {
                 )}
               </div>
               {supportsTransparentOutput && (
-                <div className="bg-gray-50 dark:bg-white/[0.03] rounded-lg px-3 py-2 min-w-0 overflow-hidden">
-                  <span className="text-gray-400 dark:text-gray-500">透明背景</span>
-                  <br />
-                  <div className="mt-0.5 overflow-x-auto hide-scrollbar whitespace-nowrap mask-edge-r pr-2">
+                <div className="bg-gray-50 dark:bg-white/[0.03] rounded-lg px-2.5 py-1.5 min-w-0 overflow-hidden">
+                  <span className="text-caption text-gray-400 dark:text-gray-500">透明背景</span>
+                  <div className="mt-0.5 overflow-x-auto hide-scrollbar whitespace-nowrap mask-edge-r pr-1">
                     <span className="font-medium text-gray-700 dark:text-gray-300">{transparentOutputText}</span>
                     {currentTransparentOutputFailed && (
                       <span className="ml-1.5 rounded bg-red-50 px-1 py-0.5 text-caption font-medium uppercase leading-none text-red-600 dark:bg-red-500/10 dark:text-red-400">
@@ -1350,26 +1400,23 @@ export default function DetailModal() {
                 </div>
               )}
               {task.params.output_format !== 'png' && (
-                <div className="bg-gray-50 dark:bg-white/[0.03] rounded-lg px-3 py-2 min-w-0 overflow-hidden">
-                  <span className="text-gray-400 dark:text-gray-500">压缩率</span>
-                  <br />
-                  <div className="mt-0.5 overflow-x-auto hide-scrollbar whitespace-nowrap mask-edge-r pr-2">
+                <div className="bg-gray-50 dark:bg-white/[0.03] rounded-lg px-2.5 py-1.5 min-w-0 overflow-hidden">
+                  <span className="text-caption text-gray-400 dark:text-gray-500">压缩率</span>
+                  <div className="mt-0.5 overflow-x-auto hide-scrollbar whitespace-nowrap mask-edge-r pr-1">
                     <span className="font-medium text-gray-700 dark:text-gray-300">{outputCompressionText}</span>
                   </div>
                 </div>
               )}
-              <div className="bg-gray-50 dark:bg-white/[0.03] rounded-lg px-3 py-2 min-w-0 overflow-hidden">
-                <span className="text-gray-400 dark:text-gray-500">审核</span>
-                <br />
-                <div className="mt-0.5 overflow-x-auto hide-scrollbar whitespace-nowrap mask-edge-r pr-2">
+              <div className="bg-gray-50 dark:bg-white/[0.03] rounded-lg px-2.5 py-1.5 min-w-0 overflow-hidden">
+                <span className="text-caption text-gray-400 dark:text-gray-500">审核</span>
+                <div className="mt-0.5 overflow-x-auto hide-scrollbar whitespace-nowrap mask-edge-r pr-1">
                   <DetailParamValue task={task} paramKey="moderation" className="font-medium" actualParams={currentActualParams} />
                 </div>
               </div>
               {!isAgentTask && (
-                <div className="bg-gray-50 dark:bg-white/[0.03] rounded-lg px-3 py-2 min-w-0 overflow-hidden">
-                  <span className="text-gray-400 dark:text-gray-500">数量</span>
-                  <br />
-                  <div className="mt-0.5 overflow-x-auto hide-scrollbar whitespace-nowrap mask-edge-r pr-2">
+                <div className="bg-gray-50 dark:bg-white/[0.03] rounded-lg px-2.5 py-1.5 min-w-0 overflow-hidden">
+                  <span className="text-caption text-gray-400 dark:text-gray-500">数量</span>
+                  <div className="mt-0.5 overflow-x-auto hide-scrollbar whitespace-nowrap mask-edge-r pr-1">
                     <DetailParamValue task={task} paramKey="n" className="font-medium" />
                   </div>
                 </div>
@@ -1377,7 +1424,7 @@ export default function DetailModal() {
             </div>
 
             {/* 时间 */}
-            <div className="text-body-sm text-gray-400 dark:text-gray-500 mb-4">
+            <div className="text-body-sm text-gray-400 dark:text-gray-500 mb-2">
               <span>创建于 {formatTime(task.createdAt)}</span>
               {task.startedAt != null && task.startedAt > task.createdAt && (
                 <span className="relative ml-1 inline-flex align-middle">
@@ -1401,7 +1448,7 @@ export default function DetailModal() {
 
             {/* 仅客户端：任务 ID 和图片 ID，可复制给使用命令行的 AI 工具，让它直接引用图片而不必重新上传 */}
             {isTauri && (
-              <div className="mb-4 space-y-1 text-body-sm text-gray-400 dark:text-gray-500">
+              <div className="mb-2 space-y-1 text-body-sm text-gray-400 dark:text-gray-500">
                 {[['任务 ID', task.id], ['图片 ID', currentOutputImageId]].filter(([, id]) => id).map(([label, id]) => (
                   <div key={label} className="flex min-w-0 items-center gap-2">
                     <span className="shrink-0">{label}</span>
@@ -1424,11 +1471,14 @@ export default function DetailModal() {
             )}
           </div>
 
-          {/* 操作按钮 */}
-          <div className="grid grid-cols-4 sm:flex gap-2 pt-4 border-t border-gray-100 dark:border-white/[0.08]">
+          {/* 底部常驻操作按钮 (Sticky Footer) */}
+          <div
+            data-detail-sticky-footer
+            className="shrink-0 grid grid-cols-4 sm:flex gap-1.5 sm:gap-2 px-4 py-2.5 sm:px-5 sm:py-3.5 border-t border-gray-100 bg-white/95 backdrop-blur-md dark:border-white/[0.08] dark:bg-[#141620]/95"
+          >
             <button
               onClick={handleReuse}
-              className="col-span-2 sm:flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-500/20 transition text-body font-medium whitespace-nowrap"
+              className="col-span-2 sm:flex-1 flex items-center justify-center gap-1.5 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-500/20 transition text-body-sm sm:text-body font-medium whitespace-nowrap"
             >
               <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
@@ -1438,7 +1488,7 @@ export default function DetailModal() {
             <button
               onClick={handleEdit}
               disabled={!outputLen}
-              className="col-span-2 sm:flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-green-50 dark:bg-green-500/10 text-green-600 dark:text-green-400 hover:bg-green-100 dark:hover:bg-green-500/20 disabled:opacity-40 disabled:cursor-not-allowed transition text-body font-medium whitespace-nowrap"
+              className="col-span-2 sm:flex-1 flex items-center justify-center gap-1.5 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl bg-green-50 dark:bg-green-500/10 text-green-600 dark:text-green-400 hover:bg-green-100 dark:hover:bg-green-500/20 disabled:opacity-40 disabled:cursor-not-allowed transition text-body-sm sm:text-body font-medium whitespace-nowrap"
             >
               <EditIcon className="w-4 h-4 flex-shrink-0" />
               编辑输出
@@ -1448,7 +1498,7 @@ export default function DetailModal() {
                 const saved = saveTaskAsSkill(task)
                 showToast(`已保存为技能「${saved.name}」`, 'success')
               }}
-              className="col-span-2 sm:flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-500/20 transition text-body font-medium whitespace-nowrap"
+              className="col-span-2 sm:flex-1 flex items-center justify-center gap-1.5 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-500/20 transition text-body-sm sm:text-body font-medium whitespace-nowrap"
             >
               <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />
@@ -1457,10 +1507,10 @@ export default function DetailModal() {
             </button>
             <button
               onClick={handleDelete}
-              className={`${privacyMode ? 'col-span-4' : 'col-span-3'} sm:flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-red-50 dark:bg-red-500/10 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-500/20 transition text-body font-medium whitespace-nowrap`}
+              className={`${privacyMode ? 'col-span-2' : 'col-span-1'} sm:flex-1 flex items-center justify-center gap-1 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl bg-red-50 dark:bg-red-500/10 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-500/20 transition text-body-sm sm:text-body font-medium whitespace-nowrap`}
             >
               <TrashIcon className="w-4 h-4 flex-shrink-0" />
-              删除任务
+              <span className="hidden min-[380px]:inline">删除</span>
             </button>
             {!privacyMode && (
               <button

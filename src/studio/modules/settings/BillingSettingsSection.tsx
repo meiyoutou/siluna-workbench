@@ -372,17 +372,105 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
 
   return (
     <div data-billing-panel className="space-y-4">
+      {/* 步骤 1/2 引导窗口（置于顶部首屏，避免小屏被折叠至下方） */}
+      {billingTourStep === 1 && (
+        <div
+          data-billing-tour-window="1"
+          className="rounded-2xl border-2 border-amber-500 bg-amber-50/95 p-3 text-slate-900 shadow-lg dark:border-amber-400 dark:bg-[#231d10] dark:text-amber-100 space-y-1.5"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-caption font-bold text-amber-900 dark:text-amber-200 min-w-0">
+              <span className="rounded-full bg-amber-500 px-2 py-0.5 text-micro font-bold text-slate-950 shrink-0">
+                引导 1/2
+              </span>
+              <span className="truncate">先点下方高亮卡内的「查远端」同步余额与单价</span>
+            </span>
+            <button
+              type="button"
+              onClick={closeBillingTour}
+              className="text-micro font-medium text-amber-800/70 hover:text-amber-950 dark:text-amber-200/70 dark:hover:text-white cursor-pointer shrink-0"
+            >
+              跳过
+            </button>
+          </div>
+          <p className="text-micro leading-relaxed text-amber-900/90 dark:text-amber-100/90">
+            点击下方高亮卡片中的<strong>「查远端」</strong>，自动查询当前 API Key 远端剩余额度并同步模型单价（也可在下方手动填写预算）。
+          </p>
+          <div className="flex items-center justify-end gap-2 pt-0.5">
+            <button
+              type="button"
+              onClick={() => void handleProbeRemote()}
+              className="h-7 rounded-lg border border-amber-500/50 bg-white/80 px-2.5 text-micro font-semibold text-amber-900 hover:bg-amber-500/15 dark:bg-white/10 dark:text-amber-200 cursor-pointer"
+            >
+              立即查远端
+            </button>
+            <button
+              type="button"
+              data-billing-tour-next
+              onClick={() => setBillingTourStep(2)}
+              className="h-7 rounded-lg bg-amber-500 px-3 text-micro font-bold text-slate-950 hover:bg-amber-400 cursor-pointer"
+            >
+              下一步：选择功能 (1/2) →
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* 步骤 2/2 引导窗口：选择胶囊展示、币种与流水筛选功能 */}
+      {billingTourStep === 2 && (
+        <div
+          data-billing-tour-window="2"
+          className="rounded-2xl border-2 border-amber-500 bg-amber-50/95 p-3 text-slate-900 shadow-lg dark:border-amber-400 dark:bg-[#231d10] dark:text-amber-100 space-y-1.5"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-caption font-bold text-amber-900 dark:text-amber-200 min-w-0">
+              <span className="rounded-full bg-amber-500 px-2 py-0.5 text-micro font-bold text-slate-950 shrink-0">
+                引导 2/2
+              </span>
+              <span className="truncate">再选择需要展示的胶囊模式、币种与流水筛选</span>
+            </span>
+            <button
+              type="button"
+              onClick={closeBillingTour}
+              className="text-micro font-medium text-amber-800/70 hover:text-amber-950 dark:text-amber-200/70 dark:hover:text-white cursor-pointer shrink-0"
+            >
+              关闭
+            </button>
+          </div>
+          <p className="text-micro leading-relaxed text-amber-900/90 dark:text-amber-100/90">
+            下方高亮区可切换外层胶囊显示<strong>「已扣」</strong>或<strong>「剩余」</strong>数字、切换<strong>人民币 / 美元</strong>；流水区支持按<strong>时间、模型、关键词</strong>筛选并导出 CSV。
+          </p>
+          <div className="flex items-center justify-end gap-2 pt-0.5">
+            <button
+              type="button"
+              onClick={() => setBillingTourStep(1)}
+              className="h-7 rounded-lg border border-amber-500/40 px-2.5 text-micro font-semibold text-amber-900 hover:bg-amber-500/10 dark:text-amber-200 cursor-pointer"
+            >
+              上一步
+            </button>
+            <button
+              type="button"
+              data-billing-tour-finish
+              onClick={closeBillingTour}
+              className="h-7 rounded-lg bg-amber-500 px-3 text-micro font-bold text-slate-950 hover:bg-amber-400 cursor-pointer"
+            >
+              完成引导
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* 1. 顶部筛选与胶囊展示模式切换栏 */}
       <div
         data-billing-feature-bar
         data-highlighted={billingTourStep === 2 ? 'true' : 'false'}
-        className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl transition-all ${
+        className={`flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 rounded-2xl transition-all ${
           billingTourStep === 2
             ? 'p-2.5 border-2 border-amber-500 ring-4 ring-amber-500/20 bg-amber-500/[0.06]'
             : ''
         }`}
       >
-        <div className="flex items-center gap-2 min-w-0">
+        <div className="flex items-center justify-between sm:justify-start gap-2 min-w-0">
           <span className="text-caption font-semibold text-slate-500 dark:text-slate-400 shrink-0">
             统计范围
           </span>
@@ -395,7 +483,7 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
               const usd = config.profileBudgetsUsd[pid]
               setBudgetDraft(typeof usd === 'number' && usd > 0 ? convertFromUsd(usd, config).toFixed(2) : '')
             }}
-            className="h-8 rounded-xl border border-black/[0.08] bg-white px-2.5 text-caption font-medium text-slate-800 outline-none dark:border-white/[0.1] dark:bg-[#1a1d2a] dark:text-slate-100"
+            className="h-8 flex-1 sm:flex-initial max-w-[220px] rounded-xl border border-black/[0.08] bg-white px-2.5 text-caption font-medium text-slate-800 outline-none dark:border-white/[0.1] dark:bg-[#1a1d2a] dark:text-slate-100"
           >
             <option value="all">全部 API 配置汇总</option>
             {profiles.map((p) => (
@@ -406,7 +494,7 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
           </select>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center justify-between sm:justify-end gap-2">
           {/* 胶囊显示切换：已扣 vs 剩余 */}
           <div
             ref={capsuleModeGooey.containerRef}
@@ -490,50 +578,6 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
           </div>
         </div>
       </div>
-
-      {/* 步骤 2/2 引导窗口：选择胶囊展示、币种与流水筛选功能 */}
-      {billingTourStep === 2 && (
-        <div
-          data-billing-tour-window="2"
-          className="rounded-2xl border-2 border-amber-500 bg-amber-50/95 p-3.5 text-slate-900 shadow-lg dark:border-amber-400 dark:bg-[#231d10] dark:text-amber-100 space-y-2"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-caption font-bold text-amber-900 dark:text-amber-200">
-              <span className="rounded-full bg-amber-500 px-2 py-0.5 text-micro font-bold text-slate-950">
-                引导 2/2
-              </span>
-              <span>再选择需要展示的胶囊模式、币种与流水筛选</span>
-            </span>
-            <button
-              type="button"
-              onClick={closeBillingTour}
-              className="text-micro font-medium text-amber-800/70 hover:text-amber-950 dark:text-amber-200/70 dark:hover:text-white cursor-pointer"
-            >
-              关闭
-            </button>
-          </div>
-          <p className="text-micro leading-relaxed text-amber-900/90 dark:text-amber-100/90">
-            上方高亮区可切换外层胶囊显示<strong>「已扣」</strong>或<strong>「剩余」</strong>数字、切换<strong>人民币 / 美元</strong>；下方流水区支持按<strong>时间、模型、关键词</strong>筛选并导出 CSV。
-          </p>
-          <div className="flex items-center justify-end gap-2 pt-0.5">
-            <button
-              type="button"
-              onClick={() => setBillingTourStep(1)}
-              className="h-7 rounded-lg border border-amber-500/40 px-2.5 text-micro font-semibold text-amber-900 hover:bg-amber-500/10 dark:text-amber-200 cursor-pointer"
-            >
-              上一步
-            </button>
-            <button
-              type="button"
-              data-billing-tour-finish
-              onClick={closeBillingTour}
-              className="h-7 rounded-lg bg-amber-500 px-3 text-micro font-bold text-slate-950 hover:bg-amber-400 cursor-pointer"
-            >
-              完成引导
-            </button>
-          </div>
-        </div>
-      )}
 
       {/* 2. 2×2 账单核心指标卡（移动端与桌面端均保持两两并列排布） */}
       <div data-billing-summary-grid className="grid grid-cols-2 gap-2.5 sm:gap-3">
@@ -625,50 +669,6 @@ export const BillingSettingsSection: React.FC<BillingSettingsSectionProps> = ({
           </div>
         </div>
       </div>
-
-      {/* 步骤 1/2 引导窗口：先点击「查远端」拉取余额与模型实际单价 */}
-      {billingTourStep === 1 && (
-        <div
-          data-billing-tour-window="1"
-          className="rounded-2xl border-2 border-amber-500 bg-amber-50/95 p-3.5 text-slate-900 shadow-lg dark:border-amber-400 dark:bg-[#231d10] dark:text-amber-100 space-y-2"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-caption font-bold text-amber-900 dark:text-amber-200">
-              <span className="rounded-full bg-amber-500 px-2 py-0.5 text-micro font-bold text-slate-950">
-                引导 1/2
-              </span>
-              <span>先点上方高亮框内的「查远端」同步余额与模型单价</span>
-            </span>
-            <button
-              type="button"
-              onClick={closeBillingTour}
-              className="text-micro font-medium text-amber-800/70 hover:text-amber-950 dark:text-amber-200/70 dark:hover:text-white cursor-pointer"
-            >
-              跳过
-            </button>
-          </div>
-          <p className="text-micro leading-relaxed text-amber-900/90 dark:text-amber-100/90">
-            点击左上角高亮卡片中的<strong>「查远端」</strong>，系统会自动查询当前 API Key 的远端剩余额度，并同步当前生图模型的实际单价（若服务商未开放余额接口，也可在下方手动填写可用总额度）。
-          </p>
-          <div className="flex items-center justify-end gap-2 pt-0.5">
-            <button
-              type="button"
-              onClick={() => void handleProbeRemote()}
-              className="h-7 rounded-lg border border-amber-500/50 bg-white/80 px-2.5 text-micro font-semibold text-amber-900 hover:bg-amber-500/15 dark:bg-white/10 dark:text-amber-200 cursor-pointer"
-            >
-              立即查远端
-            </button>
-            <button
-              type="button"
-              data-billing-tour-next
-              onClick={() => setBillingTourStep(2)}
-              className="h-7 rounded-lg bg-amber-500 px-3 text-micro font-bold text-slate-950 hover:bg-amber-400 cursor-pointer"
-            >
-              下一步：选择功能 (1/2) →
-            </button>
-          </div>
-        </div>
-      )}
 
       {/* 远端同步内联状态条（替代底部巨型悬浮报错 Toast） */}
       {probeStatus && (

@@ -197,9 +197,9 @@ export const CardGridView: React.FC<CardGridViewProps> = ({
   };
 
   return (
-    <div ref={scrollRef} className="ui-scale-chrome relative flex-1 h-full overflow-y-auto no-scrollbar px-3 pb-56 pt-14 md:px-6 md:pt-24 bg-[#f3f4f8] dark:bg-[#0c0e14] text-slate-800 dark:text-slate-100 select-none">
+    <div ref={scrollRef} data-view-surface className="ui-scale-chrome relative flex-1 h-full overflow-y-auto no-scrollbar px-3 pb-56 pt-14 md:px-6 md:pt-24 bg-[#f3f4f8] dark:bg-[#0c0e14] text-slate-800 dark:text-slate-100 select-none">
       {/* Seamless Dot Matrix Background */}
-      <div className="pointer-events-none absolute inset-0 bg-[#f3f4f8] dark:bg-[#0c0e14]" />
+      <div data-view-surface className="pointer-events-none absolute inset-0 bg-[#f3f4f8] dark:bg-[#0c0e14]" />
 
       <div className="max-w-[1400px] mx-auto space-y-4 relative z-10">
         {!hydrated ? (

@@ -57,7 +57,31 @@ export const ImageDetailModal: React.FC<ImageDetailModalProps> = ({
   const [isDraggingCompare, setIsDraggingCompare] = useState(false);
   const compareContainerRef = useRef<HTMLDivElement>(null);
   const [lensEnabled, setLensEnabled] = useState(false);
-  const [lensPos, setLensPos] = useState<{ x: number; y: number; pctX: number; pctY: number } | null>(null);
+  const [lensPos, setLensPos] = useState<{
+    x: number;
+    y: number;
+    bgW: number;
+    bgH: number;
+    bgX: number;
+    bgY: number;
+  } | null>(null);
+  const updateImageLens = (clientX: number, clientY: number, el: HTMLElement | null) => {
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const relX = Math.max(0, Math.min(rect.width, clientX - rect.left));
+    const relY = Math.max(0, Math.min(rect.height, clientY - rect.top));
+    const zoom = 2.5;
+    const radius = 62;
+    setLensPos({
+      x: relX,
+      y: relY,
+      bgW: Math.round(rect.width * zoom),
+      bgH: Math.round(rect.height * zoom),
+      bgX: Math.round(radius - relX * zoom),
+      bgY: Math.round(radius - relY * zoom),
+    });
+  };
   const [billingConfig] = useBillingConfig();
   const tasks = useStore((s) => s.tasks);
   const matchedTask =
@@ -165,64 +189,74 @@ export const ImageDetailModal: React.FC<ImageDetailModalProps> = ({
               </span>
             </div>
 
-            <div className="flex items-center gap-1.5 pointer-events-auto">
-              {refImages.length > 0 && Boolean(artboard.imageUrl) && (
+            <div className="flex flex-col items-end gap-1.5 pointer-events-auto">
+              <div className="flex items-center gap-1.5">
                 <button
-                  type="button"
-                  data-before-after-toggle
-                  onClick={() => {
-                    setCompareMode((v) => !v);
-                    setLensEnabled(false);
-                    setLensPos(null);
-                  }}
-                  className={`h-7 px-2 rounded flex items-center gap-1 text-caption font-medium backdrop-blur-md transition cursor-pointer shadow-sm ${
-                    compareMode
-                      ? 'bg-white text-black'
-                      : 'bg-black/60 hover:bg-black/85 text-white'
-                  }`}
-                  title="前后对比参考原图与生成图"
+                  onClick={handleDownload}
+                  disabled={isDownloading}
+                  className="w-7 h-7 rounded bg-black/60 hover:bg-black/85 disabled:opacity-50 text-white flex items-center justify-center backdrop-blur-md transition cursor-pointer shadow-sm"
+                  title="下载原图"
+                  aria-label="下载原图"
                 >
-                  <MoveHorizontal className="w-3.5 h-3.5 stroke-[1.8]" />
-                  <span>对比</span>
+                  <Download className="w-3.5 h-3.5 stroke-[1.7]" />
                 </button>
-              )}
+                <button
+                  onClick={onClose}
+                  className="md:hidden w-7 h-7 rounded bg-black/60 hover:bg-black/85 text-white flex items-center justify-center backdrop-blur-md transition cursor-pointer shadow-sm"
+                  title="关闭"
+                  aria-label="关闭弹窗"
+                >
+                  <X className="w-4 h-4 stroke-[1.8]" />
+                </button>
+              </div>
               {Boolean(artboard.imageUrl) && (
-                <button
-                  type="button"
-                  data-lens-toggle
-                  onClick={() => {
-                    setLensEnabled((v) => !v);
-                    setCompareMode(false);
-                    setLensPos(null);
-                  }}
-                  className={`w-7 h-7 rounded flex items-center justify-center backdrop-blur-md transition cursor-pointer shadow-sm ${
-                    lensEnabled
-                      ? 'bg-white text-black'
-                      : 'bg-black/60 hover:bg-black/85 text-white'
-                  }`}
-                  title="局部放大镜检视细节"
-                  aria-label="放大镜"
-                >
-                  <Search className="w-3.5 h-3.5 stroke-[1.8]" />
-                </button>
+                <div className="flex items-center gap-1.5">
+                  {refImages.length > 0 && (
+                    <button
+                      type="button"
+                      data-before-after-toggle
+                      onClick={() => {
+                        setCompareMode((v) => !v);
+                        setLensEnabled(false);
+                        setLensPos(null);
+                      }}
+                      className={`w-7 h-7 rounded flex items-center justify-center backdrop-blur-md transition cursor-pointer shadow-sm ${
+                        compareMode
+                          ? 'bg-white text-black'
+                          : 'bg-black/60 hover:bg-black/85 text-white'
+                      }`}
+                      title="前后对比参考原图与生成图"
+                      aria-label="对比"
+                    >
+                      <MoveHorizontal className="w-3.5 h-3.5 stroke-[1.8]" />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    data-lens-toggle
+                    onClick={() => {
+                      const next = !lensEnabled;
+                      setLensEnabled(next);
+                      setCompareMode(false);
+                      if (next && compareContainerRef.current) {
+                        const r = compareContainerRef.current.getBoundingClientRect();
+                        updateImageLens(r.left + r.width / 2, r.top + r.height / 2, compareContainerRef.current);
+                      } else {
+                        setLensPos(null);
+                      }
+                    }}
+                    className={`w-7 h-7 rounded flex items-center justify-center backdrop-blur-md transition cursor-pointer shadow-sm ${
+                      lensEnabled
+                        ? 'bg-white text-black'
+                        : 'bg-black/60 hover:bg-black/85 text-white'
+                    }`}
+                    title="局部放大镜检视细节（点击或按住原图任意位置放大该处）"
+                    aria-label="放大镜"
+                  >
+                    <Search className="w-3.5 h-3.5 stroke-[1.8]" />
+                  </button>
+                </div>
               )}
-              <button
-                onClick={handleDownload}
-                disabled={isDownloading}
-                className="w-7 h-7 rounded bg-black/60 hover:bg-black/85 disabled:opacity-50 text-white flex items-center justify-center backdrop-blur-md transition cursor-pointer shadow-sm"
-                title="下载原图"
-                aria-label="下载原图"
-              >
-                <Download className="w-3.5 h-3.5 stroke-[1.7]" />
-              </button>
-              <button
-                onClick={onClose}
-                className="md:hidden w-7 h-7 rounded bg-black/60 hover:bg-black/85 text-white flex items-center justify-center backdrop-blur-md transition cursor-pointer shadow-sm"
-                title="关闭"
-                aria-label="关闭弹窗"
-              >
-                <X className="w-4 h-4 stroke-[1.8]" />
-              </button>
             </div>
           </div>
 
@@ -243,15 +277,8 @@ export const ImageDetailModal: React.FC<ImageDetailModalProps> = ({
                   setComparePercent(Math.round(pct));
                 } else if (lensEnabled) {
                   e.stopPropagation();
-                  const rect = e.currentTarget.getBoundingClientRect();
-                  const x = e.clientX - rect.left;
-                  const y = e.clientY - rect.top;
-                  setLensPos({
-                    x,
-                    y,
-                    pctX: Math.min(100, Math.max(0, (x / Math.max(1, rect.width)) * 100)),
-                    pctY: Math.min(100, Math.max(0, (y / Math.max(1, rect.height)) * 100)),
-                  });
+                  e.currentTarget.setPointerCapture?.(e.pointerId);
+                  updateImageLens(e.clientX, e.clientY, e.currentTarget);
                 }
               }}
               onPointerMove={(e) => {
@@ -259,20 +286,8 @@ export const ImageDetailModal: React.FC<ImageDetailModalProps> = ({
                   const rect = e.currentTarget.getBoundingClientRect();
                   const pct = Math.min(98, Math.max(2, ((e.clientX - rect.left) / Math.max(1, rect.width)) * 100));
                   setComparePercent(Math.round(pct));
-                } else if (lensEnabled) {
-                  const rect = e.currentTarget.getBoundingClientRect();
-                  const x = e.clientX - rect.left;
-                  const y = e.clientY - rect.top;
-                  if (x >= 0 && y >= 0 && x <= rect.width && y <= rect.height) {
-                    setLensPos({
-                      x,
-                      y,
-                      pctX: Math.min(100, Math.max(0, (x / Math.max(1, rect.width)) * 100)),
-                      pctY: Math.min(100, Math.max(0, (y / Math.max(1, rect.height)) * 100)),
-                    });
-                  } else {
-                    setLensPos(null);
-                  }
+                } else if (lensEnabled && (e.pointerType !== 'touch' || e.buttons > 0)) {
+                  updateImageLens(e.clientX, e.clientY, e.currentTarget);
                 }
               }}
               onPointerUp={() => setIsDraggingCompare(false)}
@@ -280,8 +295,8 @@ export const ImageDetailModal: React.FC<ImageDetailModalProps> = ({
                 setIsDraggingCompare(false);
                 setLensPos(null);
               }}
-              onPointerLeave={() => {
-                if (!isDraggingCompare) setLensPos(null);
+              onPointerLeave={(e) => {
+                if (!isDraggingCompare && e.pointerType !== 'touch') setLensPos(null);
               }}
               className={`relative inline-flex items-center justify-center max-h-[36vh] md:max-h-[66vh] max-w-full overflow-hidden rounded-lg shadow-md ${
                 compareMode ? 'siluna-before-after cursor-ew-resize' : lensEnabled ? 'cursor-crosshair touch-none' : ''
@@ -334,11 +349,11 @@ export const ImageDetailModal: React.FC<ImageDetailModalProps> = ({
                     width: 124,
                     height: 124,
                     left: Math.min(Math.max(8, lensPos.x - 62), (compareContainerRef.current?.clientWidth ?? 240) - 132),
-                    top: Math.max(8, lensPos.y - 136 < 8 ? lensPos.y + 18 : lensPos.y - 136),
+                    top: Math.min(Math.max(8, lensPos.y - 62), (compareContainerRef.current?.clientHeight ?? 240) - 132),
                     backgroundImage: `url("${artboard.imageUrl}")`,
                     backgroundRepeat: 'no-repeat',
-                    backgroundSize: '260% 260%',
-                    backgroundPosition: `${lensPos.pctX}% ${lensPos.pctY}%`,
+                    backgroundSize: `${lensPos.bgW}px ${lensPos.bgH}px`,
+                    backgroundPosition: `${lensPos.bgX}px ${lensPos.bgY}px`,
                   }}
                 />
               )}

@@ -88,6 +88,22 @@ html.dark .stitch-dot-canvas {
   background-color: #0c0e14;
   background-image: radial-gradient(circle, rgba(255, 255, 255, 0.12) 1px, transparent 1px);
 }
+.studio-root[data-global-wallpaper="true"] .stitch-dot-canvas,
+html.dark .studio-root[data-global-wallpaper="true"] .stitch-dot-canvas {
+  background-color: transparent;
+}
+.studio-root[data-global-wallpaper="true"] [data-canvas-root],
+.studio-root[data-global-wallpaper="true"] [data-view-surface] {
+  background-color: transparent !important;
+}
+.studio-root[data-global-wallpaper="true"] [data-view-subbar] {
+  background-color: rgba(255, 255, 255, 0.62) !important;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+html.dark .studio-root[data-global-wallpaper="true"] [data-view-subbar] {
+  background-color: rgba(16, 18, 26, 0.62) !important;
+}
 
 /* Precision Pointer Highlight */
 .stitch-dot-highlight {

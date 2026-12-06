@@ -460,7 +460,7 @@ export function SkillHubHost({ onApplied }: { onApplied: () => void }) {
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col min-[680px]:flex-row bg-[#f3f4f8] dark:bg-[#0c0e14]">
+    <div data-view-surface className="flex h-full min-h-0 flex-col min-[680px]:flex-row bg-[#f3f4f8] dark:bg-[#0c0e14]">
       <input
         ref={skillPackInputRef}
         type="file"
@@ -468,7 +468,7 @@ export function SkillHubHost({ onApplied }: { onApplied: () => void }) {
         className="hidden"
         onChange={(e) => { void handleImportSkillPack(e) }}
       />
-      <div className="relative flex min-[680px]:hidden shrink-0 items-center border-b border-black/[0.05] bg-[#fbfcfd] dark:border-white/[0.06] dark:bg-[#12141c]">
+      <div data-view-subbar className="relative flex min-[680px]:hidden shrink-0 items-center border-b border-black/[0.05] bg-[#fbfcfd] dark:border-white/[0.06] dark:bg-[#12141c]">
         <div
           ref={(node) => {
             mobileCategoryGooey.containerRef.current = node

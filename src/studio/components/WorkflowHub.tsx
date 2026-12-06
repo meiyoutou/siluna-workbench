@@ -349,9 +349,9 @@ export function WorkflowHub() {
   }
 
   return (
-    <div className="flex h-full w-full flex-col min-[680px]:flex-row bg-[#f3f4f8] dark:bg-[#0c0e14]">
+    <div data-view-surface className="flex h-full w-full flex-col min-[680px]:flex-row bg-[#f3f4f8] dark:bg-[#0c0e14]">
       {viewportLayout.isPhone && (
-      <div className="flex shrink-0 items-center gap-1.5 overflow-x-auto no-scrollbar border-b border-black/[0.05] bg-[#fbfcfd] px-3 py-2 dark:border-white/[0.06] dark:bg-[#12141c]">
+      <div data-view-subbar className="flex shrink-0 items-center gap-1.5 overflow-x-auto no-scrollbar border-b border-black/[0.05] bg-[#fbfcfd] px-3 py-2 dark:border-white/[0.06] dark:bg-[#12141c]">
         <button
           type="button"
           onClick={() => setEnginePanelOpen((open) => !open)}

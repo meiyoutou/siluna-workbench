@@ -494,11 +494,11 @@ export const SkillHubView: React.FC<SkillHubViewProps> = ({
   ]);
 
   return (
-    <div className="relative w-full h-full bg-[#f3f4f8] dark:bg-[#0c0e14] text-slate-800 dark:text-slate-100 flex flex-col overflow-hidden font-sans select-none">
+    <div data-view-surface className="relative w-full h-full bg-[#f3f4f8] dark:bg-[#0c0e14] text-slate-800 dark:text-slate-100 flex flex-col overflow-hidden font-sans select-none">
       {/* =========================================================================
           MINIMAL TOP HEADER (Search + Pack Actions + New Skill; Responsive & Scrollable)
           ========================================================================= */}
-      <div className="px-3 sm:px-6 pt-3 sm:pt-4 pb-2.5 sm:pb-3 shrink-0 flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2">
+      <div className="px-3 sm:px-6 pt-2.5 sm:pt-4 pb-2 sm:pb-3 shrink-0 flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2">
         <div className="flex items-center justify-between gap-2 min-w-0">
           <div className="flex items-baseline gap-2.5 min-w-0">
             <h1 className="text-title font-bold tracking-tight text-slate-900 dark:text-white truncate">
@@ -547,7 +547,9 @@ export const SkillHubView: React.FC<SkillHubViewProps> = ({
           <div
             ref={skillActionsScrollRef}
             data-skill-hub-actions
-            className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar max-w-full min-w-0 touch-pan-x pb-0.5 sm:pb-0"
+            className={`${
+              isSearchOpen || Boolean(searchQuery) ? 'hidden sm:flex' : 'flex'
+            } items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar max-w-full min-w-0 touch-pan-x pb-0.5 sm:pb-0`}
           >
             {!isSearchOpen && !searchQuery && (
               <button

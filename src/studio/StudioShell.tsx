@@ -1096,19 +1096,20 @@ export default function StudioShell() {
   const hasActiveHomeWallpaper =
     (homeBgPreset === 'custom' && Boolean(shellCustomBgUrl)) ||
     (homeBgPreset !== 'default' && homeBgPreset !== 'custom')
+  const globalBgTone: 'light' | 'dark' | null = hasActiveHomeWallpaper
+    ? homeBgPreset === 'custom'
+      ? shellCustomBgTone
+      : getEffectiveHomeBgTone(homeBgPreset)
+    : null
   const effectiveHomeBgTone: 'light' | 'dark' | null =
-    activeActivity === 'home' && hasActiveHomeWallpaper
-      ? homeBgPreset === 'custom'
-        ? shellCustomBgTone
-        : getEffectiveHomeBgTone(homeBgPreset)
-      : null
+    activeActivity === 'home' ? globalBgTone : null
 
   const useTransparentChrome = Boolean(
-    settings.homeBgTransparentBars &&
-    activeActivity === 'home' &&
-    hasActiveHomeWallpaper,
+    settings.homeBgTransparentBars && hasActiveHomeWallpaper,
   )
-  const isDarkTransparentChrome = useTransparentChrome && effectiveHomeBgTone === 'dark'
+  const isDarkTransparentChrome = Boolean(
+    useTransparentChrome && activeActivity === 'home' && effectiveHomeBgTone === 'dark',
+  )
   const mobileViewGooey = useGooeyTabIndicator<HTMLDivElement>(
     `${workspace.viewMode}:${activeActivity === 'projects' && Boolean(activeCanvas)}`,
     { size: 'sm', variant: 'solid' },
@@ -1136,21 +1137,25 @@ export default function StudioShell() {
 
   return (
     <div
+      data-global-wallpaper={hasActiveHomeWallpaper ? 'true' : undefined}
       className={`studio-root ${isMobile || viewportLayout.isPhone || viewportLayout.isTablet ? 'studio-safe-top' : ''} ${
-        useTransparentChrome ? '!bg-transparent' : ''
+        hasActiveHomeWallpaper ? '!bg-transparent' : ''
       }`}
     >
       <GooeySvgDefs />
-      {useTransparentChrome && (
+      {hasActiveHomeWallpaper && (
         <div
           aria-hidden="true"
-          className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
+          data-global-bg-layer
+          data-home-bg-layer
+          data-bg-preset={homeBgPreset}
+          className="pointer-events-none fixed inset-0 z-0 overflow-hidden transition-all duration-300"
         >
           {homeBgPreset === 'custom' && shellCustomBgUrl ? (
             <img
               src={shellCustomBgUrl}
               alt=""
-              className="h-full w-full object-cover scale-[1.03]"
+              className="h-full w-full object-cover scale-[1.03] transition-transform duration-500"
             />
           ) : (
             <div
@@ -1159,16 +1164,19 @@ export default function StudioShell() {
             />
           )}
           <div
-            className={`absolute inset-0 ${
-              effectiveHomeBgTone === 'dark'
-                ? 'bg-slate-950/40'
-                : effectiveHomeBgTone === 'light'
-                  ? 'bg-white/40'
-                  : 'bg-white/30 dark:bg-[#0c0e14]/45'
+            data-home-bg-frosted
+            className={`absolute inset-0 transition-all duration-300 ${
+              activeActivity === 'home'
+                ? effectiveHomeBgTone === 'dark'
+                  ? 'bg-slate-950/40'
+                  : effectiveHomeBgTone === 'light'
+                    ? 'bg-white/40'
+                    : 'bg-white/30 dark:bg-[#0c0e14]/45'
+                : 'bg-white/68 dark:bg-[#0c0e14]/74'
             }`}
             style={{
-              backdropFilter: `blur(${homeBgBlur}px)`,
-              WebkitBackdropFilter: `blur(${homeBgBlur}px)`,
+              backdropFilter: `blur(${activeActivity === 'home' ? homeBgBlur : Math.max(homeBgBlur, 16)}px)`,
+              WebkitBackdropFilter: `blur(${activeActivity === 'home' ? homeBgBlur : Math.max(homeBgBlur, 16)}px)`,
             }}
           />
         </div>
@@ -1460,6 +1468,7 @@ export default function StudioShell() {
                 }}
                 onSaveAsSkill={savePromptAsSkill}
                 isGenerating={submitting || pendingInputs > 0}
+                globalBgManaged={hasActiveHomeWallpaper}
               />
             ) : activeActivity === 'projects' ? (
               !workspace.projects.length ? (

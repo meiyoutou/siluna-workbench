@@ -66,6 +66,7 @@ interface HomeHubViewProps {
   onAddReferenceFile?: (file: File) => Promise<void> | void
   onSaveAsSkill?: () => void
   isGenerating: boolean
+  globalBgManaged?: boolean
 }
 
 const QUALITY_OPTIONS = ['auto', 'low', 'medium', 'high', 'xhigh', 'max'] as const
@@ -81,6 +82,7 @@ export function HomeHubView({
   onAddReferenceFile,
   onSaveAsSkill,
   isGenerating,
+  globalBgManaged = false,
 }: HomeHubViewProps) {
   const prompt = useStore((s) => s.prompt)
   const setPrompt = useStore((s) => s.setPrompt)
@@ -544,13 +546,13 @@ export function HomeHubView({
           : undefined
       }
       className={`relative flex h-full w-full select-none flex-col items-center overflow-y-auto overflow-x-hidden px-4 py-6 sm:px-6 transition-colors ${
-        hasActiveWallpaper && settings.homeBgTransparentBars
+        hasActiveWallpaper
           ? 'bg-transparent'
           : 'bg-[#f3f4f8] dark:bg-[#0c0e14]'
       }`}
     >
-      {/* 首页自定义背景层与毛玻璃遮罩层 */}
-      {hasActiveWallpaper && (
+      {/* 首页自定义背景层与毛玻璃遮罩层（当外层 StudioShell 已统一接管全局背景时跳过重复渲染） */}
+      {hasActiveWallpaper && !globalBgManaged && (
         <div
           data-home-bg-layer
           data-bg-preset={homeBgPreset}
@@ -629,32 +631,44 @@ export function HomeHubView({
               absolute right-0 top-full mt-2 w-[336px] sm:w-[356px] max-w-[calc(100vw-24px)] max-h-[82vh] overflow-y-auto no-scrollbar rounded-2xl border border-black/[0.08] bg-white/95 p-4 text-caption shadow-2xl backdrop-blur-2xl dark:border-white/[0.12] dark:bg-[#161925]/95 space-y-3.5"
           >
             <div className="flex items-center justify-between gap-2">
-              <div>
+              <div className="min-w-0">
                 <div className="font-bold text-slate-900 dark:text-white">
-                  首页背景与毛玻璃
+                  全局背景与毛玻璃
                 </div>
                 <div className="text-[11px] text-slate-500 dark:text-slate-400">
                   支持持续上传多张背景图，长按可勾选删除
                 </div>
               </div>
-              {(homeBgPreset !== DEFAULT_HOME_BG_PRESET || homeBgBlur !== DEFAULT_HOME_BG_BLUR || settings.homeBgTransparentBars) && (
+              <div className="flex shrink-0 items-center gap-1.5">
                 <button
                   type="button"
-                  data-home-bg-reset
-                  onClick={() => {
-                    setSettings({
-                      homeBgPreset: DEFAULT_HOME_BG_PRESET,
-                      homeBgBlur: DEFAULT_HOME_BG_BLUR,
-                      homeBgTransparentBars: false,
-                    })
-                  }}
-                  className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full bg-black/[0.05] px-2.5 text-micro font-medium text-slate-600 hover:bg-black hover:text-white dark:bg-white/[0.08] dark:text-slate-300 dark:hover:bg-white dark:hover:text-black transition cursor-pointer"
-                  title="恢复默认极简背景与模糊度"
+                  data-home-bg-upload-header
+                  onClick={() => bgUploadInputRef.current?.click()}
+                  className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full bg-black px-2.5 text-micro font-semibold text-white hover:opacity-90 dark:bg-white dark:text-black transition cursor-pointer"
+                  title="上传自定义背景图片"
                 >
-                  <RotateCcw className="h-3 w-3" />
-                  <span>默认</span>
+                  <Upload className="h-3 w-3" />
+                  <span>+ 上传图片</span>
                 </button>
-              )}
+                {(homeBgPreset !== DEFAULT_HOME_BG_PRESET || homeBgBlur !== DEFAULT_HOME_BG_BLUR || settings.homeBgTransparentBars) && (
+                  <button
+                    type="button"
+                    data-home-bg-reset
+                    onClick={() => {
+                      setSettings({
+                        homeBgPreset: DEFAULT_HOME_BG_PRESET,
+                        homeBgBlur: DEFAULT_HOME_BG_BLUR,
+                        homeBgTransparentBars: false,
+                      })
+                    }}
+                    className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full bg-black/[0.05] px-2.5 text-micro font-medium text-slate-600 hover:bg-black hover:text-white dark:bg-white/[0.08] dark:text-slate-300 dark:hover:bg-white dark:hover:text-black transition cursor-pointer"
+                    title="恢复默认极简背景与模糊度"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                    <span>默认</span>
+                  </button>
+                )}
+              </div>
             </div>
 
             <div
@@ -1580,11 +1594,11 @@ export function HomeHubView({
                   type="button"
                   onClick={() => setActiveMenu(activeMenu === 'model' ? null : 'model')}
                   title={params.model}
-                  className="flex h-7 items-center gap-1 rounded-full bg-black/[0.04] px-2 text-caption font-medium text-slate-700 transition hover:bg-black/[0.07] dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.1] sm:px-2.5"
+                  className="flex h-8 w-[138px] sm:w-[156px] items-center justify-center gap-1 rounded-full bg-black/[0.04] px-3 text-body-sm font-medium text-slate-700 transition hover:bg-black/[0.07] dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.1]"
                 >
                   <span
                     data-compact-label={formatCompactModelName(params.model)}
-                    className="max-w-[96px] sm:max-w-[144px] truncate font-sans font-semibold tracking-tight after:content-[attr(data-compact-label)]"
+                    className="w-full truncate text-center font-sans font-semibold tracking-tight after:content-[attr(data-compact-label)]"
                   >
                     <span className="sr-only">{params.model}</span>
                   </span>
@@ -1634,8 +1648,9 @@ export function HomeHubView({
                     }
                     setActiveMenu(activeMenu === 'size' ? null : 'size')
                   }}
-                  className="flex h-7 max-w-[168px] items-center gap-1 rounded-full bg-black/[0.04] px-2 text-caption font-medium text-slate-700 transition hover:bg-black/[0.07] dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.1] sm:px-2.5"
+                  className="flex h-8 w-[96px] items-center justify-center gap-1 rounded-full bg-black/[0.04] px-3 text-body-sm font-medium text-slate-700 transition hover:bg-black/[0.07] dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.1]"
                 >
+                  <span className="shrink-0 text-slate-400">尺寸</span>
                   <span className="truncate font-sans font-semibold tracking-tight">{sizeLabel}</span>
                 </button>
                 <PopMenu open={activeMenu === 'size'} anchorRef={sizeRef} width={180} onClose={() => setActiveMenu(null)}>
@@ -1675,10 +1690,10 @@ export function HomeHubView({
                   ref={countRef}
                   type="button"
                   onClick={() => setActiveMenu(activeMenu === 'count' ? null : 'count')}
-                  className="flex h-7 items-center gap-1 rounded-full bg-black/[0.04] px-2 text-caption font-medium text-slate-700 transition hover:bg-black/[0.07] dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.1] sm:px-2.5"
+                  className="flex h-8 min-w-[92px] items-center justify-center gap-1 rounded-full bg-black/[0.04] px-3 text-body-sm font-medium text-slate-700 transition hover:bg-black/[0.07] dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.1]"
                 >
-                  <span className="text-slate-400">数量</span>
-                  <span>{params.count}</span>
+                  <span className="shrink-0 text-slate-400">数量</span>
+                  <span className="font-semibold">{params.count}</span>
                   {params.subtaskLock && (
                     <span
                       data-count-subtask-badge
@@ -1748,10 +1763,10 @@ export function HomeHubView({
                   ref={formatRef}
                   type="button"
                   onClick={() => setActiveMenu(activeMenu === 'format' ? null : 'format')}
-                  className="flex h-7 items-center gap-1 rounded-full bg-black/[0.04] px-2 text-caption font-medium text-slate-700 transition hover:bg-black/[0.07] dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.1] sm:px-2.5"
+                  className="flex h-8 w-[92px] items-center justify-center gap-1 rounded-full bg-black/[0.04] px-3 text-body-sm font-medium text-slate-700 transition hover:bg-black/[0.07] dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.1]"
                 >
-                  <span className="sr-only sm:not-sr-only text-slate-400">格式</span>
-                  <span className="font-mono">{params.format}</span>
+                  <span className="shrink-0 text-slate-400">格式</span>
+                  <span className="truncate font-mono">{params.format}</span>
                 </button>
                 <PopMenu open={activeMenu === 'format'} anchorRef={formatRef} width={112} onClose={() => setActiveMenu(null)}>
                   {STUDIO_FORMATS.map((format) => (
@@ -1785,10 +1800,10 @@ export function HomeHubView({
                   ref={qualityRef}
                   type="button"
                   onClick={() => setActiveMenu(activeMenu === 'quality' ? null : 'quality')}
-                  className="flex h-7 items-center gap-1 rounded-full bg-black/[0.04] px-2 text-caption font-medium text-slate-700 transition hover:bg-black/[0.07] dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.1] sm:px-2.5"
+                  className="flex h-8 w-[96px] items-center justify-center gap-1 rounded-full bg-black/[0.04] px-3 text-body-sm font-medium text-slate-700 transition hover:bg-black/[0.07] dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.1]"
                 >
-                  <span className="sr-only sm:not-sr-only text-slate-400">质量</span>
-                  <span className="font-mono">{params.quality}</span>
+                  <span className="shrink-0 text-slate-400">质量</span>
+                  <span className="truncate font-mono">{params.quality}</span>
                 </button>
                 <PopMenu open={activeMenu === 'quality'} anchorRef={qualityRef} width={112} onClose={() => setActiveMenu(null)}>
                   {QUALITY_OPTIONS.map((quality) => (
@@ -1816,7 +1831,7 @@ export function HomeHubView({
                   type="button"
                   onClick={() => onParamsChange({ ...params, transparent: !params.transparent })}
                   aria-pressed={Boolean(params.transparent)}
-                  className={`flex h-7 shrink-0 items-center gap-1 rounded-full px-2.5 text-caption font-medium transition ${
+                  className={`flex h-8 w-[84px] shrink-0 items-center justify-center gap-1 rounded-full px-3 text-body-sm font-medium transition ${
                     params.transparent
                       ? 'bg-black text-white dark:bg-white dark:text-black'
                       : 'bg-black/[0.04] text-slate-600 hover:bg-black/[0.07] dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.1]'

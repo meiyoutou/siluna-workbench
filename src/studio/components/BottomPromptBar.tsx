@@ -1136,11 +1136,11 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
                 ref={modelMenuRef}
                 onClick={() => setActiveDropdown(activeDropdown === 'model' ? null : 'model')}
                 title={params.model}
-                className="flex items-center gap-1 px-2.5 py-0.5 h-[28px] rounded-full bg-black/[0.04] dark:bg-white/[0.07] hover:bg-black/[0.07] dark:hover:bg-white/[0.1] text-slate-700 dark:text-slate-200 text-caption font-medium transition cursor-pointer"
+                className="flex items-center justify-center gap-1 px-3 h-8 w-[138px] sm:w-[156px] rounded-full bg-black/[0.04] dark:bg-white/[0.07] hover:bg-black/[0.07] dark:hover:bg-white/[0.1] text-slate-700 dark:text-slate-200 text-body-sm font-medium transition cursor-pointer"
               >
                 <span
                   data-compact-label={formatCompactModelName(params.model)}
-                  className="max-w-[116px] sm:max-w-[144px] truncate font-sans font-semibold tracking-tight after:content-[attr(data-compact-label)]"
+                  className="w-full truncate text-center font-sans font-semibold tracking-tight after:content-[attr(data-compact-label)]"
                 >
                   <span className="sr-only">{params.model}</span>
                 </span>
@@ -1207,10 +1207,10 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
                   }
                   setActiveDropdown(activeDropdown === 'dimension' ? null : 'dimension');
                 }}
-                className="flex items-center gap-1 px-2.5 py-0.5 h-[28px] rounded-full bg-black/[0.04] dark:bg-white/[0.07] hover:bg-black/[0.07] dark:hover:bg-white/[0.1] text-slate-700 dark:text-slate-200 text-caption font-medium transition cursor-pointer"
+                className="flex items-center justify-center gap-1 px-3 h-8 w-[96px] rounded-full bg-black/[0.04] dark:bg-white/[0.07] hover:bg-black/[0.07] dark:hover:bg-white/[0.1] text-slate-700 dark:text-slate-200 text-body-sm font-medium transition cursor-pointer"
               >
-                <span className="sr-only sm:inline text-slate-400">尺寸</span>
-                <span className="font-sans font-semibold tracking-tight">
+                <span className="shrink-0 text-slate-400">尺寸</span>
+                <span className="truncate font-sans font-semibold tracking-tight">
                   {formatCompactSizeLabel(params.dimension)}
                 </span>
               </button>
@@ -1256,10 +1256,10 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
               <button
                 ref={countMenuRef}
                 onClick={() => setActiveDropdown(activeDropdown === 'count' ? null : 'count')}
-                className="flex items-center gap-1 px-2.5 py-0.5 h-[28px] rounded-full bg-black/[0.04] dark:bg-white/[0.07] hover:bg-black/[0.07] dark:hover:bg-white/[0.1] text-slate-700 dark:text-slate-200 text-caption font-medium transition cursor-pointer"
+                className="flex items-center justify-center gap-1 px-3 h-8 min-w-[92px] rounded-full bg-black/[0.04] dark:bg-white/[0.07] hover:bg-black/[0.07] dark:hover:bg-white/[0.1] text-slate-700 dark:text-slate-200 text-body-sm font-medium transition cursor-pointer"
               >
-                <span className="text-slate-400">数量</span>
-                <span>{params.count}</span>
+                <span className="shrink-0 text-slate-400">数量</span>
+                <span className="font-semibold">{params.count}</span>
                 {params.subtaskLock && (
                   <span
                     data-count-subtask-badge
@@ -1329,10 +1329,10 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
               <button
                 ref={qualityMenuRef}
                 onClick={() => setActiveDropdown(activeDropdown === 'quality' ? null : 'quality')}
-                className="flex items-center gap-1 px-2.5 py-0.5 h-[28px] rounded-full bg-black/[0.04] dark:bg-white/[0.07] hover:bg-black/[0.07] dark:hover:bg-white/[0.1] text-slate-700 dark:text-slate-200 text-caption font-medium transition cursor-pointer"
+                className="flex items-center justify-center gap-1 px-3 h-8 w-[96px] rounded-full bg-black/[0.04] dark:bg-white/[0.07] hover:bg-black/[0.07] dark:hover:bg-white/[0.1] text-slate-700 dark:text-slate-200 text-body-sm font-medium transition cursor-pointer"
               >
-                <span className="text-slate-400">质量</span>
-                <span className="font-mono">{params.quality}</span>
+                <span className="shrink-0 text-slate-400">质量</span>
+                <span className="truncate font-mono">{params.quality}</span>
               </button>
               <PopMenu open={activeDropdown === 'quality'} anchorRef={qualityMenuRef} width={112} onClose={() => setActiveDropdown(null)}>
                 {(['auto', 'low', 'medium', 'high', 'xhigh', 'max'] as const).map((quality) => (
@@ -1363,10 +1363,10 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
               <button
                 ref={moreMenuRef}
                 onClick={() => setActiveDropdown(activeDropdown === 'more' ? null : 'more')}
-                className="flex items-center gap-1 px-2.5 py-0.5 h-[28px] rounded-full bg-black/[0.04] dark:bg-white/[0.07] hover:bg-black/[0.07] dark:hover:bg-white/[0.1] text-slate-700 dark:text-slate-200 text-caption font-medium transition cursor-pointer"
+                className="flex items-center justify-center gap-1 px-3 h-8 w-[92px] rounded-full bg-black/[0.04] dark:bg-white/[0.07] hover:bg-black/[0.07] dark:hover:bg-white/[0.1] text-slate-700 dark:text-slate-200 text-body-sm font-medium transition cursor-pointer"
               >
-                <span>更多</span>
-                <span className="font-mono text-caption opacity-60">
+                <span className="shrink-0">更多</span>
+                <span className="truncate font-mono text-caption opacity-60">
                   {params.format}
                 </span>
               </button>

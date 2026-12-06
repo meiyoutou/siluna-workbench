@@ -1296,6 +1296,7 @@ export const ComfyWorkflowView: React.FC<ComfyWorkflowViewProps> = ({
 
   return (
     <div
+      data-view-surface
       data-dragging={draggingNodeId || draggingGroupId || isPanning ? '' : undefined}
       className="relative w-full h-full bg-[#f3f4f8] dark:bg-[#0c0e14] text-slate-800 dark:text-slate-100 select-none overflow-hidden font-sans"
     >
