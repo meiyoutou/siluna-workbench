@@ -1,34 +1,60 @@
 # 月帛 / Siluna
 
-月帛 (Siluna) 是一款面向设计素材与图像生成的跨平台视觉创作工作台：在无限画布上管理参考图、生成结果与历史任务，用底部输入台选择本次参考图并提交生成。
+月帛 (Siluna) 是一款面向设计素材与图像生成的**全平台视觉创作与生图画布工作台**（支持 **Windows / macOS Universal / Android 手机 & 平板 / iOS & iPadOS / Web PWA**）：在无限画布上管理参考图、生成结果与历史任务，用底部输入台选择本次参考图、调用内置技能或通过外部 AI 一键唤醒提交生成。
 
 ![月帛 · 无限画布与底部输入台](docs/preview/siluna-workbench-v1.0.0.png)
 
-**下载最新版**：<https://github.com/meiyoutou/siluna-workbench/releases/latest> —— 下载安装包后直接运行安装。
+**下载最新版（`v1.9.4` 六端全平台安装包）**：<https://github.com/meiyoutou/siluna-workbench/releases/latest>
 
-> 安装包未做 Authenticode 代码签名，首次安装 Windows 可能提示 SmartScreen；选择「更多信息 → 仍要运行」即可。Release 页提供 SHA256 供校验。
+| 平台 | Release 产物名称 | 说明 |
+| --- | --- | --- |
+| **Windows (x64)** | `Siluna-v1.9.4-Windows-x64-setup.exe` | NSIS 安装程序（支持覆盖升级与 Tauri 自动更新） |
+| **macOS (Universal)** | `Siluna-v1.9.4-macOS-Universal.dmg` / `.app.zip` | Apple Silicon + Intel 通用包 |
+| **Android (ARM64)** | `Siluna-v1.9.4-Android-arm64.apk` | 手机 & 平板通用签名安装包（含原生桌面图标动态切换与输入法避让桥接） |
+| **iOS / iPadOS** | `Siluna-v1.9.4-iOS-iPadOS-Universal.ipa` | 需通过 AltStore / Sideloadly / 巨魔自签安装 |
+| **Web PWA** | `Siluna-v1.9.4-Web-PWA.zip` | 静态部署包，支持同源代理与离线缓存 |
+
+> Windows 安装包未做 Authenticode 商业代码签名，首次安装可能提示 SmartScreen；选择「更多信息 → 仍要运行」即可。
 >
-> `v1.8.0` 已完成数据安全、技能注册表、三栏统一、工作流拖动和 MCP 只读诊断收口。升级前建议先备份数据。
+> `v1.9.4` 已完成跨端六平台构建、壁纸跨页同步、Android 原生桌面图标动态切换、透明底 PNG 画布直显与智能白边抠图、10 处胶囊快捷气泡、局部放大镜及外部 AI 唤醒全链路收口。升级前建议先备份数据。
 
 ## 功能
 
-- **无限画布**：图片素材与生成结果都是画布节点，可拖动、缩放、选中、删除和右键设为参考图。
-- **参考图选择器**：输入台只负责本次生成要用的素材；输入台删除不删画布，画布删除会让输入项显示缺失并禁止提交。
-- **生图任务**：支持多模型配置、尺寸/质量/数量/格式、遮罩、批量提示词与历史复用。
-- **技能与配方**：三栏技能库，支持分类、收藏、置顶、常用、参数槽与负向提示词；可一键注入输入框，也可编辑、删除任意已存配方。技能随 ZIP 备份一起导出与恢复。
-- **内置 27 条精选技能库**：内置空间、建筑、室内视觉与电商技能；按分类/优先级/关键词筛选，按输入契约生成表单，确认交付规格后一键填入输入台，不自动提交。
-- **历史与收藏**：任务卡片、九宫格历史、收藏夹、下载与配置复用。
+- **无限画布与透底直显**：图片素材与生成结果均为画布节点，支持拖动、缩放、框选、右键设为参考图；生成透明底 PNG 时支持**画布透底直显 / 棋盘格 / 深色衬底**切换，并对非原生透底模型提供本地边缘纯白底/绿幕智能抠除。
+- **参考图选择器与防误触**：输入台负责本次生成所用素材；移动端支持多参考图横向顺滑滚动与防误触手势，支持一键将当前画布图片全部设为参考图，以及提交后保留/一键清空。
+- **多图独立并发生成**：支持多模型与多渠道切换、尺寸（默认 `auto` 自适应及 `**K *:*` 比例规格）/质量/数量/格式、遮罩、批量提示词与「**N 张独立任务 / 变体并发拆单**」（告别单张四宫格拼图，每张独立生成、独立计费追踪与流光进度反馈）。
+- **胶囊快捷弹出气泡**：
+  - 模型胶囊（快捷切换渠道与模型搜索）、格式胶囊（PNG / JPEG / WebP 直选）、透明底衬底胶囊（透明 / 棋盘格 / 纯黑切换）；
+  - 顶栏余额胶囊（今日生图张数、累计消耗与最近流水速览）、移动端顶栏项目胶囊（切换/新建画布项目）、画布节点底部参数胶囊（完整参数详情、一键复用参数或重跑）。
+- **详情预览局部放大镜与对比**：图片详情弹窗支持「指哪放哪」局部高倍放大镜、原图/结果滑动对比，以及移动端重复下载智能检测提醒。
+- **个性化壁纸与外观自定义**：
+  - 壁纸画廊支持无限上传多张背景图、长按批量选择删除、「**同步背景到其他界面**」开关、顶底栏毛玻璃全透模式与文字明暗对比度自适应；
+  - 应用图标支持内置 12 套主题图标与自定义图标上传，应用内顶栏与主页实时同步；**Android 端支持通过原生 `<activity-alias>` 动态切换系统桌面启动器图标并一键退出刷新**。
+- **技能与配方 + 内置 27 条精选技能库**：三栏技能库支持分类、收藏、置顶、参数槽与负向提示词；内置电商、平面、精修、空间、UI、风格等 27 条专业技能（预编译单文件 `BUNDLE.json` 零瀑布秒开），支持外部 AI 提示词一键复制生成结构化技能并自动解析导入。
+- **外部 AI 唤醒桥接（`siluna-wakeup`）**：支持从 ChatGPT / Claude / DeepSeek / 豆包 / Kimi / 元宝等外部 AI 通过 DeepLink、HTTPS 中转页（四通道防内置 WebView `ERR_UNKNOWN_URL_SCHEME` 白屏）或剪贴板口令自动唤醒客户端并填入超长提示词。
+- **历史、收藏与账单统计**：任务卡片、九宫格历史、收藏夹、双列并排账单统计卡片与固定高度滚动流水明细。
 - **MCP 本机服务**：默认关闭，可按需开启只读查询与经确认的写入。
-- **备份恢复**：ZIP v5 覆盖任务、Agent 对话、收藏夹、技能、保存的工作流和结果图；恢复前自动生成安全快照。
-- **自动更新**：客户端检查 GitHub Releases，确认后下载、校验 Tauri updater 签名并安装。
+- **备份恢复与跨端更新**：ZIP v5 覆盖任务、Agent 对话、收藏夹、技能、保存的工作流和结果图；内置多镜像加速通道自动检查 GitHub Releases 更新。
+
+## 配套 Skill 套件（`skills/` 与 `public/skill-kit/`）
+
+仓库内置完整的研发门禁、技能工程与业务生图 Skill 体系（详见 [`skills/README.md`](skills/README.md)）：
+
+1. **研发、测试与跨端门禁 Skill（`skills/`，共 6 套，可直接安装至 `~/.copilot/skills` / `~/.claude/skills` / `~/.codex/skills`）**：
+   - `cross-platform-parity-gate`：「一端测试、六端保底」跨端质量门禁，含静态跨端雷区扫描器 `audit_cross_platform.py`（拦截 `XP01~XP15`）、单屏 6 端实时镜像同屏预览台 `device-preview.html`、Playwright 6 端双内核仿真测试 `e2e/device-matrix.e2e.ts`。
+   - `siluna-wakeup`：外部 AI 唤醒客户端工作台的协议规范、WebView 四通道中转页与剪贴板自动识别模块。
+   - `skill-auditor` / `skill-tester` / `skill-execution-optimizer`：技能架构评审、边界/对抗测试与 `BUNDLE.json` 单次请求合并索引优化器。
+   - `gpt-image-playground`：本地 CLI、Custom Provider 与配置参考规范。
+2. **客户端内置业务生图技能包（`public/skill-kit/`，共 27 套）**：
+   - 覆盖 `commerce.*`、`graphic.*`、`retouch.*`、`space.*`、`style.*`、`people.*`、`product.*`、`motion.*`、`ui.*` 九大类，由 `npm run sync:skills` 自动打包为 `public/skill-kit/BUNDLE.json`。
 
 ## 安装
 
-1. 从 [Releases 最新版](https://github.com/meiyoutou/siluna-workbench/releases/latest) 下载 Windows 安装包（`Siluna_<版本>_x64-setup.exe`）。
-2. 运行安装程序，按提示安装到当前用户目录。
-3. 首次启动需要系统已安装 WebView2。Windows 10/11 通常已自带；缺失时请先安装 Microsoft Edge WebView2 Runtime。
+1. 从 [Releases 最新版](https://github.com/meiyoutou/siluna-workbench/releases/latest) 下载对应平台安装包（Windows 下载 `Siluna-v1.9.4-Windows-x64-setup.exe`，Android 下载 `Siluna-v1.9.4-Android-arm64.apk`，macOS 下载 `.dmg`）。
+2. Windows 直接运行安装程序安装到当前用户目录；首次启动需系统已安装 Microsoft Edge WebView2 Runtime（Windows 10/11 通常已自带）。
+3. Android 端直接安装 APK 即可使用；覆盖升级保留本地画布、历史记录与渠道配置。
 
-升级时直接运行新版本安装包覆盖安装。卸载默认保留应用数据；卸载程序中的“删除应用数据”复选框才会删除数据目录。
+升级时直接运行新版本安装包覆盖安装。Windows 卸载默认保留应用数据；勾选“删除应用数据”复选框才会删除数据目录。
 
 ## 首次配置
 
@@ -100,41 +126,41 @@ npm run tauri:build
 
 `bundle.createUpdaterArtifacts` 已开启，构建会生成安装包与 `.sig`。将安装包、`.sig` 和 `latest.json` 一起上传到 GitHub Release。构建后可用 `npm run updater:manifest` 生成 `latest.json`（输出到 `src-tauri/target/release/latest.json`）。
 
-## 构建
+## 构建与跨端门禁
 
-要求：Node.js 20+、Rust stable、Windows 10/11、WebView2。
+要求：Node.js 20+、Rust stable、Windows 10/11（WebView2）或对应目标平台工具链（Android SDK/NDK、Xcode）。
 
 ```powershell
 npm install
+npm run sync:skills
 npm run build
 npm test
 npm run test:interaction
+npm run audit:cross-platform
 cargo test --manifest-path src-tauri/Cargo.toml
 npm run tauri:build
 ```
 
-`npm run test:interaction` 是 CI 的独立门禁：在 jsdom 里按真实浏览器的 `pointerdown → mousedown → click` 顺序点击下拉选项，断言菜单不会被提前卸载且参数确实写回，同时校验新用户默认视图。
+- `npm run sync:skills`：将 `public/skill-kit/` 下的 27 条技能预编译为单文件 `BUNDLE.json`，并自动对齐 `public/latest.json` 版本号。
+- `npm run audit:cross-platform`：运行 `XP01~XP15` 静态跨端雷区扫描（视口截断、软键盘遮挡、安全区、更新版本比较等）。
+- `npm run test:devices`：运行 Playwright 6 端双内核（WebKit + Chromium）仿真门禁。
+- `npm run test:interaction`：在 jsdom 中按真实浏览器的 `pointerdown → mousedown → click` 顺序校验胶囊菜单、透明底衬底切换与默认视图。
 
 仓库根目录的 `.npmrc` 固定了 `legacy-peer-deps=true`，用于绕开 npm 10.9.x 在解析部分可选 peer 时的已知缺陷，`npm install` / `npm ci` 行为一致。
 
-`npm run tauri:build` 产物在 `src-tauri/target/release/bundle/nsis/`。第三方许可清单由 `npm run notices` 生成（需 cargo-about 0.9.2），结果提交在 `src/assets/third-party-notices.txt`。
+`npm run tauri:build` 桌面产物在 `src-tauri/target/release/bundle/`，Android 产物可通过 `npm run tauri:android:build` 构建。第三方许可清单由 `npm run notices` 生成（需 cargo-about 0.9.2），结果提交在 `src/assets/third-party-notices.txt`。
 
 内置界面字体为 **Noto Sans SC Subset**（SIL OFL 1.1 的子集衍生版，约 1 MiB）与 **Maple Mono NF CN Subset**（OFL 1.1）；许可全文见应用内“设置 → 关于 → 第三方许可”与 `src/assets/third-party-notices.txt`。
 
 ## 已知限制
 
-- 仅验证 Windows 10/11 x64；macOS / Linux 未测试。
-- 安装包没有 Authenticode 代码签名，可能出现 SmartScreen / 杀软提示。
-- 自动更新依赖 GitHub Releases；无法访问 GitHub 时需要手动下载覆盖安装。
-- 错误提示尚未按类型细分，部分失败只显示原始信息。
+- 已提供 Windows x64、macOS Universal、Android ARM64、iOS/iPadOS IPA 与 Web PWA 六端构建产物；iOS IPA 未附带企业签名证书，需使用 AltStore / Sideloadly / 巨魔自签安装。
+- Windows 安装包没有 Authenticode 商业代码签名，首次安装可能出现 SmartScreen 提示。
+- 自动更新依赖 GitHub Releases（内置多条加速代理回退）；完全离线环境需手动下载安装包覆盖安装。
 - `npm audit` 仍有 **7 条 low**，全部来自 KaTeX 原型污染公告 [GHSA-238p-pmpm-9mq7](https://github.com/advisories/GHSA-238p-pmpm-9mq7)（影响 `katex < 0.18.2`）及其在 `@streamdown/math`、`mermaid` 渲染链上的传递告警；上游尚未发布兼容修复，为保留数学公式与图表渲染未做功能裁剪。**critical / high / moderate 已全部清零。**
 - KaTeX 同时打包 woff2 / woff / ttf 冗余副本约 0.6 MiB，不影响功能。
-- 旧画布中未迁移的参考图不会自动变成画布图片节点。
-- 侧边栏「工作流」为 Lovart 技能/路线图入口，不再是占位页；无限画布、项目/收藏、技能库等核心模块已完成。
-- 模型下拉的可选项取决于你在 API 配置里填写的模型列表；只填一个模型时下拉只有一项，可用「管理模型列表…」增补。
-- 本版为 `v1.8.0`；升级前建议先备份数据。
-- 工作流连线实时跟手仍为后续增强；本版保证节点拖动按帧跟手、落点、参数和撤销正确。
-- Windows 10 的深色标题栏、部分 DPI / 输入法组合可能仍有细节差异。
+- 模型下拉的可选项取决于你在 API 配置里填写的模型列表；可用模型胶囊底部的「管理模型列表 / 渠道…」快速增补或切换服务商。
+- 当前版本为 `v1.9.4`；跨大版本升级前建议先在「设置 → 数据管理」导出 ZIP 备份。
 
 ## 安全
 
