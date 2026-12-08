@@ -94,27 +94,37 @@ fn exit_app(app: tauri::AppHandle) {
 }
 
 #[tauri::command]
-fn set_desktop_app_icon(app: tauri::AppHandle, png_bytes: Vec<u8>, icon_id: String) -> bool {
+fn set_desktop_app_icon(
+    app: tauri::AppHandle,
+    png_bytes: Vec<u8>,
+    rgba_bytes: Option<Vec<u8>>,
+    width: Option<u32>,
+    height: Option<u32>,
+    icon_id: String,
+) -> bool {
     if png_bytes.is_empty() {
         return false;
     }
     #[cfg(desktop)]
     {
-        if let Ok(img) = tauri::image::Image::from_bytes(&png_bytes) {
-            if let Some(win) = app.get_webview_window("main") {
-                let _ = win.set_icon(img.clone());
-            }
-            if let Some(tray) = app.tray_by_id("main-tray") {
-                let _ = tray.set_icon(Some(img));
+        if let (Some(rgba), Some(w), Some(h)) = (rgba_bytes, width, height) {
+            if w > 0 && h > 0 && rgba.len() == (w * h * 4) as usize {
+                let img = tauri::image::Image::new_owned(rgba, w, h);
+                if let Some(win) = app.get_webview_window("main") {
+                    let _ = win.set_icon(img.clone());
+                }
+                if let Some(tray) = app.tray_by_id("main-tray") {
+                    let _ = tray.set_icon(Some(img));
+                }
             }
         }
         #[cfg(windows)]
-        {
+        if let Ok(base_dir) = data_dir::current() {
             let clean_id: String = icon_id
                 .chars()
                 .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
                 .collect();
-            let icons_dir = data_dir::current().join("icons");
+            let icons_dir = base_dir.join("icons");
             if std::fs::create_dir_all(&icons_dir).is_ok() {
                 let ico_path = icons_dir.join(format!("siluna-icon-{}.ico", if clean_id.is_empty() { "default" } else { &clean_id }));
                 let len = png_bytes.len() as u32;
@@ -127,8 +137,10 @@ fn set_desktop_app_icon(app: tauri::AppHandle, png_bytes: Vec<u8>, icon_id: Stri
                     0x00,       // Height = 256
                     0x00,       // ColorCount
                     0x00,       // Reserved
-                    0x01, 0x00, // Planes = 1
-                    0x20, 0x00, // BitCount = 32
+                    0x01,       // Planes = 1 (low)
+                    0x00,       // Planes = 1 (high)
+                    0x20,       // BitCount = 32 (low)
+                    0x00,       // BitCount = 32 (high)
                 ]);
                 ico.extend_from_slice(&len.to_le_bytes());
                 ico.extend_from_slice(&22u32.to_le_bytes());
@@ -175,7 +187,7 @@ Start-Process -FilePath 'ie4uinit.exe' -ArgumentList '-show' -WindowStyle Hidden
     }
     #[cfg(not(desktop))]
     {
-        let _ = (app, icon_id);
+        let _ = (app, rgba_bytes, width, height, icon_id);
         false
     }
 }

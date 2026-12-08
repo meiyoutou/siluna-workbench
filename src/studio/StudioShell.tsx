@@ -7,7 +7,7 @@ import { useCanvasTasks } from '../hooks/useCanvasTasks'
 import { useCloseOnEscape } from '../hooks/useCloseOnEscape'
 import { useViewportLayout } from '../hooks/useViewportLayout'
 import { isMobile, isTauri, isTouchDevice } from '../lib/platform'
-import { getAndroidSavedAppIcon, getAppIconPreset, normalizeAppIconId, renderAppIconPngBytes, syncAndroidTaskIcon } from '../lib/appIcons'
+import { getAndroidSavedAppIcon, getAppIconPreset, normalizeAppIconId, renderAppIconDesktopPayload, syncAndroidTaskIcon } from '../lib/appIcons'
 import { getActiveApiProfile, resolveApiProfileModel, splitModelList } from '../lib/apiProfiles'
 import { ensureImageCached } from '../lib/imageCache'
 import { formatCompactSizeLabel } from '../lib/size'
@@ -1153,12 +1153,14 @@ export default function StudioShell() {
     })
     const transparentBg = Boolean(settings.appIconTransparentBg)
     if (isTauri && !isMobile) {
-      void renderAppIconPngBytes(appIconPreset, 256, { transparentBg })
-        .then((bytes) => {
-          if (bytes) {
-            void getCurrentWindow().setIcon(bytes).catch(() => {})
+      void renderAppIconDesktopPayload(appIconPreset, 256, { transparentBg })
+        .then((payload) => {
+          if (payload) {
             void invoke('set_desktop_app_icon', {
-              pngBytes: Array.from(bytes),
+              pngBytes: Array.from(payload.pngBytes),
+              rgbaBytes: Array.from(payload.rgbaBytes),
+              width: payload.size,
+              height: payload.size,
               iconId: appIconPreset.id,
             }).catch(() => {})
           }

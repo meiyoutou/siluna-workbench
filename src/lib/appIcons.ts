@@ -334,6 +334,71 @@ const GLYPH_BG_HEX: Record<string, { fill: string; stroke: string }> = {
   'ink-moon': { fill: '#F4F6F8', stroke: '#D5DCE6' },
 }
 
+export interface DesktopIconPayload {
+  pngBytes: Uint8Array
+  rgbaBytes: Uint8Array
+  size: number
+}
+
+export async function renderAppIconDesktopPayload(
+  preset: AppIconPreset,
+  size = 256,
+  options?: { transparentBg?: boolean },
+): Promise<DesktopIconPayload | null> {
+  if (typeof document === 'undefined') return null
+  return new Promise((resolve) => {
+    const img = new Image()
+    img.crossOrigin = 'anonymous'
+    img.onload = () => {
+      try {
+        const canvas = document.createElement('canvas')
+        canvas.width = size
+        canvas.height = size
+        const ctx = canvas.getContext('2d')
+        if (!ctx) {
+          resolve(null)
+          return
+        }
+        if (preset.isTransparentGlyph && !options?.transparentBg) {
+          const palette = GLYPH_BG_HEX[preset.id] ?? GLYPH_BG_HEX.cinnabar
+          const pad = Math.round(size * 0.06)
+          const box = size - pad * 2
+          const radius = Math.round(box * 0.225)
+          ctx.beginPath()
+          ctx.roundRect(pad, pad, box, box, radius)
+          ctx.fillStyle = palette.fill
+          ctx.fill()
+          ctx.lineWidth = Math.max(1.5, size * 0.015)
+          ctx.strokeStyle = palette.stroke
+          ctx.stroke()
+          const drawSize = Math.round(box * 0.78)
+          const offset = Math.round((size - drawSize) / 2)
+          ctx.drawImage(img, offset, offset, drawSize, drawSize)
+        } else {
+          ctx.drawImage(img, 0, 0, size, size)
+        }
+        const imageData = ctx.getImageData(0, 0, size, size)
+        const rgbaBytes = new Uint8Array(imageData.data.buffer, imageData.data.byteOffset, imageData.data.byteLength)
+        canvas.toBlob((blob) => {
+          if (!blob) {
+            resolve(null)
+            return
+          }
+          blob.arrayBuffer().then((buf) => resolve({
+            pngBytes: new Uint8Array(buf),
+            rgbaBytes,
+            size,
+          })).catch(() => resolve(null))
+        }, 'image/png')
+      } catch {
+        resolve(null)
+      }
+    }
+    img.onerror = () => resolve(null)
+    img.src = preset.src
+  })
+}
+
 export async function renderAppIconPngBytes(
   preset: AppIconPreset,
   size = 128,
