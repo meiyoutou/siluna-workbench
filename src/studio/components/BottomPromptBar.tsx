@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import {
   AlertCircle,
@@ -11,7 +11,6 @@ import {
   Sliders,
   Layers,
   Crosshair,
-  BookmarkPlus,
   RotateCcw,
   Sparkles,
 } from 'lucide-react';
@@ -93,7 +92,7 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
   onParamsChange,
   onStartCanvasPick,
   canvasPickActive = false,
-  onSaveAsSkill,
+  onSaveAsSkill: _onSaveAsSkill,
   onManageModels,
   viewMode = 'canvas',
   onViewModeChange,
@@ -229,12 +228,28 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
   const mineSkills = useCapabilitySkillStore((s) => s.mine);
   const promptSkills = useSkillStore((s) => s.skills);
   const skillOverrides = useCapabilitySkillStore((s) => s.builtinOverrides);
-  const activeSkill = resolveRegisteredSkill(buildRegisteredSkillCatalog({
-    promptSkills,
-    capabilitySkills: mineSkills,
-    builtinSkills,
-    overrides: skillOverrides,
-  }), activeSkillId);
+  const [aiSkillSearch, setAiSkillSearch] = useState('');
+  const skillCatalog = useMemo(
+    () =>
+      buildRegisteredSkillCatalog({
+        promptSkills,
+        capabilitySkills: mineSkills,
+        builtinSkills,
+        overrides: skillOverrides,
+      }),
+    [promptSkills, mineSkills, builtinSkills, skillOverrides],
+  );
+  const activeSkill = resolveRegisteredSkill(skillCatalog, activeSkillId);
+  const filteredAiSkills = useMemo(() => {
+    const q = aiSkillSearch.trim().toLowerCase();
+    if (!q) return skillCatalog;
+    return skillCatalog.filter(
+      (item) =>
+        item.name.toLowerCase().includes(q) ||
+        (item.category || '').toLowerCase().includes(q) ||
+        (item.description || '').toLowerCase().includes(q),
+    );
+  }, [skillCatalog, aiSkillSearch]);
 
   useEffect(() => {
     let cancelled = false;
@@ -305,6 +320,7 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
   const countMenuRef = useRef<HTMLButtonElement>(null);
   const qualityMenuRef = useRef<HTMLButtonElement>(null);
   const moreMenuRef = useRef<HTMLButtonElement>(null);
+  const aiOptimizeBtnRef = useRef<HTMLButtonElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -529,24 +545,33 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
 
   const [preOptimizedPrompt, setPreOptimizedPrompt] = useState<string | null>(null);
   const [optimizingPrompt, setOptimizingPrompt] = useState(false);
+  const lastOptimizedOutputRef = useRef<string | null>(null);
 
-  const handleSkillOptimizePrompt = async () => {
-    if (!prompt.trim() && !activeSkillId) {
-      useStore.getState().showToast('请先输入提示词或选择一个技能', 'info');
+  const handleSkillOptimizePrompt = async (overrideSkillId?: string | null) => {
+    const targetSkillId = overrideSkillId !== undefined ? overrideSkillId : activeSkillId;
+    const basePrompt =
+      preOptimizedPrompt !== null && prompt === lastOptimizedOutputRef.current ? preOptimizedPrompt : prompt;
+    if (!basePrompt.trim() && !targetSkillId) {
+      useStore.getState().showToast('请先输入提示词，或在列表点击一个技能直接优化', 'info');
       return;
     }
     if (optimizingPrompt) return;
     setOptimizingPrompt(true);
     try {
-      const original = prompt;
       const res = await optimizePromptWithSkill({
-        rawPrompt: prompt,
-        activeSkillId,
+        rawPrompt: basePrompt,
+        activeSkillId: targetSkillId,
         skillSlotValues,
         referenceImageIds: referenceImages.map((img) => img.id),
       });
-      if (res.optimizedPrompt && res.optimizedPrompt !== original) {
-        setPreOptimizedPrompt(original);
+      if (overrideSkillId) {
+        setActiveSkillId(overrideSkillId);
+      }
+      if (res.optimizedPrompt && res.optimizedPrompt !== prompt) {
+        if (preOptimizedPrompt === null || prompt !== lastOptimizedOutputRef.current) {
+          setPreOptimizedPrompt(prompt);
+        }
+        lastOptimizedOutputRef.current = res.optimizedPrompt;
         onPromptChange(res.optimizedPrompt);
         useStore.getState().showToast(`已用「${res.matchedSkillName}」一键优化提示词`, 'success');
       } else {
@@ -561,6 +586,7 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
     if (preOptimizedPrompt === null) return;
     onPromptChange(preOptimizedPrompt);
     setPreOptimizedPrompt(null);
+    lastOptimizedOutputRef.current = null;
     useStore.getState().showToast('已还原优化前的提示词', 'info');
   };
 
@@ -1021,29 +1047,59 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
 
         {/* Textarea */}
         <div className="relative">
-          {activeSkill && (
-            <div className="flex px-1 pb-1">
-              <span className="siluna-island-expand inline-flex max-w-[240px] items-center gap-1 rounded-full bg-black/[0.06] py-0.5 pl-2 pr-1 text-caption text-slate-600 dark:bg-white/[0.09] dark:text-slate-300">
+          {(activeSkill || preOptimizedPrompt !== null || hasAnyDraftInput) && (
+            <div className="flex items-center justify-between gap-2 px-0.5 pb-1">
+              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                {activeSkill && (
+                  <span className="siluna-island-expand inline-flex max-w-[200px] items-center gap-1 rounded-full bg-black/[0.06] py-0.5 pl-2 pr-1 text-caption text-slate-600 dark:bg-white/[0.09] dark:text-slate-300">
+                    <button
+                      type="button"
+                      onClick={() => setShowSkillPicker(true)}
+                      className="inline-flex min-w-0 items-center gap-1 rounded-full pr-0.5 transition hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                      title="点击调整技能参数"
+                      aria-label={`编辑技能：${activeSkill.name}`}
+                    >
+                      <Sparkles className="h-3 w-3 shrink-0 opacity-70" />
+                      <span className="truncate font-medium">{activeSkill.name}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleRemoveSkillChip}
+                      className="ml-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full hover:bg-black/10 dark:hover:bg-white/15"
+                      title="移除技能（保留输入文字）"
+                      aria-label="移除技能"
+                    >
+                      <X className="h-2.5 w-2.5" />
+                    </button>
+                  </span>
+                )}
+                {preOptimizedPrompt !== null && (
+                  <button
+                    type="button"
+                    data-skill-restore-btn
+                    onClick={handleRestoreOptimizedPrompt}
+                    className="inline-flex h-5.5 shrink-0 items-center gap-1 rounded-full bg-amber-500/15 px-2 text-caption font-medium text-amber-800 transition hover:bg-amber-500/25 dark:bg-amber-400/15 dark:text-amber-200 dark:hover:bg-amber-400/25 cursor-pointer"
+                    title="还原优化前的提示词"
+                    aria-label="还原优化前的提示词"
+                  >
+                    <RotateCcw className="h-3 w-3 stroke-[2]" />
+                    <span>还原</span>
+                  </button>
+                )}
+              </div>
+              {hasAnyDraftInput && (
                 <button
                   type="button"
-                  onClick={() => setShowSkillPicker(true)}
-                  className="inline-flex min-w-0 items-center gap-1 rounded-full pr-0.5 transition hover:text-slate-900 dark:hover:text-white cursor-pointer"
-                  title="点击调整技能参数"
-                  aria-label={`编辑技能：${activeSkill.name}`}
+                  data-clear-all-input
+                  onClick={handleClearAllInput}
+                  className="ml-auto flex h-5.5 shrink-0 cursor-pointer items-center gap-1 rounded-full px-1.5 text-caption text-rose-500 transition hover:bg-rose-500/10 hover:text-rose-600 dark:text-rose-400 dark:hover:bg-rose-500/15"
+                  title="一键清空当前提示词、参考图与选定技能"
+                  aria-label="一键清空"
                 >
-                  <Sparkles className="h-3 w-3 shrink-0 opacity-70" />
-                  <span className="truncate font-medium">{activeSkill.name}</span>
+                  <Trash2 className="h-3.5 w-3.5 stroke-[1.9]" />
+                  <span className="text-[11px]">清空</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={handleRemoveSkillChip}
-                  className="ml-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full hover:bg-black/10 dark:hover:bg-white/15"
-                  title="移除技能（保留输入文字）"
-                  aria-label="移除技能"
-                >
-                  <X className="h-2.5 w-2.5" />
-                </button>
-              </span>
+              )}
             </div>
           )}
           {atMenuOpen && atOptions.length > 0 && (
@@ -1078,24 +1134,12 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
               <PromptMentionOverlay
                 prompt={prompt}
                 scrollTop={promptScrollTop}
-                className="p-1 pr-8 text-body-sm leading-relaxed font-sans text-slate-800 dark:text-slate-100"
+                className="p-1 text-body-sm leading-[20px] font-sans text-slate-800 dark:text-slate-100"
               />
-            )}
-            {hasAnyDraftInput && (
-              <button
-                type="button"
-                data-clear-all-input
-                onClick={handleClearAllInput}
-                className="absolute right-0.5 top-0.5 z-20 flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-rose-500 transition hover:bg-rose-500/10 hover:text-rose-600 dark:text-rose-400 dark:hover:bg-rose-500/15"
-                title="一键清空当前提示词、参考图与选定技能"
-                aria-label="一键清空"
-              >
-                <Trash2 className="h-3.5 w-3.5 stroke-[1.9]" />
-              </button>
             )}
             <textarea
               ref={textareaRef}
-              style={{ height: `${compactKeyboardOpen ? Math.min(promptHeight, 52) : promptHeight}px` }}
+              style={{ height: `${compactKeyboardOpen ? Math.min(promptHeight, 48) : promptHeight}px` }}
               value={prompt}
               maxLength={MAX_PROMPT_LENGTH}
               onChange={(e) => {
@@ -1146,7 +1190,7 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
                   ? '描述你想生成的设计方案…（可输入 @图1 引用参考图）'
                   : `描述你想生成的设计方案... (可输入 @图1、@图2 引用上方参考图，${enterSubmit ? 'Enter' : 'Ctrl+Enter'} 发送)`
               }
-              className={`relative z-10 w-full bg-transparent resize-none overflow-y-auto border-none p-1 pr-8 text-body-sm leading-relaxed caret-slate-800 dark:caret-slate-100 placeholder-slate-400 focus:ring-0 outline-none font-sans no-scrollbar ${
+              className={`relative z-10 w-full bg-transparent resize-none overflow-y-auto border-none p-1 text-body-sm leading-[20px] caret-slate-800 dark:caret-slate-100 placeholder-slate-400 focus:ring-0 outline-none font-sans no-scrollbar ${
                 showMentionOverlay ? 'text-transparent' : 'text-slate-800 dark:text-slate-100'
               }`}
             />
@@ -1178,7 +1222,7 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
                 ref={modelMenuRef}
                 onClick={() => setActiveDropdown(activeDropdown === 'model' ? null : 'model')}
                 title={params.model}
-                className="flex items-center justify-center gap-1 px-3 h-8 w-[138px] sm:w-[156px] rounded-full bg-black/[0.04] dark:bg-white/[0.07] hover:bg-black/[0.07] dark:hover:bg-white/[0.1] text-slate-700 dark:text-slate-200 text-body-sm font-medium transition cursor-pointer"
+                className="flex items-center justify-center gap-1 px-2.5 sm:px-3 h-7 sm:h-8 max-w-[122px] sm:max-w-none sm:w-[156px] rounded-full bg-black/[0.04] dark:bg-white/[0.07] hover:bg-black/[0.07] dark:hover:bg-white/[0.1] text-slate-700 dark:text-slate-200 text-caption sm:text-body-sm font-medium transition cursor-pointer"
               >
                 <span
                   data-compact-label={formatCompactModelName(params.model)}
@@ -1314,7 +1358,7 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
                   }
                   setActiveDropdown(activeDropdown === 'dimension' ? null : 'dimension');
                 }}
-                className="flex items-center justify-center gap-1 px-3 h-8 min-w-[96px] rounded-full bg-black/[0.04] dark:bg-white/[0.07] hover:bg-black/[0.07] dark:hover:bg-white/[0.1] text-slate-700 dark:text-slate-200 text-body-sm font-medium transition cursor-pointer"
+                className="flex items-center justify-center gap-1 px-2.5 sm:px-3 h-7 sm:h-8 min-w-[74px] sm:min-w-[96px] rounded-full bg-black/[0.04] dark:bg-white/[0.07] hover:bg-black/[0.07] dark:hover:bg-white/[0.1] text-slate-700 dark:text-slate-200 text-caption sm:text-body-sm font-medium transition cursor-pointer"
               >
                 <span className="shrink-0 text-slate-400">尺寸</span>
                 <span className="truncate font-sans font-semibold tracking-tight">
@@ -1393,7 +1437,7 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
               <button
                 ref={countMenuRef}
                 onClick={() => setActiveDropdown(activeDropdown === 'count' ? null : 'count')}
-                className="flex items-center justify-center gap-1 px-3 h-8 min-w-[92px] rounded-full bg-black/[0.04] dark:bg-white/[0.07] hover:bg-black/[0.07] dark:hover:bg-white/[0.1] text-slate-700 dark:text-slate-200 text-body-sm font-medium transition cursor-pointer"
+                className="flex items-center justify-center gap-1 px-2.5 sm:px-3 h-7 sm:h-8 min-w-[64px] sm:min-w-[92px] rounded-full bg-black/[0.04] dark:bg-white/[0.07] hover:bg-black/[0.07] dark:hover:bg-white/[0.1] text-slate-700 dark:text-slate-200 text-caption sm:text-body-sm font-medium transition cursor-pointer"
               >
                 <span className="shrink-0 text-slate-400">数量</span>
                 <span className="font-semibold">{params.count}</span>
@@ -1466,7 +1510,7 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
               <button
                 ref={qualityMenuRef}
                 onClick={() => setActiveDropdown(activeDropdown === 'quality' ? null : 'quality')}
-                className="flex items-center justify-center gap-1 px-3 h-8 w-[96px] rounded-full bg-black/[0.04] dark:bg-white/[0.07] hover:bg-black/[0.07] dark:hover:bg-white/[0.1] text-slate-700 dark:text-slate-200 text-body-sm font-medium transition cursor-pointer"
+                className="flex items-center justify-center gap-1 px-2.5 sm:px-3 h-7 sm:h-8 min-w-[74px] sm:w-[96px] rounded-full bg-black/[0.04] dark:bg-white/[0.07] hover:bg-black/[0.07] dark:hover:bg-white/[0.1] text-slate-700 dark:text-slate-200 text-caption sm:text-body-sm font-medium transition cursor-pointer"
               >
                 <span className="shrink-0 text-slate-400">质量</span>
                 <span className="truncate font-mono">{params.quality}</span>
@@ -1500,7 +1544,7 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
               <button
                 ref={moreMenuRef}
                 onClick={() => setActiveDropdown(activeDropdown === 'more' ? null : 'more')}
-                className="flex items-center justify-center gap-1 px-3 h-8 w-[92px] rounded-full bg-black/[0.04] dark:bg-white/[0.07] hover:bg-black/[0.07] dark:hover:bg-white/[0.1] text-slate-700 dark:text-slate-200 text-body-sm font-medium transition cursor-pointer"
+                className="flex items-center justify-center gap-1 px-2.5 sm:px-3 h-7 sm:h-8 min-w-[72px] sm:w-[92px] rounded-full bg-black/[0.04] dark:bg-white/[0.07] hover:bg-black/[0.07] dark:hover:bg-white/[0.1] text-slate-700 dark:text-slate-200 text-caption sm:text-body-sm font-medium transition cursor-pointer"
               >
                 <span className="shrink-0">更多</span>
                 <span className="truncate font-mono text-caption opacity-60">
@@ -1631,175 +1675,254 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
             </div>
           </div>
 
-          {/* Right Action Buttons: [+] Upload Reference, [◨] Canvas Pick, [✦] Skill, [↑] Generate */}
-          <div className="flex w-full flex-nowrap items-center justify-end gap-1.5 sm:ml-auto sm:w-auto sm:shrink-0">
-            {/* [+] Button: Trigger reference image upload via native label association for reliable mobile WebView activation */}
-            <label
-              htmlFor="bottom-prompt-ref-upload"
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  fileInputRef.current?.click();
-                }
-              }}
-              className="h-6 px-2 rounded-full bg-black/[0.04] dark:bg-white/[0.07] hover:bg-black/[0.08] dark:hover:bg-white/[0.12] text-slate-600 dark:text-slate-200 flex items-center justify-center gap-1 text-caption transition cursor-pointer"
-              title="添加本地参考图（发送前预览在参考图框，发送后进入画布）"
-              aria-label="添加本地参考图"
-            >
-              <Plus className="w-3.5 h-3.5 stroke-[1.8]" />
-              <span>参考图{referenceImages.length > 0 ? `(${referenceImages.length})` : ''}</span>
-            </label>
-
-            {onStartCanvasPick && (
-              <button
-                onClick={onStartCanvasPick}
-                className={`w-6 h-6 rounded-full flex items-center justify-center transition cursor-pointer ${
-                  canvasPickActive
-                    ? 'bg-black text-white dark:bg-white dark:text-black'
-                    : 'bg-black/[0.04] dark:bg-white/[0.07] hover:bg-black/[0.08] dark:hover:bg-white/[0.12] text-slate-600 dark:text-slate-200'
-                }`}
-                title={isTouchDevice ? '从画布选择参考图' : '从画布选择参考图（Esc 取消）'}
-                aria-label="从画布选择参考图"
-                aria-pressed={canvasPickActive}
+          {/* Right Action Buttons: [+] Upload Reference, [◨] Canvas Pick, [✦] Skill, [AI] Optimize, [↑] Generate */}
+          <div className="flex w-full flex-nowrap items-center justify-between gap-1.5 sm:ml-auto sm:w-auto sm:shrink-0 sm:justify-end">
+            <div className="flex items-center gap-1.5">
+              {/* [+] Button: Trigger reference image upload via native label association for reliable mobile WebView activation */}
+              <label
+                htmlFor="bottom-prompt-ref-upload"
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    fileInputRef.current?.click();
+                  }
+                }}
+                className="w-7 h-7 sm:w-6 sm:h-6 shrink-0 rounded-full bg-black/[0.04] dark:bg-white/[0.07] hover:bg-black/[0.08] dark:hover:bg-white/[0.12] text-slate-600 dark:text-slate-200 flex items-center justify-center text-caption transition cursor-pointer"
+                title="添加本地参考图（发送前预览在参考图框，发送后进入画布）"
+                aria-label="添加本地参考图"
               >
-                <Crosshair className="w-3.5 h-3.5 stroke-[1.8]" />
-              </button>
-            )}
+                <Plus className="w-3.5 h-3.5 stroke-[2]" />
+              </label>
 
-            {onOpenMask && (
-              <button
-                onClick={onOpenMask}
-                className="w-6 h-6 rounded-full bg-black/[0.04] dark:bg-white/[0.07] hover:bg-black/[0.08] dark:hover:bg-white/[0.12] text-slate-600 dark:text-slate-200 flex items-center justify-center transition cursor-pointer"
-                title="遮罩编辑器"
-                aria-label="遮罩编辑器"
-              >
-                <Layers className="w-3.5 h-3.5 stroke-[1.8]" />
-              </button>
-            )}
-
-            <button
-              data-skill-entry-btn
-              data-highlighted={skillEntryGuideHighlight ? 'true' : 'false'}
-              onClick={() => {
-                setSkillEntryGuideHighlight(false);
-                setShowSkillPicker(true);
-              }}
-              className={`flex h-6 items-center justify-center gap-1 rounded-full text-caption transition cursor-pointer ${
-                skillEntryGuideHighlight
-                  ? 'border-2 border-amber-500 bg-amber-500/20 px-2 font-bold text-amber-950 ring-4 ring-amber-500/30 dark:border-amber-400 dark:bg-amber-500/25 dark:text-amber-200 dark:ring-amber-400/25'
-                  : `bg-black/[0.04] text-slate-600 hover:bg-black/[0.08] dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.12] ${compactMobile ? 'w-6 px-0' : 'px-2'}`
-              }`}
-              title="选用技能"
-              aria-label="选用技能"
-            >
-              <Sparkles className="h-3 w-3 stroke-[1.8]" />
-              {(!compactMobile || skillEntryGuideHighlight) && '选用技能'}
-            </button>
-
-            <button
-              type="button"
-              data-skill-optimize-btn
-              disabled={(!prompt.trim() && !activeSkillId) || optimizingPrompt}
-              onClick={() => { void handleSkillOptimizePrompt(); }}
-              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-black/[0.04] text-slate-600 transition hover:bg-black/[0.08] disabled:opacity-35 dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.12] cursor-pointer"
-              title="使用技能一键优化输入框提示词"
-              aria-label="使用技能一键优化输入框提示词"
-            >
-              <span className="inline-flex h-4 min-w-[19px] items-center justify-center rounded-[4px] border-[1.4px] border-current px-0.5 font-mono text-[9px] font-bold leading-none tracking-tight">
-                AI
-              </span>
-            </button>
-
-            {preOptimizedPrompt !== null && (
-              <button
-                type="button"
-                data-skill-restore-btn
-                onClick={handleRestoreOptimizedPrompt}
-                className="flex h-6 items-center justify-center gap-1 rounded-full bg-amber-500/15 px-2 text-caption font-medium text-amber-800 transition hover:bg-amber-500/25 dark:bg-amber-400/15 dark:text-amber-200 dark:hover:bg-amber-400/25 cursor-pointer"
-                title="还原优化前的提示词"
-                aria-label="还原优化前的提示词"
-              >
-                <RotateCcw className="h-3 w-3 stroke-[2]" />
-                {!compactMobile && '还原'}
-              </button>
-            )}
-
-            {onSaveAsSkill && (
-              <button
-                onClick={onSaveAsSkill}
-                disabled={!prompt.trim() && !activeSkill}
-                className="w-6 h-6 rounded-full bg-black/[0.04] dark:bg-white/[0.07] hover:bg-black/[0.08] dark:hover:bg-white/[0.12] text-slate-600 dark:text-slate-200 flex items-center justify-center transition cursor-pointer disabled:opacity-35"
-                title="保存为技能"
-                aria-label="保存为技能"
-              >
-                <BookmarkPlus className="w-3.5 h-3.5 stroke-[1.8]" />
-              </button>
-            )}
-
-            {onViewModeChange && !compactMobile && (
-              <div
-                ref={desktopViewGooey.containerRef}
-                {...desktopViewGooey.hostProps}
-                role="tablist"
-                aria-label="视图切换"
-                className="siluna-gooey-host flex h-6 items-center rounded-full bg-black/[0.04] p-0.5 dark:bg-white/[0.07]"
-              >
-                {desktopViewGooey.layer}
+              {onStartCanvasPick && (
                 <button
-                  type="button"
-                  role="tab"
-                  data-gooey-item
-                  aria-selected={viewMode === 'canvas'}
-                  onClick={() => onViewModeChange('canvas')}
-                  className={`flex h-5 items-center rounded-full px-1.5 text-caption transition ${
-                    viewMode === 'canvas'
+                  onClick={onStartCanvasPick}
+                  className={`w-7 h-7 sm:w-6 sm:h-6 rounded-full flex items-center justify-center transition cursor-pointer ${
+                    canvasPickActive
                       ? 'bg-black text-white dark:bg-white dark:text-black'
-                      : 'text-slate-500 hover:text-slate-800 dark:text-slate-300 dark:hover:text-white'
+                      : 'bg-black/[0.04] dark:bg-white/[0.07] hover:bg-black/[0.08] dark:hover:bg-white/[0.12] text-slate-600 dark:text-slate-200'
                   }`}
-                  title="画布视图"
+                  title={isTouchDevice ? '从画布选择参考图' : '从画布选择参考图（Esc 取消）'}
+                  aria-label="从画布选择参考图"
+                  aria-pressed={canvasPickActive}
                 >
-                  画布
+                  <Crosshair className="w-3.5 h-3.5 stroke-[1.8]" />
                 </button>
-                <button
-                  type="button"
-                  role="tab"
-                  data-gooey-item
-                  aria-selected={viewMode === 'grid'}
-                  onClick={() => onViewModeChange('grid')}
-                  className={`flex h-5 items-center rounded-full px-1.5 text-caption transition ${
-                    viewMode === 'grid'
-                      ? 'bg-black text-white dark:bg-white dark:text-black'
-                      : 'text-slate-500 hover:text-slate-800 dark:text-slate-300 dark:hover:text-white'
-                  }`}
-                  title="卡片视图"
-                >
-                  卡片
-                </button>
-              </div>
-            )}
-
-            {/* Pure Monochrome Send Button with embedded micro shortcut badge */}
-            <button
-              onClick={handleSend}
-              disabled={isGenerating || (!prompt.trim() && !activeSkill) || missingReference}
-              className="h-7 px-2.5 rounded-full bg-black text-white dark:bg-white dark:text-black hover:opacity-85 active:scale-95 flex items-center justify-center gap-1 transition shadow-xs disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
-              title={isMobile ? '立即生成方案' : `立即生成方案 (${submitHint})`}
-            >
-              {isGenerating ? (
-                <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white dark:border-black/30 dark:border-t-black rounded-full animate-spin"></div>
-              ) : (
-                <>
-                  <ArrowUp className="w-3.5 h-3.5 stroke-[2.2]" />
-                  {isMobile ? (
-                    <span className="text-caption font-medium">生成</span>
-                  ) : (
-                    <span className="text-caption font-mono opacity-50 font-normal">{submitHint}</span>
-                  )}
-                </>
               )}
-            </button>
+
+              {onOpenMask && (
+                <button
+                  onClick={onOpenMask}
+                  className="w-7 h-7 sm:w-6 sm:h-6 rounded-full bg-black/[0.04] dark:bg-white/[0.07] hover:bg-black/[0.08] dark:hover:bg-white/[0.12] text-slate-600 dark:text-slate-200 flex items-center justify-center transition cursor-pointer"
+                  title="遮罩编辑器"
+                  aria-label="遮罩编辑器"
+                >
+                  <Layers className="w-3.5 h-3.5 stroke-[1.8]" />
+                </button>
+              )}
+
+              <button
+                data-skill-entry-btn
+                data-highlighted={skillEntryGuideHighlight ? 'true' : 'false'}
+                onClick={() => {
+                  setSkillEntryGuideHighlight(false);
+                  setShowSkillPicker(true);
+                }}
+                className={`flex h-7 sm:h-6 items-center justify-center gap-1 rounded-full text-caption transition cursor-pointer ${
+                  skillEntryGuideHighlight
+                    ? 'border-2 border-amber-500 bg-amber-500/20 px-2 font-bold text-amber-950 ring-4 ring-amber-500/30 dark:border-amber-400 dark:bg-amber-500/25 dark:text-amber-200 dark:ring-amber-400/25'
+                    : `bg-black/[0.04] text-slate-600 hover:bg-black/[0.08] dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.12] ${compactMobile ? 'px-2' : 'px-2'}`
+                }`}
+                title="选用技能"
+                aria-label="选用技能"
+              >
+                <Sparkles className="h-3 w-3 stroke-[1.8]" />
+                <span>选用技能</span>
+              </button>
+
+              <div className="relative shrink-0">
+                <button
+                  ref={aiOptimizeBtnRef}
+                  type="button"
+                  data-skill-optimize-btn
+                  disabled={optimizingPrompt}
+                  onClick={() => {
+                    setActiveDropdown(activeDropdown === 'aiOptimize' ? null : 'aiOptimize');
+                  }}
+                  className={`inline-flex h-6 min-w-[26px] shrink-0 items-center justify-center rounded-md border-[1.5px] px-1 font-mono text-[10px] font-bold leading-none tracking-tight transition disabled:opacity-35 cursor-pointer ${
+                    activeDropdown === 'aiOptimize'
+                      ? 'border-black bg-black text-white dark:border-white dark:bg-white dark:text-black'
+                      : 'border-slate-500/70 bg-black/[0.02] text-slate-700 hover:border-slate-800 hover:bg-black/[0.06] dark:border-slate-300/70 dark:bg-white/[0.04] dark:text-slate-200 dark:hover:border-white dark:hover:bg-white/[0.1]'
+                  }`}
+                  title="选择技能 AI 一键优化提示词"
+                  aria-label="选择技能 AI 一键优化提示词"
+                >
+                  AI
+                </button>
+
+                <PopMenu
+                  open={activeDropdown === 'aiOptimize'}
+                  anchorRef={aiOptimizeBtnRef}
+                  width={248}
+                  onClose={() => {
+                    setActiveDropdown(null);
+                    setAiSkillSearch('');
+                  }}
+                >
+                  <div
+                    data-ai-optimize-menu
+                    className="space-y-1.5 p-1"
+                    onPointerDown={(e) => e.stopPropagation()}
+                  >
+                    <div className="flex items-center justify-between px-1.5 pt-0.5">
+                      <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                        选择技能 AI 优化提示词
+                      </span>
+                      <span className="font-mono text-[10px] text-slate-400">
+                        {skillCatalog.length} 个技能
+                      </span>
+                    </div>
+
+                    <button
+                      type="button"
+                      data-ai-optimize-smart
+                      onClick={() => {
+                        setActiveDropdown(null);
+                        setAiSkillSearch('');
+                        void handleSkillOptimizePrompt(null);
+                      }}
+                      className="flex w-full items-center justify-between gap-2 rounded-lg bg-black px-2.5 py-1.5 text-left text-caption font-semibold text-white transition hover:opacity-90 dark:bg-white dark:text-black cursor-pointer"
+                    >
+                      <span className="truncate">⚡ 智能匹配技能一键优化</span>
+                    </button>
+
+                    {activeSkill && (
+                      <button
+                        type="button"
+                        data-ai-optimize-current
+                        onClick={() => {
+                          setActiveDropdown(null);
+                          setAiSkillSearch('');
+                          void handleSkillOptimizePrompt(activeSkill.registryId);
+                        }}
+                        className="flex w-full items-center justify-between gap-2 rounded-lg border border-black/10 bg-black/[0.04] px-2.5 py-1.5 text-left text-caption font-semibold text-slate-800 transition hover:bg-black/[0.08] dark:border-white/15 dark:bg-white/[0.08] dark:text-slate-100 dark:hover:bg-white/[0.14] cursor-pointer"
+                      >
+                        <span className="truncate">✨ 用当前「{activeSkill.name}」优化</span>
+                      </button>
+                    )}
+
+                    <div className="pt-0.5">
+                      <input
+                        type="text"
+                        data-ai-optimize-search
+                        value={aiSkillSearch}
+                        onChange={(e) => setAiSkillSearch(e.target.value)}
+                        placeholder="搜索指定技能直接优化…"
+                        className="h-7 w-full rounded-lg border border-black/10 bg-black/[0.03] px-2.5 text-caption text-slate-800 outline-none placeholder:text-slate-400 focus:border-black/25 dark:border-white/10 dark:bg-white/[0.05] dark:text-slate-100 dark:focus:border-white/25"
+                      />
+                    </div>
+
+                    <div className="max-h-40 space-y-0.5 overflow-y-auto overscroll-y-contain touch-pan-y no-scrollbar pt-0.5">
+                      {filteredAiSkills.map((item) => {
+                        const isCurrent = activeSkill?.registryId === item.registryId;
+                        return (
+                          <button
+                            key={item.registryId}
+                            type="button"
+                            data-ai-optimize-skill={item.registryId}
+                            onClick={() => {
+                              setActiveDropdown(null);
+                              setAiSkillSearch('');
+                              void handleSkillOptimizePrompt(item.registryId);
+                            }}
+                            className={`flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1 text-left text-caption transition cursor-pointer ${
+                              isCurrent
+                                ? 'bg-black/[0.08] font-semibold text-slate-900 dark:bg-white/[0.12] dark:text-white'
+                                : 'text-slate-700 hover:bg-black/[0.05] dark:text-slate-200 dark:hover:bg-white/[0.08]'
+                            }`}
+                          >
+                            <span className="min-w-0 flex-1 truncate font-medium">{item.name}</span>
+                            {isCurrent && <Check className="h-3 w-3 shrink-0 stroke-[2.2]" />}
+                          </button>
+                        );
+                      })}
+                      {filteredAiSkills.length === 0 && (
+                        <div className="py-3 text-center text-micro text-slate-400">
+                          未找到匹配的技能
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </PopMenu>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              {onViewModeChange && !compactMobile && (
+                <div
+                  ref={desktopViewGooey.containerRef}
+                  {...desktopViewGooey.hostProps}
+                  role="tablist"
+                  aria-label="视图切换"
+                  className="siluna-gooey-host flex h-6 items-center rounded-full bg-black/[0.04] p-0.5 dark:bg-white/[0.07]"
+                >
+                  {desktopViewGooey.layer}
+                  <button
+                    type="button"
+                    role="tab"
+                    data-gooey-item
+                    aria-selected={viewMode === 'canvas'}
+                    onClick={() => onViewModeChange('canvas')}
+                    className={`flex h-5 items-center rounded-full px-1.5 text-caption transition ${
+                      viewMode === 'canvas'
+                        ? 'bg-black text-white dark:bg-white dark:text-black'
+                        : 'text-slate-500 hover:text-slate-800 dark:text-slate-300 dark:hover:text-white'
+                    }`}
+                    title="画布视图"
+                  >
+                    画布
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    data-gooey-item
+                    aria-selected={viewMode === 'grid'}
+                    onClick={() => onViewModeChange('grid')}
+                    className={`flex h-5 items-center rounded-full px-1.5 text-caption transition ${
+                      viewMode === 'grid'
+                        ? 'bg-black text-white dark:bg-white dark:text-black'
+                        : 'text-slate-500 hover:text-slate-800 dark:text-slate-300 dark:hover:text-white'
+                    }`}
+                    title="卡片视图"
+                  >
+                    卡片
+                  </button>
+                </div>
+              )}
+
+              {/* Pure Monochrome Send Button with embedded micro shortcut badge */}
+              <button
+                onClick={handleSend}
+                disabled={isGenerating || (!prompt.trim() && !activeSkill) || missingReference}
+                className="h-7 px-3 rounded-full bg-black text-white dark:bg-white dark:text-black hover:opacity-85 active:scale-95 flex items-center justify-center gap-1 transition shadow-xs disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
+                title={isMobile || compactMobile ? '立即生成方案' : `立即生成方案 (${submitHint})`}
+              >
+                {isGenerating ? (
+                  <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white dark:border-black/30 dark:border-t-black rounded-full animate-spin"></div>
+                ) : (
+                  <>
+                    <ArrowUp className="w-3.5 h-3.5 stroke-[2.2]" />
+                    {isMobile || compactMobile ? (
+                      <span className="text-caption font-medium">生成</span>
+                    ) : (
+                      <span className="text-caption font-mono opacity-50 font-normal">{submitHint}</span>
+                    )}
+                  </>
+                )}
+              </button>
+            </div>
           </div>
         </div>
       </div>

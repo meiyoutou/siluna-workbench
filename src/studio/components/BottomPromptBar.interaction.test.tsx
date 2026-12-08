@@ -252,12 +252,12 @@ describe('BottomPromptBar 下拉交互（防 BUG-01 回归）', () => {
     expect(onReorderReferenceImages.mock.calls[0][0].map((r: { id: string }) => r.id)).toEqual(['r2', 'r1'])
   })
 
-  it('keeps save-as-skill button accessible in compactMobile mode', () => {
+  it('removes the save-as-skill shortcut button and opens AI skill optimize menu on clicking AI', () => {
     const onSaveAsSkill = vi.fn()
     act(() => {
       root.render(
         <BottomPromptBar
-          prompt="测试移动端保存技能"
+          prompt="测试移动端技能AI优化"
           onPromptChange={() => {}}
           onGenerate={() => {}}
           isGenerating={false}
@@ -270,12 +270,18 @@ describe('BottomPromptBar 下拉交互（防 BUG-01 回归）', () => {
       )
     })
     const saveBtn = container.querySelector<HTMLButtonElement>('button[aria-label="保存为技能"]')
-    expect(saveBtn).toBeTruthy()
-    expect(saveBtn!.disabled).toBe(false)
+    expect(saveBtn).toBeNull()
+
+    const refLabel = container.querySelector<HTMLElement>('label[aria-label="添加本地参考图"]')
+    expect(refLabel?.textContent?.trim()).toBe('')
+
+    const aiBtn = container.querySelector<HTMLButtonElement>('[data-skill-optimize-btn]')
+    expect(aiBtn).toBeTruthy()
     act(() => {
-      saveBtn!.click()
+      aiBtn!.click()
     })
-    expect(onSaveAsSkill).toHaveBeenCalledTimes(1)
+    expect(document.body.querySelector('[data-ai-optimize-menu]')).toBeTruthy()
+    expect(document.body.querySelector('[data-ai-optimize-smart]')).toBeTruthy()
   })
 
   it('开启透明底输出后，更多菜单中支持切换画布预览衬底模式（透底直显 / 棋盘格 / 深色底）', () => {

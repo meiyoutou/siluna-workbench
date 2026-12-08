@@ -673,6 +673,7 @@ jobs:
             override fun onWebViewCreate(webView: WebView) {
               super.onWebViewCreate(webView)
               appWebView = webView
+              runCatching { webView.settings.textZoom = 100 }
               runCatching { webView.addJavascriptInterface(SilunaAndroidBridge(), "__SILUNA_ANDROID__") }
               runCatching {
                 ViewCompat.setOnApplyWindowInsetsListener(webView) { _, insets ->

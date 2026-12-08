@@ -1427,7 +1427,7 @@ export default function StudioShell() {
                           }
                           setMobileCanvasSheetOpen(true)
                         }}
-                        className="select-none flex min-w-0 max-w-[116px] items-center gap-1 rounded-full border border-black/[0.08] bg-black/[0.03] px-2.5 py-1 text-[12px] font-medium text-slate-800 dark:border-white/[0.1] dark:bg-white/[0.06] dark:text-slate-100"
+                        className="select-none flex min-w-0 max-w-[100px] items-center gap-1 rounded-full border border-black/[0.08] bg-black/[0.03] px-2 py-0.5 text-[11.5px] font-medium text-slate-800 dark:border-white/[0.1] dark:bg-white/[0.06] dark:text-slate-100"
                         title="点击切换画布，长按或右键可重命名/复制/删除"
                         aria-label="切换画布"
                       >
@@ -1437,9 +1437,7 @@ export default function StudioShell() {
                     )}
                   </>
                 ) : (
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center" aria-hidden="true">
-                    <AppLogo size={24} className="h-6 w-6" />
-                  </div>
+                  <div className="h-9 w-9 shrink-0" aria-hidden="true" />
                 )}
               </div>
 

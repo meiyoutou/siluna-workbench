@@ -49,8 +49,8 @@ export default function Toast() {
   }
 
   return (
-    <div className="fixed bottom-24 left-[calc((100%-var(--page-scrollbar-width))/2)] z-[120] pointer-events-none toast-enter siluna-toast-enter">
-      <div className="siluna-liquid-glass flex items-center gap-2.5 w-max max-w-[calc(100vw-32px)] sm:max-w-[min(44rem,80vw)] px-5 py-3.5 bg-white/95 dark:bg-gray-900/95 backdrop-blur-xl border border-gray-200/60 dark:border-white/[0.08] rounded-full shadow-[0_8px_30px_rgb(0,0,0,0.12)] dark:shadow-[0_8px_30px_rgb(0,0,0,0.3)] ring-1 ring-black/5 dark:ring-white/10 text-body font-medium text-gray-700 dark:text-gray-300">
+    <div className="fixed top-14 sm:top-6 bottom-auto left-[calc((100%-var(--page-scrollbar-width))/2)] z-[120] pointer-events-none toast-enter siluna-toast-enter">
+      <div className="siluna-liquid-glass flex items-center gap-2 w-max max-w-[calc(100vw-28px)] sm:max-w-[min(44rem,80vw)] px-3.5 py-2 sm:px-4 sm:py-2.5 bg-white/95 dark:bg-gray-900/95 backdrop-blur-xl border border-gray-200/60 dark:border-white/[0.08] rounded-full shadow-[0_8px_24px_rgb(0,0,0,0.12)] dark:shadow-[0_8px_24px_rgb(0,0,0,0.3)] ring-1 ring-black/5 dark:ring-white/10 text-caption sm:text-body-sm font-medium text-gray-700 dark:text-gray-300">
         <span className="flex-shrink-0">{getIcon()}</span>
         <span className="leading-5 whitespace-pre-line text-center">{toast.message}</span>
         {toast.action && (

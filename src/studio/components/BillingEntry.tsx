@@ -184,7 +184,7 @@ export function BillingEntry({ variant = 'rail', darkChrome = false }: BillingEn
           onClick={togglePopover}
           title={tooltip}
           aria-label="查看账单"
-          className={`flex h-8 shrink-0 items-center justify-center rounded-full border px-2.5 text-micro font-mono font-bold tabular-nums transition active:scale-95 ${
+          className={`flex h-6.5 shrink-0 items-center justify-center rounded-full border px-2 text-[11px] font-mono font-semibold tabular-nums transition active:scale-95 ${
             darkChrome
               ? 'border-white/20 bg-white/12 text-white hover:bg-white/20'
               : 'border-black/[0.07] bg-black/[0.03] text-slate-700 hover:bg-black/[0.07] dark:border-white/[0.1] dark:bg-white/[0.06] dark:text-slate-200'

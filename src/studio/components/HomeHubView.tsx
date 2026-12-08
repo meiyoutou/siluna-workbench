@@ -1,6 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { AlertCircle, ArrowRight, ArrowUp, BookmarkPlus, Check, Image as ImageIcon, Plus, RotateCcw, Sparkles, Trash2, Upload, X } from 'lucide-react'
+import { AlertCircle, ArrowRight, ArrowUp, Check, Image as ImageIcon, Plus, RotateCcw, Sparkles, Trash2, Upload, X } from 'lucide-react'
 import { useCloseOnEscape } from '../../hooks/useCloseOnEscape'
 import {
   triggerElementShake,
@@ -82,7 +82,7 @@ export function HomeHubView({
   onParamsChange,
   onGenerate,
   onAddReferenceFile,
-  onSaveAsSkill,
+  onSaveAsSkill: _onSaveAsSkill,
   isGenerating,
   globalBgManaged = false,
 }: HomeHubViewProps) {
@@ -104,14 +104,16 @@ export function HomeHubView({
   const atMenuRef = useRef<HTMLDivElement>(null)
   const [builtinSkills, setBuiltinSkills] = useState<Skill[]>([])
   const [builtinLoaded, setBuiltinLoaded] = useState(false)
-  const [activeMenu, setActiveMenu] = useState<'model' | 'size' | 'count' | 'format' | 'quality' | 'transparent' | null>(null)
+  const [activeMenu, setActiveMenu] = useState<'model' | 'size' | 'count' | 'format' | 'quality' | 'transparent' | 'aiOptimize' | null>(null)
   const [modelSearchQuery, setModelSearchQuery] = useState('')
+  const [aiSkillSearch, setAiSkillSearch] = useState('')
   const modelRef = useRef<HTMLButtonElement>(null)
   const sizeRef = useRef<HTMLButtonElement>(null)
   const countRef = useRef<HTMLButtonElement>(null)
   const formatRef = useRef<HTMLButtonElement>(null)
   const qualityRef = useRef<HTMLButtonElement>(null)
   const transparentRef = useRef<HTMLButtonElement>(null)
+  const aiOptimizeBtnRef = useRef<HTMLButtonElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const inputImages = useStore((s) => s.inputImages)
@@ -192,12 +194,27 @@ export function HomeHubView({
   const mineSkills = useCapabilitySkillStore((s) => s.mine)
   const promptSkills = useSkillStore((s) => s.skills)
   const skillOverrides = useCapabilitySkillStore((s) => s.builtinOverrides)
-  const activeSkill = resolveRegisteredSkill(buildRegisteredSkillCatalog({
-    promptSkills,
-    capabilitySkills: mineSkills,
-    builtinSkills,
-    overrides: skillOverrides,
-  }), activeSkillId)
+  const skillCatalog = useMemo(
+    () =>
+      buildRegisteredSkillCatalog({
+        promptSkills,
+        capabilitySkills: mineSkills,
+        builtinSkills,
+        overrides: skillOverrides,
+      }),
+    [promptSkills, mineSkills, builtinSkills, skillOverrides],
+  )
+  const activeSkill = resolveRegisteredSkill(skillCatalog, activeSkillId)
+  const filteredAiSkills = useMemo(() => {
+    const q = aiSkillSearch.trim().toLowerCase()
+    if (!q) return skillCatalog
+    return skillCatalog.filter(
+      (item) =>
+        item.name.toLowerCase().includes(q) ||
+        (item.category || '').toLowerCase().includes(q) ||
+        (item.description || '').toLowerCase().includes(q),
+    )
+  }, [skillCatalog, aiSkillSearch])
   const customAppName = useStore((s) => s.settings.customAppName?.trim())
   const settings = useStore((s) => s.settings)
   const setSettings = useStore((s) => s.setSettings)
@@ -278,8 +295,8 @@ export function HomeHubView({
     const el = textareaRef.current
     if (!el) return
     el.style.height = 'auto'
-    const minH = viewportLayout.keyboardOpen && viewportLayout.isPhone ? 54 : 74
-    const maxH = viewportLayout.keyboardOpen && viewportLayout.isPhone ? 112 : 168
+    const minH = viewportLayout.keyboardOpen && viewportLayout.isPhone ? 48 : 68
+    const maxH = viewportLayout.keyboardOpen && viewportLayout.isPhone ? 96 : 136
     const nextH = Math.max(minH, Math.min(el.scrollHeight, maxH))
     el.style.height = `${nextH}px`
     setPromptScrollTop(el.scrollTop)
@@ -519,24 +536,33 @@ export function HomeHubView({
 
   const [preOptimizedPrompt, setPreOptimizedPrompt] = useState<string | null>(null)
   const [optimizingPrompt, setOptimizingPrompt] = useState(false)
+  const lastOptimizedOutputRef = useRef<string | null>(null)
 
-  const handleSkillOptimizePrompt = async () => {
-    if (!prompt.trim() && !activeSkillId) {
-      useStore.getState().showToast('请先输入提示词或选择一个技能', 'info')
+  const handleSkillOptimizePrompt = async (overrideSkillId?: string | null) => {
+    const targetSkillId = overrideSkillId !== undefined ? overrideSkillId : activeSkillId
+    const basePrompt =
+      preOptimizedPrompt !== null && prompt === lastOptimizedOutputRef.current ? preOptimizedPrompt : prompt
+    if (!basePrompt.trim() && !targetSkillId) {
+      useStore.getState().showToast('请先输入提示词，或在列表点击一个技能直接优化', 'info')
       return
     }
     if (optimizingPrompt) return
     setOptimizingPrompt(true)
     try {
-      const original = prompt
       const res = await optimizePromptWithSkill({
-        rawPrompt: prompt,
-        activeSkillId,
+        rawPrompt: basePrompt,
+        activeSkillId: targetSkillId,
         skillSlotValues,
         referenceImageIds: inputImages.map((img) => img.id),
       })
-      if (res.optimizedPrompt && res.optimizedPrompt !== original) {
-        setPreOptimizedPrompt(original)
+      if (overrideSkillId) {
+        setActiveSkillId(overrideSkillId)
+      }
+      if (res.optimizedPrompt && res.optimizedPrompt !== prompt) {
+        if (preOptimizedPrompt === null || prompt !== lastOptimizedOutputRef.current) {
+          setPreOptimizedPrompt(prompt)
+        }
+        lastOptimizedOutputRef.current = res.optimizedPrompt
         setPrompt(res.optimizedPrompt)
         useStore.getState().showToast(`已用「${res.matchedSkillName}」一键优化提示词`, 'success')
       } else {
@@ -551,6 +577,7 @@ export function HomeHubView({
     if (preOptimizedPrompt === null) return
     setPrompt(preOptimizedPrompt)
     setPreOptimizedPrompt(null)
+    lastOptimizedOutputRef.current = null
     useStore.getState().showToast('已还原优化前的提示词', 'info')
   }
 
@@ -1488,29 +1515,59 @@ export function HomeHubView({
             </div>
           )}
 
-          {activeSkill && (
-            <div className="flex px-1">
-              <span className="siluna-island-expand inline-flex max-w-[280px] items-center gap-1 rounded-full bg-black/[0.06] py-0.5 pl-2 pr-1 text-caption text-slate-600 dark:bg-white/[0.09] dark:text-slate-300">
+          {(activeSkill || preOptimizedPrompt !== null || hasAnyDraftInput) && (
+            <div className="flex items-center justify-between gap-2 px-0.5">
+              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                {activeSkill && (
+                  <span className="siluna-island-expand inline-flex max-w-[220px] items-center gap-1 rounded-full bg-black/[0.06] py-0.5 pl-2 pr-1 text-caption text-slate-600 dark:bg-white/[0.09] dark:text-slate-300">
+                    <button
+                      type="button"
+                      onClick={() => setShowSkillPicker(true)}
+                      className="inline-flex min-w-0 items-center gap-1 rounded-full pr-0.5 transition hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                      title="点击调整技能参数"
+                      aria-label={`编辑技能：${activeSkill.name}`}
+                    >
+                      <Sparkles className="h-3 w-3 shrink-0 opacity-70" />
+                      <span className="truncate font-medium">{activeSkill.name}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleRemoveSkillChip}
+                      className="ml-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full hover:bg-black/10 dark:hover:bg-white/15"
+                      title="移除技能（保留输入文字）"
+                      aria-label="移除技能"
+                    >
+                      <X className="h-2.5 w-2.5" />
+                    </button>
+                  </span>
+                )}
+                {preOptimizedPrompt !== null && (
+                  <button
+                    type="button"
+                    data-skill-restore-btn
+                    onClick={handleRestoreOptimizedPrompt}
+                    className="inline-flex h-6 shrink-0 items-center gap-1 rounded-full bg-amber-500/15 px-2 text-caption font-medium text-amber-800 transition hover:bg-amber-500/25 dark:bg-amber-400/15 dark:text-amber-200 dark:hover:bg-amber-400/25 cursor-pointer"
+                    title="还原优化前的提示词"
+                    aria-label="还原优化前的提示词"
+                  >
+                    <RotateCcw className="h-3 w-3 stroke-[2]" />
+                    <span>还原</span>
+                  </button>
+                )}
+              </div>
+              {hasAnyDraftInput && (
                 <button
                   type="button"
-                  onClick={() => setShowSkillPicker(true)}
-                  className="inline-flex min-w-0 items-center gap-1 rounded-full pr-0.5 transition hover:text-slate-900 dark:hover:text-white cursor-pointer"
-                  title="点击调整技能参数"
-                  aria-label={`编辑技能：${activeSkill.name}`}
+                  data-clear-all-input
+                  onClick={handleClearAllInput}
+                  className="ml-auto flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-full px-2 text-caption text-rose-500 transition hover:bg-rose-500/10 hover:text-rose-600 dark:text-rose-400 dark:hover:bg-rose-500/15"
+                  title="一键清空当前提示词、参考图与选定技能"
+                  aria-label="一键清空"
                 >
-                  <Sparkles className="h-3 w-3 shrink-0 opacity-70" />
-                  <span className="truncate font-medium">{activeSkill.name}</span>
+                  <Trash2 className="h-3.5 w-3.5 stroke-[1.9]" />
+                  <span className="text-[11px]">清空</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={handleRemoveSkillChip}
-                  className="ml-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full hover:bg-black/10 dark:hover:bg-white/15"
-                  title="移除技能（保留输入文字）"
-                  aria-label="移除技能"
-                >
-                  <X className="h-2.5 w-2.5" />
-                </button>
-              </span>
+              )}
             </div>
           )}
 
@@ -1548,20 +1605,8 @@ export function HomeHubView({
               <PromptMentionOverlay
                 prompt={prompt}
                 scrollTop={promptScrollTop}
-                className={`p-1 ${hasAnyDraftInput ? 'pr-8' : ''} text-[15px] leading-relaxed text-slate-900 dark:text-slate-100`}
+                className="p-1 text-[14px] sm:text-[15px] leading-[22px] text-slate-900 dark:text-slate-100"
               />
-            )}
-            {hasAnyDraftInput && (
-              <button
-                type="button"
-                data-clear-all-input
-                onClick={handleClearAllInput}
-                className="absolute right-0.5 top-0.5 z-20 flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-rose-500 transition hover:bg-rose-500/10 hover:text-rose-600 dark:text-rose-400 dark:hover:bg-rose-500/15"
-                title="一键清空当前提示词、参考图与选定技能"
-                aria-label="一键清空"
-              >
-                <Trash2 className="h-3.5 w-3.5 stroke-[1.9]" />
-              </button>
             )}
             <textarea
               ref={textareaRef}
@@ -1648,14 +1693,14 @@ export function HomeHubView({
               }}
               rows={viewportLayout.keyboardOpen && viewportLayout.isPhone ? 2 : 3}
               placeholder="描述你想要的画面，例如：清晨的玻璃中庭，斜射天光，极简建筑摄影，8K 细节…"
-              className={`relative z-10 w-full resize-none overflow-y-auto border-none bg-transparent p-1 ${hasAnyDraftInput ? 'pr-8' : ''} text-[15px] leading-relaxed caret-slate-900 outline-none placeholder-slate-400 no-scrollbar dark:caret-slate-100 ${
+              className={`relative z-10 w-full resize-none overflow-y-auto border-none bg-transparent p-1 text-[14px] sm:text-[15px] leading-[22px] caret-slate-900 outline-none placeholder-slate-400 no-scrollbar dark:caret-slate-100 ${
                 showMentionOverlay ? 'text-transparent' : 'text-slate-900 dark:text-slate-100'
               }`}
               autoFocus={!isTouchDevice}
             />
           </div>
 
-          <div className="flex flex-col gap-2.5 border-t border-black/[0.04] pt-3 dark:border-white/[0.05] sm:flex-row sm:items-center sm:gap-2">
+          <div className="flex flex-col gap-2 border-t border-black/[0.04] pt-2.5 dark:border-white/[0.05] sm:flex-row sm:items-center sm:gap-2">
             <div
               ref={homeParamsScrollRef}
               className="flex min-w-0 w-full items-center gap-1.5 overflow-x-auto no-scrollbar sm:flex-1 sm:gap-2"
@@ -1666,7 +1711,7 @@ export function HomeHubView({
                   type="button"
                   onClick={() => setActiveMenu(activeMenu === 'model' ? null : 'model')}
                   title={params.model}
-                  className="flex h-8 w-[138px] sm:w-[156px] items-center justify-center gap-1 rounded-full bg-black/[0.04] px-3 text-body-sm font-medium text-slate-700 transition hover:bg-black/[0.07] dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.1]"
+                  className="flex h-7 sm:h-8 max-w-[122px] sm:max-w-none sm:w-[156px] items-center justify-center gap-1 rounded-full bg-black/[0.04] px-2.5 sm:px-3 text-caption sm:text-body-sm font-medium text-slate-700 transition hover:bg-black/[0.07] dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.1]"
                 >
                   <span
                     data-compact-label={formatCompactModelName(params.model)}
@@ -1796,7 +1841,7 @@ export function HomeHubView({
                     }
                     setActiveMenu(activeMenu === 'size' ? null : 'size')
                   }}
-                  className="flex h-8 min-w-[96px] items-center justify-center gap-1 rounded-full bg-black/[0.04] px-3 text-body-sm font-medium text-slate-700 transition hover:bg-black/[0.07] dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.1]"
+                  className="flex h-7 sm:h-8 min-w-[74px] sm:min-w-[96px] items-center justify-center gap-1 rounded-full bg-black/[0.04] px-2.5 sm:px-3 text-caption sm:text-body-sm font-medium text-slate-700 transition hover:bg-black/[0.07] dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.1]"
                 >
                   <span className="shrink-0 text-slate-400">尺寸</span>
                   <span className="truncate font-sans font-semibold tracking-tight">
@@ -1870,7 +1915,7 @@ export function HomeHubView({
                   ref={countRef}
                   type="button"
                   onClick={() => setActiveMenu(activeMenu === 'count' ? null : 'count')}
-                  className="flex h-8 min-w-[92px] items-center justify-center gap-1 rounded-full bg-black/[0.04] px-3 text-body-sm font-medium text-slate-700 transition hover:bg-black/[0.07] dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.1]"
+                  className="flex h-7 sm:h-8 min-w-[64px] sm:min-w-[92px] items-center justify-center gap-1 rounded-full bg-black/[0.04] px-2.5 sm:px-3 text-caption sm:text-body-sm font-medium text-slate-700 transition hover:bg-black/[0.07] dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.1]"
                 >
                   <span className="shrink-0 text-slate-400">数量</span>
                   <span className="font-semibold">{params.count}</span>
@@ -1943,7 +1988,7 @@ export function HomeHubView({
                   ref={formatRef}
                   type="button"
                   onClick={() => setActiveMenu(activeMenu === 'format' ? null : 'format')}
-                  className="flex h-8 w-[92px] items-center justify-center gap-1 rounded-full bg-black/[0.04] px-3 text-body-sm font-medium text-slate-700 transition hover:bg-black/[0.07] dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.1]"
+                  className="flex h-7 sm:h-8 min-w-[70px] sm:w-[92px] items-center justify-center gap-1 rounded-full bg-black/[0.04] px-2.5 sm:px-3 text-caption sm:text-body-sm font-medium text-slate-700 transition hover:bg-black/[0.07] dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.1]"
                 >
                   <span className="shrink-0 text-slate-400">格式</span>
                   <span className="truncate font-mono">{params.format}</span>
@@ -2002,7 +2047,7 @@ export function HomeHubView({
                   ref={qualityRef}
                   type="button"
                   onClick={() => setActiveMenu(activeMenu === 'quality' ? null : 'quality')}
-                  className="flex h-8 w-[96px] items-center justify-center gap-1 rounded-full bg-black/[0.04] px-3 text-body-sm font-medium text-slate-700 transition hover:bg-black/[0.07] dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.1]"
+                  className="flex h-7 sm:h-8 min-w-[74px] sm:w-[96px] items-center justify-center gap-1 rounded-full bg-black/[0.04] px-2.5 sm:px-3 text-caption sm:text-body-sm font-medium text-slate-700 transition hover:bg-black/[0.07] dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.1]"
                 >
                   <span className="shrink-0 text-slate-400">质量</span>
                   <span className="truncate font-mono">{params.quality}</span>
@@ -2156,93 +2201,169 @@ export function HomeHubView({
               )}
             </div>
 
-            <div className="flex w-full flex-nowrap items-center justify-end gap-1.5 sm:w-auto sm:shrink-0 sm:gap-2">
-            <label
-              htmlFor="home-prompt-ref-upload"
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault()
-                  fileInputRef.current?.click()
-                }
-              }}
-              className="flex h-9 shrink-0 cursor-pointer items-center gap-1 rounded-full bg-black/[0.04] px-2.5 text-caption text-slate-600 transition hover:bg-black/[0.08] dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.12] sm:px-3"
-              title="添加本地参考图（同步加入画布并随提示词发送）"
-              aria-label="添加本地参考图"
-            >
-              <Plus className="h-3.5 w-3.5 stroke-[1.8]" />
-              <span>参考图{inputImages.length > 0 ? `(${inputImages.length})` : ''}</span>
-            </label>
+            <div className="flex w-full flex-nowrap items-center justify-between gap-1.5 sm:w-auto sm:shrink-0 sm:justify-end sm:gap-2">
+              <div className="flex items-center gap-1.5">
+                <label
+                  htmlFor="home-prompt-ref-upload"
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault()
+                      fileInputRef.current?.click()
+                    }
+                  }}
+                  className="flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-black/[0.04] text-caption text-slate-600 transition hover:bg-black/[0.08] dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.12]"
+                  title="添加本地参考图（同步加入画布并随提示词发送）"
+                  aria-label="添加本地参考图"
+                >
+                  <Plus className="h-4 w-4 stroke-[2]" />
+                </label>
 
-            <button
-              ref={skillEntryBtnRef}
-              type="button"
-              data-skill-entry-btn
-              data-highlighted={skillEntryGuideHighlight ? 'true' : 'false'}
-              onClick={() => {
-                setSkillEntryGuideHighlight(false)
-                setShowSkillPicker(true)
-              }}
-              className={`flex h-9 shrink-0 items-center gap-1 rounded-full px-2.5 text-caption transition cursor-pointer sm:px-3 ${
-                skillEntryGuideHighlight
-                  ? 'border-2 border-amber-500 bg-amber-500/20 font-bold text-amber-950 ring-4 ring-amber-500/30 dark:border-amber-400 dark:bg-amber-500/25 dark:text-amber-200 dark:ring-amber-400/25'
-                  : 'bg-black/[0.04] text-slate-600 hover:bg-black/[0.08] dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.12]'
-              }`}
-              title="选用技能"
-              aria-label="选用技能"
-            >
-              <Sparkles className="h-3.5 w-3.5 stroke-[1.8]" />
-              <span>选用技能</span>
-            </button>
+                <button
+                  ref={skillEntryBtnRef}
+                  type="button"
+                  data-skill-entry-btn
+                  data-highlighted={skillEntryGuideHighlight ? 'true' : 'false'}
+                  onClick={() => {
+                    setSkillEntryGuideHighlight(false)
+                    setShowSkillPicker(true)
+                  }}
+                  className={`flex h-8 sm:h-9 shrink-0 items-center gap-1 rounded-full px-2.5 text-caption transition cursor-pointer sm:px-3 ${
+                    skillEntryGuideHighlight
+                      ? 'border-2 border-amber-500 bg-amber-500/20 font-bold text-amber-950 ring-4 ring-amber-500/30 dark:border-amber-400 dark:bg-amber-500/25 dark:text-amber-200 dark:ring-amber-400/25'
+                      : 'bg-black/[0.04] text-slate-600 hover:bg-black/[0.08] dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.12]'
+                  }`}
+                  title="选用技能"
+                  aria-label="选用技能"
+                >
+                  <Sparkles className="h-3.5 w-3.5 stroke-[1.8]" />
+                  <span>选用技能</span>
+                </button>
 
-            <button
-              type="button"
-              data-skill-optimize-btn
-              disabled={(!prompt.trim() && !activeSkillId) || optimizingPrompt}
-              onClick={() => { void handleSkillOptimizePrompt() }}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-black/[0.04] text-slate-600 transition hover:bg-black/[0.08] disabled:opacity-35 dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.12] cursor-pointer"
-              title="使用技能一键优化输入框提示词"
-              aria-label="使用技能一键优化输入框提示词"
-            >
-              <span className="inline-flex h-[18px] min-w-[22px] items-center justify-center rounded-[5px] border-[1.5px] border-current px-1 font-mono text-[10px] font-bold leading-none tracking-tight">
-                AI
-              </span>
-            </button>
+                <div className="relative shrink-0">
+                  <button
+                    ref={aiOptimizeBtnRef}
+                    type="button"
+                    data-skill-optimize-btn
+                    disabled={optimizingPrompt}
+                    onClick={() => {
+                      setActiveMenu(activeMenu === 'aiOptimize' ? null : 'aiOptimize')
+                    }}
+                    className={`inline-flex h-7 min-w-[30px] shrink-0 items-center justify-center rounded-lg border-[1.5px] px-1.5 font-mono text-[11px] font-bold leading-none tracking-tight transition disabled:opacity-35 cursor-pointer ${
+                      activeMenu === 'aiOptimize'
+                        ? 'border-black bg-black text-white dark:border-white dark:bg-white dark:text-black'
+                        : 'border-slate-500/70 bg-black/[0.02] text-slate-700 hover:border-slate-800 hover:bg-black/[0.06] dark:border-slate-300/70 dark:bg-white/[0.04] dark:text-slate-200 dark:hover:border-white dark:hover:bg-white/[0.1]'
+                    }`}
+                    title="选择技能 AI 一键优化提示词"
+                    aria-label="选择技能 AI 一键优化提示词"
+                  >
+                    AI
+                  </button>
 
-            {preOptimizedPrompt !== null && (
+                  <PopMenu
+                    open={activeMenu === 'aiOptimize'}
+                    anchorRef={aiOptimizeBtnRef}
+                    width={248}
+                    onClose={() => {
+                      setActiveMenu(null)
+                      setAiSkillSearch('')
+                    }}
+                  >
+                    <div
+                      data-ai-optimize-menu
+                      className="space-y-1.5 p-1"
+                      onPointerDown={(e) => e.stopPropagation()}
+                    >
+                      <div className="flex items-center justify-between px-1.5 pt-0.5">
+                        <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                          选择技能 AI 优化提示词
+                        </span>
+                        <span className="font-mono text-[10px] text-slate-400">
+                          {skillCatalog.length} 个技能
+                        </span>
+                      </div>
+
+                      <button
+                        type="button"
+                        data-ai-optimize-smart
+                        onClick={() => {
+                          setActiveMenu(null)
+                          setAiSkillSearch('')
+                          void handleSkillOptimizePrompt(null)
+                        }}
+                        className="flex w-full items-center justify-between gap-2 rounded-lg bg-black px-2.5 py-1.5 text-left text-caption font-semibold text-white transition hover:opacity-90 dark:bg-white dark:text-black cursor-pointer"
+                      >
+                        <span className="truncate">⚡ 智能匹配技能一键优化</span>
+                      </button>
+
+                      {activeSkill && (
+                        <button
+                          type="button"
+                          data-ai-optimize-current
+                          onClick={() => {
+                            setActiveMenu(null)
+                            setAiSkillSearch('')
+                            void handleSkillOptimizePrompt(activeSkill.registryId)
+                          }}
+                          className="flex w-full items-center justify-between gap-2 rounded-lg border border-black/10 bg-black/[0.04] px-2.5 py-1.5 text-left text-caption font-semibold text-slate-800 transition hover:bg-black/[0.08] dark:border-white/15 dark:bg-white/[0.08] dark:text-slate-100 dark:hover:bg-white/[0.14] cursor-pointer"
+                        >
+                          <span className="truncate">✨ 用当前「{activeSkill.name}」优化</span>
+                        </button>
+                      )}
+
+                      <div className="pt-0.5">
+                        <input
+                          type="text"
+                          data-ai-optimize-search
+                          value={aiSkillSearch}
+                          onChange={(e) => setAiSkillSearch(e.target.value)}
+                          placeholder="搜索指定技能直接优化…"
+                          className="h-7 w-full rounded-lg border border-black/10 bg-black/[0.03] px-2.5 text-caption text-slate-800 outline-none placeholder:text-slate-400 focus:border-black/25 dark:border-white/10 dark:bg-white/[0.05] dark:text-slate-100 dark:focus:border-white/25"
+                        />
+                      </div>
+
+                      <div className="max-h-40 space-y-0.5 overflow-y-auto overscroll-y-contain touch-pan-y no-scrollbar pt-0.5">
+                        {filteredAiSkills.map((item) => {
+                          const isCurrent = activeSkill?.registryId === item.registryId
+                          return (
+                            <button
+                              key={item.registryId}
+                              type="button"
+                              data-ai-optimize-skill={item.registryId}
+                              onClick={() => {
+                                setActiveMenu(null)
+                                setAiSkillSearch('')
+                                void handleSkillOptimizePrompt(item.registryId)
+                              }}
+                              className={`flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1 text-left text-caption transition cursor-pointer ${
+                                isCurrent
+                                  ? 'bg-black/[0.08] font-semibold text-slate-900 dark:bg-white/[0.12] dark:text-white'
+                                  : 'text-slate-700 hover:bg-black/[0.05] dark:text-slate-200 dark:hover:bg-white/[0.08]'
+                              }`}
+                            >
+                              <span className="min-w-0 flex-1 truncate font-medium">{item.name}</span>
+                              {isCurrent && <Check className="h-3 w-3 shrink-0 stroke-[2.2]" />}
+                            </button>
+                          )
+                        })}
+                        {filteredAiSkills.length === 0 && (
+                          <div className="py-3 text-center text-micro text-slate-400">
+                            未找到匹配的技能
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </PopMenu>
+                </div>
+              </div>
+
               <button
                 type="button"
-                data-skill-restore-btn
-                onClick={handleRestoreOptimizedPrompt}
-                className="flex h-9 shrink-0 items-center gap-1 rounded-full bg-amber-500/15 px-2.5 text-caption font-medium text-amber-800 transition hover:bg-amber-500/25 dark:bg-amber-400/15 dark:text-amber-200 dark:hover:bg-amber-400/25 cursor-pointer"
-                title="还原优化前的提示词"
-                aria-label="还原优化前的提示词"
+                onClick={() => submit()}
+                disabled={!canGenerate}
+                className="flex h-8 sm:h-9 shrink-0 items-center gap-1.5 rounded-full bg-black px-3.5 text-[12px] font-medium text-white shadow-sm transition hover:opacity-90 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-25 dark:bg-white dark:text-black sm:px-5"
               >
-                <RotateCcw className="h-3 w-3 stroke-[2]" />
-                <span>还原</span>
-              </button>
-            )}
-
-            {onSaveAsSkill && (
-              <button
-                type="button"
-                onClick={onSaveAsSkill}
-                disabled={!prompt.trim() && !activeSkill}
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-black/[0.04] text-slate-600 transition hover:bg-black/[0.08] disabled:opacity-35 dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.12]"
-                title="保存为技能"
-                aria-label="保存为技能"
-              >
-                <BookmarkPlus className="h-3.5 w-3.5 stroke-[1.8]" />
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => submit()}
-              disabled={!canGenerate}
-              className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-black px-3.5 text-[12px] font-medium text-white shadow-sm transition hover:opacity-90 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-25 dark:bg-white dark:text-black sm:px-5"
-            >
               {isGenerating ? (
                 <>
                   <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/30 border-t-white dark:border-black/30 dark:border-t-black" />

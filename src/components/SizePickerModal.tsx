@@ -74,10 +74,10 @@ export default function SizePickerModal({
   allowAuto = true,
   codexCli = false,
 }: Props) {
-  usePreventBackgroundScroll(true)
+  const modalRef = useRef<HTMLDivElement>(null)
+  usePreventBackgroundScroll(true, modalRef)
   useCloseOnEscape(true, onClose)
 
-  const modalRef = useRef<HTMLDivElement>(null)
   const mouseDownTargetRef = useRef<EventTarget | null>(null)
 
   const handleMouseDown = (e: React.MouseEvent) => {
@@ -253,19 +253,19 @@ export default function SizePickerModal({
   return (
     <div
       data-no-drag-select
-      className="pointer-events-auto fixed inset-0 z-[70] flex items-center justify-center p-4"
+      className="pointer-events-auto fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-4"
       onMouseDown={handleMouseDown}
       onMouseUp={handleMouseUp}
     >
       <div className="absolute inset-0 bg-black/30 backdrop-blur-sm animate-overlay-in" />
       <div
         ref={modalRef}
-        className="relative z-10 w-full max-w-md rounded-3xl border border-white/50 bg-white/95 p-5 shadow-2xl ring-1 ring-black/5 animate-modal-in dark:border-white/[0.08] dark:bg-gray-900/95 dark:ring-white/10"
+        className="relative z-10 flex max-h-[84vh] w-full max-w-md flex-col overflow-hidden rounded-3xl border border-white/50 bg-white/95 p-4 sm:p-5 shadow-2xl ring-1 ring-black/5 animate-modal-in dark:border-white/[0.08] dark:bg-gray-900/95 dark:ring-white/10"
       >
-        <div className="mb-5 flex items-start justify-between gap-4">
+        <div className="mb-3 flex items-start justify-between gap-3">
           <div>
             <h3 className="text-base font-semibold text-gray-800 dark:text-gray-100">设置图像尺寸</h3>
-            <p className="mt-1 text-body-sm text-gray-400 dark:text-gray-500">
+            <p className="mt-0.5 text-caption text-gray-400 dark:text-gray-500">
               当前：{formatCompactSizeLabel(currentSize)} · {formatDpiLabel(currentDpi)}
             </p>
           </div>
@@ -280,11 +280,11 @@ export default function SizePickerModal({
           </button>
         </div>
 
-        <div className="space-y-6">
+        <div className="flex min-h-0 flex-1 flex-col gap-3">
           <div
             ref={modeGooey.containerRef}
             {...modeGooey.hostProps}
-            className="siluna-gooey-host flex rounded-xl bg-gray-100/80 p-1 dark:bg-white/[0.04]"
+            className="siluna-gooey-host flex shrink-0 rounded-xl bg-gray-100/80 p-1 dark:bg-white/[0.04]"
           >
             {modeGooey.layer}
             {allowAuto && (
@@ -292,7 +292,7 @@ export default function SizePickerModal({
                 data-gooey-item
                 data-active={mode === 'auto' ? 'true' : undefined}
                 onClick={() => setMode('auto')}
-                className={`flex-1 rounded-lg py-1.5 text-body font-medium transition ${mode === 'auto' ? 'bg-white text-gray-800 shadow-sm dark:bg-gray-700 dark:text-gray-100' : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'}`}
+                className={`flex-1 rounded-lg py-1.5 text-body-sm font-medium transition ${mode === 'auto' ? 'bg-white text-gray-800 shadow-sm dark:bg-gray-700 dark:text-gray-100' : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'}`}
               >
                 自动
               </button>
@@ -301,7 +301,7 @@ export default function SizePickerModal({
               data-gooey-item
               data-active={mode === 'ratio' ? 'true' : undefined}
               onClick={() => setMode('ratio')}
-              className={`flex-1 rounded-lg py-1.5 text-body font-medium transition ${mode === 'ratio' ? 'bg-white text-gray-800 shadow-sm dark:bg-gray-700 dark:text-gray-100' : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'}`}
+              className={`flex-1 rounded-lg py-1.5 text-body-sm font-medium transition ${mode === 'ratio' ? 'bg-white text-gray-800 shadow-sm dark:bg-gray-700 dark:text-gray-100' : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'}`}
             >
               按比例
             </button>
@@ -309,13 +309,16 @@ export default function SizePickerModal({
               data-gooey-item
               data-active={mode === 'resolution' ? 'true' : undefined}
               onClick={() => setMode('resolution')}
-              className={`flex-1 rounded-lg py-1.5 text-body font-medium transition ${mode === 'resolution' ? 'bg-white text-gray-800 shadow-sm dark:bg-gray-700 dark:text-gray-100' : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'}`}
+              className={`flex-1 rounded-lg py-1.5 text-body-sm font-medium transition ${mode === 'resolution' ? 'bg-white text-gray-800 shadow-sm dark:bg-gray-700 dark:text-gray-100' : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'}`}
             >
               自定义宽高
             </button>
           </div>
 
-          <div className="h-[380px] max-h-[55vh] overflow-y-auto no-scrollbar pr-1 -mr-1 pb-2">
+          <div
+            data-size-picker-scroll
+            className="min-h-0 max-h-[54vh] flex-1 overflow-y-auto overscroll-y-contain touch-pan-y no-scrollbar border-y border-black/[0.05] py-2.5 pr-1 -mr-1 dark:border-white/[0.06]"
+          >
             {mode === 'auto' && (
               <div className="flex flex-col items-center justify-center py-6 text-center animate-fade-in">
                 <div className="mb-3 inline-flex h-14 w-14 items-center justify-center rounded-full bg-blue-50 text-blue-500 dark:bg-blue-500/10">
@@ -527,10 +530,10 @@ export default function SizePickerModal({
             </section>
           </div>
 
-          <div className="rounded-2xl bg-gray-50 px-4 py-3 dark:bg-white/[0.03]">
-            <div className="text-body-sm text-gray-400 dark:text-gray-500">将使用</div>
-            <div className="mt-1 flex items-center gap-2">
-              <span className="font-mono text-lg font-semibold text-gray-800 dark:text-gray-100">
+          <div className="flex items-center justify-between gap-2 rounded-xl bg-gray-50 px-3 py-2 dark:bg-white/[0.03]">
+            <span className="shrink-0 text-caption text-gray-400 dark:text-gray-500">将使用</span>
+            <div className="flex min-w-0 items-center gap-1.5">
+              <span className="truncate font-mono text-xs sm:text-sm font-semibold text-gray-800 dark:text-gray-100">
                 {previewSize === 'auto'
                   ? `自动 · ${formatDpiLabel(previewDpi)}`
                   : previewSize
@@ -539,7 +542,7 @@ export default function SizePickerModal({
               </span>
               {isClamped && (
                 <div
-                  className="relative flex items-center"
+                  className="relative flex shrink-0 items-center"
                   onMouseEnter={showHint}
                   onMouseLeave={hideHint}
                   onTouchStart={startHintTouch}
@@ -547,7 +550,7 @@ export default function SizePickerModal({
                   onTouchCancel={hideHint}
                   onClick={showHint}
                 >
-                  <svg className="w-5 h-5 text-yellow-500 cursor-pointer" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <svg className="w-4 h-4 text-yellow-500 cursor-pointer" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                   </svg>
                   <ViewportTooltip visible={hintVisible} className="w-56 whitespace-pre-line text-center">
@@ -559,17 +562,17 @@ export default function SizePickerModal({
           </div>
         </div>
 
-        <div className="mt-5 flex gap-2">
+        <div className="mt-3 flex gap-2">
           <button
             onClick={onClose}
-            className="flex-1 rounded-xl bg-gray-100 px-4 py-2.5 text-body text-gray-600 transition hover:bg-gray-200 dark:bg-white/[0.06] dark:text-gray-300 dark:hover:bg-white/[0.1]"
+            className="flex-1 rounded-xl bg-gray-100 px-4 py-2 text-body-sm text-gray-600 transition hover:bg-gray-200 dark:bg-white/[0.06] dark:text-gray-300 dark:hover:bg-white/[0.1]"
           >
             取消
           </button>
           <button
             onClick={applySize}
             disabled={!previewSize}
-            className="flex-1 rounded-xl bg-blue-500 px-4 py-2.5 text-body font-medium text-white transition hover:bg-blue-600 disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex-1 rounded-xl bg-blue-500 px-4 py-2 text-body-sm font-medium text-white transition hover:bg-blue-600 disabled:cursor-not-allowed disabled:opacity-50"
           >
             确定
           </button>

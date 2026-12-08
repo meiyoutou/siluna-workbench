@@ -2638,17 +2638,17 @@ export const ComfyWorkflowView: React.FC<ComfyWorkflowViewProps> = ({
         {/* =====================================================================
             3. BOTTOM-RIGHT ZOOM & FIT CONTROLS
             ===================================================================== */}
-        <div className="absolute bottom-16 right-3 min-[680px]:bottom-4 min-[680px]:right-4 z-30 flex items-center gap-1 bg-white/95 dark:bg-[#141620]/95 backdrop-blur-md border border-black/[0.06] dark:border-white/[0.08] rounded-full px-2 py-1 soft-card-shadow text-[11px] font-mono">
+        <div className="absolute bottom-16 right-3 min-[680px]:bottom-4 min-[680px]:right-4 z-30 flex h-6.5 items-center gap-0.5 bg-white/95 dark:bg-[#141620]/95 backdrop-blur-md border border-black/[0.06] dark:border-white/[0.08] rounded-full px-1.5 py-0.5 soft-card-shadow text-[10px] font-mono">
           <button
             type="button"
             onClick={() => handleCenterZoom(0.9)}
-            className="w-6 h-6 rounded-full hover:bg-black/5 flex items-center justify-center cursor-pointer"
+            className="w-5.5 h-5.5 rounded-full hover:bg-black/5 flex items-center justify-center cursor-pointer"
           >
-            <Minus className="w-3 h-3" />
+            <Minus className="w-2.5 h-2.5" />
           </button>
           <span
             onClick={() => focusCanvasAnchor('all')}
-            className="px-1.5 cursor-pointer min-w-[38px] text-center"
+            className="px-1 cursor-pointer min-w-[32px] text-center text-[10px] tabular-nums"
             title="点击重置全景视图"
           >
             {Math.round(scale * 100)}%
@@ -2656,17 +2656,17 @@ export const ComfyWorkflowView: React.FC<ComfyWorkflowViewProps> = ({
           <button
             type="button"
             onClick={() => handleCenterZoom(1.1)}
-            className="w-6 h-6 rounded-full hover:bg-black/5 flex items-center justify-center cursor-pointer"
+            className="w-5.5 h-5.5 rounded-full hover:bg-black/5 flex items-center justify-center cursor-pointer"
           >
-            <Plus className="w-3 h-3" />
+            <Plus className="w-2.5 h-2.5" />
           </button>
           <button
             type="button"
             onClick={() => focusCanvasAnchor('all')}
-            className="w-6 h-6 rounded-full hover:bg-black/5 flex items-center justify-center cursor-pointer"
+            className="w-5.5 h-5.5 rounded-full hover:bg-black/5 flex items-center justify-center cursor-pointer"
             title="全景居中"
           >
-            <RotateCcw className="w-3 h-3" />
+            <RotateCcw className="w-2.5 h-2.5" />
           </button>
         </div>
       </div>

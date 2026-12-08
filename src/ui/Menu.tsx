@@ -226,7 +226,7 @@ export function Menu({ open, anchorRef, width = 180, onClose, children }: MenuPr
       role="menu"
       data-overlay
       onKeyDown={onMenuKeyDown}
-      className="fixed z-[9999] flex flex-col gap-0.5 overflow-y-auto no-scrollbar rounded-control border border-line bg-surface p-1 text-body-sm shadow-e2"
+      className="fixed z-[9999] flex flex-col gap-0.5 overflow-y-auto overscroll-y-contain touch-pan-y no-scrollbar [&>*]:shrink-0 rounded-control border border-line bg-surface p-1 text-body-sm shadow-e2"
       style={{ left: placement.left, top: placement.top, width, maxHeight: placement.maxHeight }}
       onPointerDown={(event) => event.stopPropagation()}
       onMouseDown={(event) => event.stopPropagation()}

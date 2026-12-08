@@ -1636,7 +1636,7 @@ export default function CanvasBoard({ tasks: providedTasks, allTaskCount, canvas
 
       <div
         data-canvas-zoom-controls
-        className="absolute top-4 z-10 flex items-center gap-1 rounded-full border border-black/10 bg-white/95 px-2 py-1 text-body-sm text-slate-600 shadow-sm backdrop-blur dark:border-white/10 dark:bg-[#161822]/95 dark:text-slate-300"
+        className="absolute top-3 z-10 flex h-7 items-center gap-0.5 rounded-full border border-black/[0.08] bg-white/92 px-1.5 text-[11px] text-slate-600 shadow-xs backdrop-blur-md dark:border-white/[0.1] dark:bg-[#161822]/92 dark:text-slate-300"
         style={{ right: 16 + rightInset }}
         onPointerDown={(event) => event.stopPropagation()}
         onClick={(event) => event.stopPropagation()}
@@ -1645,54 +1645,54 @@ export default function CanvasBoard({ tasks: providedTasks, allTaskCount, canvas
           <>
             <button
               type="button"
-              className={`h-8 rounded-full px-2 ${showPerf ? 'bg-black text-white dark:bg-white dark:text-black' : 'hover:bg-black/[0.06] dark:hover:bg-white/[0.1]'}`}
+              className={`h-5.5 rounded-full px-1.5 text-[10px] ${showPerf ? 'bg-black text-white dark:bg-white dark:text-black' : 'hover:bg-black/[0.06] dark:hover:bg-white/[0.1]'}`}
               onClick={() => setShowPerf((value) => !value)}
               title="显示 FPS 与渲染节点数"
               aria-label="显示 FPS 与渲染节点数"
             >
               FPS
             </button>
-            <span className="mx-1 h-5 w-px bg-black/10 dark:bg-white/10" />
+            <span className="mx-0.5 h-3.5 w-px bg-black/10 dark:bg-white/10" />
           </>
         )}
         <button
           type="button"
           onClick={undoPositions}
           disabled={undoDepth === 0 || undoing}
-          className="flex h-8 w-8 items-center justify-center rounded-full transition hover:bg-black/[0.06] disabled:cursor-not-allowed disabled:opacity-35 dark:hover:bg-white/[0.1]"
+          className="flex h-6 w-6 items-center justify-center rounded-full transition hover:bg-black/[0.06] disabled:cursor-not-allowed disabled:opacity-35 dark:hover:bg-white/[0.1]"
           title={undoing ? '正在撤销…' : '撤销上一步移动/缩放/排列/删除 (Ctrl+Z)'}
           aria-label="撤销"
         >
-          <Undo2 size={15} />
+          <Undo2 size={13} />
         </button>
-        <span className="mx-0.5 h-5 w-px bg-black/10 dark:bg-white/10" />
+        <span className="mx-0.5 h-3.5 w-px bg-black/10 dark:bg-white/10" />
         <button
           type="button"
-          className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-black/[0.06] dark:hover:bg-white/[0.1]"
+          className="flex h-6 w-6 items-center justify-center rounded-full text-[12px] hover:bg-black/[0.06] dark:hover:bg-white/[0.1]"
           onClick={() => zoomAroundCenter(0.8)}
           title="缩小"
           aria-label="缩小画布"
         >−</button>
-        <span className="w-12 text-center tabular-nums">{Math.round(viewport.k * 100)}%</span>
+        <span className="w-8 text-center font-mono text-[10px] font-medium leading-none tabular-nums">{Math.round(viewport.k * 100)}%</span>
         <button
           type="button"
-          className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-black/[0.06] dark:hover:bg-white/[0.1]"
+          className="flex h-6 w-6 items-center justify-center rounded-full text-[12px] hover:bg-black/[0.06] dark:hover:bg-white/[0.1]"
           onClick={() => zoomAroundCenter(1.25)}
           title="放大"
           aria-label="放大画布"
         >+</button>
-        <span className="mx-1 h-5 w-px bg-black/10 dark:bg-white/10" />
+        <span className="mx-0.5 h-3.5 w-px bg-black/10 dark:bg-white/10" />
         <button
           type="button"
-          className="flex h-8 items-center gap-1 rounded-full px-2 hover:bg-black/[0.06] dark:hover:bg-white/[0.1]"
+          className="flex h-6 items-center gap-1 rounded-full px-1.5 hover:bg-black/[0.06] dark:hover:bg-white/[0.1]"
           onClick={fitAll}
           title="适应全部 (Ctrl+0)"
           aria-label="适应全部 (Ctrl+0)"
         >
-          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden>
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden>
             <path d="M2 6V3a1 1 0 011-1h3M14 6V3a1 1 0 00-1-1h-3M2 10v3a1 1 0 001 1h3M14 10v3a1 1 0 01-1 1h-3" />
           </svg>
-          <span className="text-caption">全览</span>
+          <span className="text-[11px]">全览</span>
         </button>
       </div>
     </div>
