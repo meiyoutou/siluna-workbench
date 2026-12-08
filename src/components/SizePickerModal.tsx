@@ -116,11 +116,6 @@ export default function SizePickerModal({
     size: 'sm',
     variant: 'light-pill',
   })
-  const tierGooey = useGooeyTabIndicator<HTMLDivElement>(`${tier}:${mode}`, {
-    activeSelector: '[data-active="true"]',
-    size: 'sm',
-    variant: 'accent',
-  })
   const [ratio, setRatio] = useState(() => {
     if (currentPreset) return currentPreset.ratio
     if (currentDirectRatio) {
@@ -337,12 +332,7 @@ export default function SizePickerModal({
               <div className="space-y-5 animate-fade-in">
                 <section>
                   <div className="mb-2 text-body-sm font-medium text-gray-400 dark:text-gray-500">基准分辨率</div>
-                  <div
-                    ref={tierGooey.containerRef}
-                    {...tierGooey.hostProps}
-                    className="siluna-gooey-host grid grid-cols-3 gap-2"
-                  >
-                    {tierGooey.layer}
+                  <div className="grid grid-cols-3 gap-2">
                     {TIERS.map((item) => {
                       const disabled = codexCli && item !== '1K'
                       return (
@@ -376,7 +366,6 @@ export default function SizePickerModal({
                           }}
                         >
                           <button
-                            data-gooey-item
                             data-active={tier === item ? 'true' : undefined}
                             className={`${buttonClass(tier === item)} w-full disabled:cursor-not-allowed disabled:opacity-40`}
                             onClick={() => setTier(item)}

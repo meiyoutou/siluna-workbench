@@ -649,7 +649,7 @@ export default function CanvasBoard({ tasks: providedTasks, allTaskCount, canvas
     return visible.map(({ node }) => node)
   }, [nodeRects, nodes, size, viewport])
 
-  const lowZoom = viewport.k < 0.15
+  const lowZoom = viewport.k < 0.15 && nodes.length + imageNodes.length > 64
   const realNodeLimit = lowZoom ? 0 : MAX_RENDER
   const renderedNodes = lowZoom ? [] : visibleNodes.slice(0, realNodeLimit)
   const placeholderNodes = lowZoom ? [] : visibleNodes.slice(realNodeLimit)

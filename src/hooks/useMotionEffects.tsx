@@ -109,17 +109,20 @@ export function useGooeyTabIndicator<T extends HTMLElement = HTMLDivElement>(
     if (cRect.width <= 0 || cRect.height <= 0 || tRect.width <= 0 || tRect.height <= 0) {
       return null
     }
-    let y = tRect.top - cRect.top + container.scrollTop
-    let h = tRect.height
+    const scaleX = container.offsetWidth > 0 ? cRect.width / container.offsetWidth : 1
+    const scaleY = container.offsetHeight > 0 ? cRect.height / container.offsetHeight : 1
+    const cHeight = container.offsetHeight > 0 ? container.offsetHeight : cRect.height / scaleY
+    let y = (tRect.top - cRect.top) / scaleY + container.scrollTop
+    let h = tRect.height / scaleY
     const isVerticallyScrollable = container.scrollHeight > container.clientHeight + 4
-    if (!isVerticallyScrollable && h > cRect.height) {
-      h = Math.max(16, cRect.height - 4)
-      y = (cRect.height - h) / 2
+    if (!isVerticallyScrollable && h > cHeight) {
+      h = Math.max(16, cHeight - 4)
+      y = (cHeight - h) / 2
     }
     return {
-      x: tRect.left - cRect.left + container.scrollLeft,
+      x: (tRect.left - cRect.left) / scaleX + container.scrollLeft,
       y,
-      w: tRect.width,
+      w: tRect.width / scaleX,
       h,
     }
   }, [activeSelector])

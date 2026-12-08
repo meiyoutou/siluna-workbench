@@ -72,6 +72,7 @@ export default {
       },
       // 阴影三层
       boxShadow: {
+        xs: '0 1px 2px 0 rgb(0 0 0 / 0.05)',
         e1: 'var(--e1)',
         e2: 'var(--e2)',
         e3: 'var(--e3)',
@@ -83,6 +84,16 @@ export default {
         base: 'var(--motion-base)',
         slow: 'var(--motion-slow)',
       },
+      spacing: {
+        '4.5': '1.125rem',
+        '5.5': '1.375rem',
+        '6.5': '1.625rem',
+        '7.5': '1.875rem',
+        '8.5': '2.125rem',
+      },
+      opacity: Object.fromEntries(
+        Array.from({ length: 101 }, (_, i) => [String(i), `${i / 100}`]),
+      ),
     },
   },
   plugins: [],

@@ -1751,10 +1751,10 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
                   onClick={() => {
                     setActiveDropdown(activeDropdown === 'aiOptimize' ? null : 'aiOptimize');
                   }}
-                  className={`inline-flex h-6 min-w-[26px] shrink-0 items-center justify-center rounded-md border-[1.5px] px-1 font-mono text-[10px] font-bold leading-none tracking-tight transition disabled:opacity-35 cursor-pointer ${
+                  className={`inline-flex h-6 min-w-[28px] shrink-0 items-center justify-center rounded-[6px] border-[1.5px] px-1.5 font-mono text-[11px] font-bold leading-none tracking-tight transition disabled:opacity-35 cursor-pointer ${
                     activeDropdown === 'aiOptimize'
                       ? 'border-black bg-black text-white dark:border-white dark:bg-white dark:text-black'
-                      : 'border-slate-500/70 bg-black/[0.02] text-slate-700 hover:border-slate-800 hover:bg-black/[0.06] dark:border-slate-300/70 dark:bg-white/[0.04] dark:text-slate-200 dark:hover:border-white dark:hover:bg-white/[0.1]'
+                      : 'border-slate-500/75 bg-black/[0.02] text-slate-700 hover:border-slate-800 hover:bg-black/[0.06] dark:border-slate-300/75 dark:bg-white/[0.04] dark:text-slate-200 dark:hover:border-white dark:hover:bg-white/[0.1]'
                   }`}
                   title="选择技能 AI 一键优化提示词"
                   aria-label="选择技能 AI 一键优化提示词"

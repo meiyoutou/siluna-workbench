@@ -156,20 +156,15 @@ html.dark .glass-panel {
   font-size: var(--type-body);
 }
 
-/* 交互尺寸下限：图标最小 13px、点击区最小 30px。
-   这不是字号补丁，是可用性规范；值同样来自 index.css 的 --icon-* / --tap-*。 */
+/* 交互尺寸下限：图标最小 13px。
+   注意：不强行篡改业务按钮的 h-6 / h-7 显式高度，避免把圆形按钮 (w-7 h-7) 或紧凑徽标 (AI) 在触屏设备上拉成竖长椭圆。 */
 .studio-root :is(svg.w-2\.5) { width: var(--icon-2xs); height: var(--icon-2xs); }
 .studio-root :is(svg.w-3) { width: var(--icon-xs); height: var(--icon-xs); }
 .studio-root :is(svg.w-3\.5) { width: var(--icon-sm); height: var(--icon-sm); }
 .studio-root :is(svg.w-4) { width: var(--icon-md); height: var(--icon-md); }
 .studio-root :is(svg.w-5) { width: var(--icon-lg); height: var(--icon-lg); }
-.studio-root button.h-6:not([data-gooey-item]):not([data-gooey-tab]):not([role="tab"]) { min-height: var(--tap-sm); }
-.studio-root button.h-7:not([data-gooey-item]):not([data-gooey-tab]):not([role="tab"]) { min-height: var(--tap-md); }
-.studio-root button.w-6.h-6:not([data-gooey-item]):not([data-gooey-tab]):not([role="tab"]) { width: var(--tap-sm); height: var(--tap-sm); }
-.studio-root button.h-\[26px\]:not([data-gooey-item]):not([data-gooey-tab]):not([role="tab"]) { min-height: var(--tap-sm); }
-.studio-root button.h-\[28px\]:not([data-gooey-item]):not([data-gooey-tab]):not([role="tab"]) { min-height: var(--tap-md); }
 
-/* 触屏/窄窗下限：移动端与触控平板禁用 zoom 防止坐标系偏移，提升触控热区并防止 iOS 聚焦放大 */
+/* 触屏/窄窗下限：移动端与触控平板禁用 zoom 防止坐标系偏移 */
 @media (max-width: 960px) {
   .studio-root .ui-scale-chrome { max-width: 100%; }
 }
@@ -177,20 +172,6 @@ html.dark .glass-panel {
 @media (max-width: 679px), (pointer: coarse) {
   .studio-root .ui-scale-chrome {
     zoom: 1;
-  }
-}
-
-@media (pointer: coarse) {
-  .studio-root {
-    --tap-sm: 40px;
-    --tap-md: 44px;
-  }
-  .studio-root textarea,
-  .studio-root input[type='text'],
-  .studio-root input[type='search'],
-  .studio-root input[type='url'],
-  .studio-root input[type='password'] {
-    font-size: 16px;
   }
 }
 
