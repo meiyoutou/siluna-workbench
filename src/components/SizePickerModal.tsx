@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { formatDpiLabel, normalizeImageDpi, PRESET_DPI_OPTIONS, type ImageDpiValue } from '../lib/imageDpi'
 import { calculateImageSize, formatCompactSizeLabel, normalizeCodexCliImageSize, normalizeImageSize, parseRatio, type SizeTier } from '../lib/size'
 import { useCloseOnEscape } from '../hooks/useCloseOnEscape'
 import { useGooeyTabIndicator } from '../hooks/useMotionEffects'
@@ -22,8 +23,10 @@ const RATIOS = [
 
 interface Props {
   currentSize: string
+  currentDpi?: ImageDpiValue
   onSelect: (size: string) => void
-  onSelectRatioOrSize?: (info: { size: string; ratioLabel: string }) => void
+  onSelectDpi?: (dpi: ImageDpiValue) => void
+  onSelectRatioOrSize?: (info: { size: string; ratioLabel: string; dpi: ImageDpiValue }) => void
   onClose: () => void
   allowAuto?: boolean
   codexCli?: boolean
@@ -61,7 +64,16 @@ function findPresetForSize(size: string) {
   return null
 }
 
-export default function SizePickerModal({ currentSize, onSelect, onSelectRatioOrSize, onClose, allowAuto = true, codexCli = false }: Props) {
+export default function SizePickerModal({
+  currentSize,
+  currentDpi = 'auto',
+  onSelect,
+  onSelectDpi,
+  onSelectRatioOrSize,
+  onClose,
+  allowAuto = true,
+  codexCli = false,
+}: Props) {
   usePreventBackgroundScroll(true)
   useCloseOnEscape(true, onClose)
 
@@ -123,6 +135,26 @@ export default function SizePickerModal({ currentSize, onSelect, onSelectRatioOr
   // Resolution mode state
   const [customW, setCustomW] = useState(currentParsedSize?.width ?? '1024')
   const [customH, setCustomH] = useState(currentParsedSize?.height ?? '1024')
+
+  // DPI resolution state (default 'auto')
+  const normalizedInitialDpi = normalizeImageDpi(currentDpi)
+  const isInitialPresetDpi = PRESET_DPI_OPTIONS.some((opt) => opt.value === normalizedInitialDpi)
+  const [dpiOption, setDpiOption] = useState<'auto' | number | 'custom'>(() =>
+    isInitialPresetDpi ? normalizedInitialDpi : 'custom',
+  )
+  const [customDpiInput, setCustomDpiInput] = useState<string>(() =>
+    typeof normalizedInitialDpi === 'number' && !isInitialPresetDpi ? String(normalizedInitialDpi) : '300',
+  )
+
+  const previewDpi = useMemo<ImageDpiValue>(() => {
+    if (dpiOption === 'auto') return 'auto'
+    if (dpiOption === 'custom') {
+      const parsed = Number.parseInt(customDpiInput.trim(), 10)
+      if (!Number.isFinite(parsed) || parsed <= 0) return 'auto'
+      return Math.max(10, Math.min(2400, Math.round(parsed)))
+    }
+    return dpiOption
+  }, [dpiOption, customDpiInput])
 
   const [hintVisible, setHintVisible] = useState(false)
   const hintTimerRef = useRef<number | null>(null)
@@ -205,7 +237,8 @@ export default function SizePickerModal({ currentSize, onSelect, onSelectRatioOr
         : mode === 'ratio'
           ? `${tier} ${activeRatio}`
           : formatCompactSizeLabel(previewSize)
-    onSelectRatioOrSize?.({ size: previewSize, ratioLabel })
+    onSelectDpi?.(previewDpi)
+    onSelectRatioOrSize?.({ size: previewSize, ratioLabel, dpi: previewDpi })
     onSelect(previewSize)
     onClose()
   }
@@ -232,7 +265,9 @@ export default function SizePickerModal({ currentSize, onSelect, onSelectRatioOr
         <div className="mb-5 flex items-start justify-between gap-4">
           <div>
             <h3 className="text-base font-semibold text-gray-800 dark:text-gray-100">设置图像尺寸</h3>
-            <p className="mt-1 text-body-sm text-gray-400 dark:text-gray-500">当前：{formatCompactSizeLabel(currentSize)}</p>
+            <p className="mt-1 text-body-sm text-gray-400 dark:text-gray-500">
+              当前：{formatCompactSizeLabel(currentSize)} · {formatDpiLabel(currentDpi)}
+            </p>
           </div>
           <button
             onClick={onClose}
@@ -282,20 +317,16 @@ export default function SizePickerModal({ currentSize, onSelect, onSelectRatioOr
 
           <div className="h-[380px] max-h-[55vh] overflow-y-auto no-scrollbar pr-1 -mr-1 pb-2">
             {mode === 'auto' && (
-              <div className="flex h-full animate-fade-in items-center justify-center pt-8 pb-4 text-center">
-                <div>
-                  <div className="mb-4 inline-flex h-16 w-16 items-center justify-center rounded-full bg-blue-50 text-blue-500 dark:bg-blue-500/10">
-                    <svg className="h-8 w-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
-                    </svg>
-                  </div>
-                  <h4 className="text-body font-medium text-gray-800 dark:text-gray-200">自动尺寸</h4>
-                  <p className="mt-2 text-body-sm text-gray-400 leading-relaxed dark:text-gray-500">
-                    不向模型传递具体的分辨率参数
-                    <br />
-                    由模型自己决定生成尺寸
-                  </p>
+              <div className="flex flex-col items-center justify-center py-6 text-center animate-fade-in">
+                <div className="mb-3 inline-flex h-14 w-14 items-center justify-center rounded-full bg-blue-50 text-blue-500 dark:bg-blue-500/10">
+                  <svg className="h-7 w-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
+                  </svg>
                 </div>
+                <h4 className="text-body font-medium text-gray-800 dark:text-gray-200">自动尺寸</h4>
+                <p className="mt-1.5 text-body-sm text-gray-400 leading-relaxed dark:text-gray-500">
+                  不向模型传递具体的像素宽高参数，由模型自动决定生成尺寸
+                </p>
               </div>
             )}
 
@@ -451,6 +482,49 @@ export default function SizePickerModal({ currentSize, onSelect, onSelectRatioOr
                 </div>
               </div>
             )}
+
+            <section className="mt-5 border-t border-black/[0.06] pt-4 dark:border-white/[0.08]">
+              <div className="mb-2 flex items-center justify-between">
+                <span className="text-body-sm font-medium text-gray-400 dark:text-gray-500">图像分辨率 (DPI)</span>
+                <span className="text-caption text-gray-400 dark:text-gray-500">单位：DPI · 默认自动</span>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {PRESET_DPI_OPTIONS.map((item) => (
+                  <button
+                    key={String(item.value)}
+                    type="button"
+                    className={`${buttonClass(dpiOption === item.value)} flex flex-col items-center justify-center py-2`}
+                    onClick={() => setDpiOption(item.value)}
+                  >
+                    <span className="text-body-sm font-medium">{item.label}</span>
+                    <span className="mt-0.5 text-[10px] opacity-65">{item.hint}</span>
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  className={`${buttonClass(dpiOption === 'custom')} col-span-3 py-2 text-body-sm`}
+                  onClick={() => setDpiOption('custom')}
+                >
+                  自定义分辨率 (DPI)
+                </button>
+              </div>
+              {dpiOption === 'custom' && (
+                <div className="mt-2.5 flex items-center gap-2 animate-fade-in">
+                  <input
+                    type="number"
+                    min={10}
+                    max={2400}
+                    value={customDpiInput}
+                    onChange={(e) => setCustomDpiInput(e.target.value)}
+                    placeholder="例如 300"
+                    className="flex-1 rounded-xl border border-transparent bg-black/[0.04] px-3 py-2 text-body text-gray-700 outline-none transition focus:border-blue-300 dark:bg-white/[0.06] dark:text-gray-200 dark:focus:border-blue-500/50"
+                  />
+                  <span className="rounded-lg bg-black/[0.04] px-2.5 py-2 font-mono text-body-sm text-gray-500 dark:bg-white/[0.06] dark:text-gray-400">
+                    DPI
+                  </span>
+                </div>
+              )}
+            </section>
           </div>
 
           <div className="rounded-2xl bg-gray-50 px-4 py-3 dark:bg-white/[0.03]">
@@ -458,9 +532,9 @@ export default function SizePickerModal({ currentSize, onSelect, onSelectRatioOr
             <div className="mt-1 flex items-center gap-2">
               <span className="font-mono text-lg font-semibold text-gray-800 dark:text-gray-100">
                 {previewSize === 'auto'
-                  ? '自动'
+                  ? `自动 · ${formatDpiLabel(previewDpi)}`
                   : previewSize
-                    ? `${formatCompactSizeLabel(previewSize)} · ${previewSize}`
+                    ? `${formatCompactSizeLabel(previewSize)} · ${previewSize} · ${formatDpiLabel(previewDpi)}`
                     : '尺寸无效'}
               </span>
               {isClamped && (

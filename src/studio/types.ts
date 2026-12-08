@@ -10,6 +10,8 @@ export interface GenerationParams {
   transparent: boolean;
   compression?: number | null;
   filter: 'auto' | 'standard' | 'strict';
+  /** 图像分辨率密度（单位 DPI，默认 'auto' 自动） */
+  dpi?: 'auto' | number;
   /** 是否开启子任务单图锁定模式（并发为第 i 个子请求注入单图锁定指令） */
   subtaskLock?: boolean;
   sampler?: string;

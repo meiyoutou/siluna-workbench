@@ -1,17 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
-import { stopBatchPrompts, submitTask, updateTaskInStore, useStore, withInputPending } from '../store'
+import { addImageFromUrl, stopBatchPrompts, submitTask, updateTaskInStore, useStore, withInputPending } from '../store'
 import { deleteTask, deleteTasks, editTaskOutputs, retryTaskAction, reuseTaskConfig } from '../lib/taskActions'
 import { useCanvasTasks } from '../hooks/useCanvasTasks'
 import { useCloseOnEscape } from '../hooks/useCloseOnEscape'
 import { useViewportLayout } from '../hooks/useViewportLayout'
 import { isMobile, isTauri, isTouchDevice } from '../lib/platform'
-import { getAppIconPreset, renderAppIconPngBytes, syncAndroidLauncherIcon } from '../lib/appIcons'
+import { getAndroidSavedAppIcon, getAppIconPreset, normalizeAppIconId, renderAppIconPngBytes, syncAndroidTaskIcon } from '../lib/appIcons'
 import { getActiveApiProfile, resolveApiProfileModel, splitModelList } from '../lib/apiProfiles'
 import { ensureImageCached } from '../lib/imageCache'
 import { formatCompactSizeLabel } from '../lib/size'
 import { addInputImageFile, ensureInputImageOnCanvas } from '../lib/canvasImageInput'
-import { normalizeDeepLinkDimension, normalizeDeepLinkQuality, parseGenerateDeepLink, type GenerateDeepLinkPayload } from '../lib/importLink'
+import { formatPromptAsStructuredJson, normalizeDeepLinkDimension, normalizeDeepLinkQuality, parseGenerateDeepLink, type GenerateDeepLinkPayload } from '../lib/importLink'
 import { takePendingGenerateDeepLink } from '../hooks/useImportLinks'
 import { getDownloadErrorMessage, withSaveLocation } from '../lib/downloadImages'
 import { downloadTasksImages } from '../lib/taskExport'
@@ -622,8 +623,21 @@ export default function StudioShell() {
           ...(resolvedDimension ? { dimension: resolvedDimension } : {}),
           ...(resolvedQuality ? { quality: resolvedQuality } : {}),
           ...(parsedLink.model ? { model: parsedLink.model } : {}),
+          ...(parsedLink.count ? { count: parsedLink.count } : {}),
+          ...(parsedLink.format ? { format: parsedLink.format } : {}),
+          ...(typeof parsedLink.transparent === 'boolean' ? { transparent: parsedLink.transparent } : {}),
+          ...(parsedLink.dpi !== undefined ? { dpi: parsedLink.dpi } : {}),
         }
       : rawNextParams
+    if (parsedLink?.images?.length) {
+      for (const imgUrl of parsedLink.images) {
+        try {
+          await addImageFromUrl(imgUrl)
+        } catch (err) {
+          console.warn('[siluna] failed to load deep-link reference image:', imgUrl, err)
+        }
+      }
+    }
     const wsState = useWorkspaceStore.getState()
     let targetCanvas = activeCanvas
     let targetProjectId = activeProject?.id
@@ -690,6 +704,19 @@ export default function StudioShell() {
     }
     setSubmitting(true)
     try {
+      const latestState = useStore.getState()
+      const shouldSendAsJson =
+        latestState.settings.sendPromptAsJson !== false &&
+        !(/\n\s*\n/.test(finalPrompt))
+      const apiPromptOverride = shouldSendAsJson
+        ? formatPromptAsStructuredJson(finalPrompt, {
+            referenceCount: latestState.inputImages.length,
+            size: nextParams.dimension,
+            quality: nextParams.quality,
+            dpi: nextParams.dpi,
+            transparent: nextParams.transparent,
+          })
+        : undefined
       const canvas = useWorkspaceStore.getState().canvases.find((item) => item.id === targetCanvas?.id)
       const pending = submitTask({
         projectId: targetProjectId,
@@ -697,6 +724,7 @@ export default function StudioShell() {
         viewport: canvas?.viewport,
         anchorTaskId: selectedCanvasTaskId ?? undefined,
         promptOverride: finalPrompt,
+        apiPromptOverride,
         skillContext,
         localExportFormat: nextParams.format === 'GIF' ? 'gif' : nextParams.format === 'SVG' ? 'svg' : undefined,
         onBeforePlaceTasks: async (images, targetCanvasId) => {
@@ -779,17 +807,39 @@ export default function StudioShell() {
         ...(resolvedDimension ? { dimension: resolvedDimension } : {}),
         ...(resolvedQuality ? { quality: resolvedQuality } : {}),
         ...(payload.model ? { model: payload.model } : {}),
+        ...(payload.count ? { count: payload.count } : {}),
+        ...(payload.format ? { format: payload.format } : {}),
+        ...(typeof payload.transparent === 'boolean' ? { transparent: payload.transparent } : {}),
+        ...(payload.dpi !== undefined ? { dpi: payload.dpi } : {}),
       }
       handleParamsChange(nextParams)
       const currentSettings = useStore.getState().settings
       const profile = getActiveApiProfile(currentSettings)
       const shouldAutoSubmit = Boolean(payload.auto || currentSettings.aiLinkAutoSubmit)
-      if (shouldAutoSubmit && Boolean(profile.apiKey?.trim())) {
-        showToast('已从外部 AI 联动发起生图', 'success')
-        void handleGenerateRef.current(payload.prompt, nextParams)
-      } else {
-        showToast('已从外部 AI 载入提示词', 'success')
+
+      const runAfterImages = async () => {
+        if (payload.images?.length) {
+          let loadedCount = 0
+          for (const imgUrl of payload.images) {
+            try {
+              await addImageFromUrl(imgUrl)
+              loadedCount += 1
+            } catch (err) {
+              console.warn('[siluna] failed to load deep-link reference image:', imgUrl, err)
+            }
+          }
+          if (loadedCount > 0 && !shouldAutoSubmit) {
+            showToast(`已从外部 AI 载入提示词与 ${loadedCount} 张参考图`, 'success')
+          }
+        }
+        if (shouldAutoSubmit && Boolean(profile.apiKey?.trim())) {
+          showToast('已从外部 AI 联动发起生图', 'success')
+          void handleGenerateRef.current(payload.prompt, nextParams)
+        } else if (!payload.images?.length) {
+          showToast('已从外部 AI 载入提示词', 'success')
+        }
       }
+      void runAfterImages()
     }
 
     const pending = takePendingGenerateDeepLink()
@@ -1070,6 +1120,29 @@ export default function StudioShell() {
   }, [])
 
   useEffect(() => {
+    const applySavedNativeIcon = () => {
+      const savedAndroidIcon = getAndroidSavedAppIcon()
+      let fallbackLocalIcon: string | null = null
+      try {
+        fallbackLocalIcon = localStorage.getItem('siluna_active_app_icon_v1')
+      } catch {
+        // ignore
+      }
+      const preferred = savedAndroidIcon || (fallbackLocalIcon ? normalizeAppIconId(fallbackLocalIcon) : null)
+      if (preferred && preferred !== useStore.getState().settings.appIcon) {
+        useStore.getState().setSettings({ appIcon: preferred })
+      }
+    }
+    applySavedNativeIcon()
+    const unsub = useStore.persist?.onFinishHydration?.(() => {
+      applySavedNativeIcon()
+    })
+    return () => {
+      if (typeof unsub === 'function') unsub()
+    }
+  }, [])
+
+  useEffect(() => {
     const iconLinks = document.head.querySelectorAll<HTMLLinkElement>('link[rel="icon"]')
     iconLinks.forEach((link) => {
       if (link.type === 'image/svg+xml' && appIconPreset.svgSrc) {
@@ -1078,17 +1151,23 @@ export default function StudioShell() {
         link.href = appIconPreset.src
       }
     })
+    const transparentBg = Boolean(settings.appIconTransparentBg)
     if (isTauri && !isMobile) {
-      void renderAppIconPngBytes(appIconPreset)
+      void renderAppIconPngBytes(appIconPreset, 256, { transparentBg })
         .then((bytes) => {
           if (bytes) {
             void getCurrentWindow().setIcon(bytes).catch(() => {})
+            void invoke('set_desktop_app_icon', {
+              pngBytes: Array.from(bytes),
+              iconId: appIconPreset.id,
+            }).catch(() => {})
           }
         })
         .catch(() => {})
+    } else {
+      void syncAndroidTaskIcon(appIconPreset.id, { transparentBg })
     }
-    void syncAndroidLauncherIcon(appIconPreset.id, { exitAndRefresh: false })
-  }, [appIconPreset])
+  }, [appIconPreset, settings.appIconTransparentBg])
 
   const [shellCustomBgUrl, setShellCustomBgUrl] = useState<string | null>(() => readCustomHomeBgDataUrl())
   const [shellCustomBgTone, setShellCustomBgTone] = useState<'light' | 'dark'>(() => readActiveCustomHomeBg()?.tone ?? 'dark')
@@ -1306,15 +1385,48 @@ export default function StudioShell() {
                         <path d="M2.5 5h13M2.5 9h13M2.5 13h9" />
                       </svg>
                     </button>
-                    <div className="flex h-7 w-7 shrink-0 items-center justify-center" aria-hidden="true">
-                      <AppLogo size={20} className="h-5 w-5" />
-                    </div>
                     {activeCanvas && !isFavoritesCanvas(activeCanvas.id) && (
                       <button
                         type="button"
                         data-mobile-canvas-capsule
-                        onClick={() => setMobileCanvasSheetOpen(true)}
-                        className="flex min-w-0 max-w-[92px] items-center gap-1 rounded-full border border-black/[0.08] bg-black/[0.03] px-2.5 py-1 text-[12px] font-medium text-slate-800 dark:border-white/[0.1] dark:bg-white/[0.06] dark:text-slate-100"
+                        onPointerDown={(event) => {
+                          clearMobileCanvasLongPress()
+                          mobileCanvasLongPressRef.current.triggered = false
+                          if (event.button !== 0 && event.pointerType === 'mouse') return
+                          const { clientX, clientY } = event
+                          mobileCanvasLongPressRef.current.startX = clientX
+                          mobileCanvasLongPressRef.current.startY = clientY
+                          mobileCanvasLongPressRef.current.timer = window.setTimeout(() => {
+                            mobileCanvasLongPressRef.current.timer = null
+                            mobileCanvasLongPressRef.current.triggered = true
+                            setMobileCanvasSheetOpen(true)
+                            setMobileCanvasMenu({ x: clientX, y: Math.max(120, clientY + 16), canvasId: activeCanvas.id, name: activeCanvas.name })
+                          }, 420)
+                        }}
+                        onPointerMove={(event) => {
+                          if (mobileCanvasLongPressRef.current.timer === null) return
+                          if (Math.hypot(event.clientX - mobileCanvasLongPressRef.current.startX, event.clientY - mobileCanvasLongPressRef.current.startY) > 8) {
+                            clearMobileCanvasLongPress()
+                          }
+                        }}
+                        onPointerUp={clearMobileCanvasLongPress}
+                        onPointerCancel={clearMobileCanvasLongPress}
+                        onContextMenu={(event) => {
+                          event.preventDefault()
+                          event.stopPropagation()
+                          clearMobileCanvasLongPress()
+                          setMobileCanvasSheetOpen(true)
+                          setMobileCanvasMenu({ x: event.clientX, y: Math.max(120, event.clientY + 12), canvasId: activeCanvas.id, name: activeCanvas.name })
+                        }}
+                        onClick={() => {
+                          if (mobileCanvasLongPressRef.current.triggered) {
+                            mobileCanvasLongPressRef.current.triggered = false
+                            return
+                          }
+                          setMobileCanvasSheetOpen(true)
+                        }}
+                        className="select-none flex min-w-0 max-w-[116px] items-center gap-1 rounded-full border border-black/[0.08] bg-black/[0.03] px-2.5 py-1 text-[12px] font-medium text-slate-800 dark:border-white/[0.1] dark:bg-white/[0.06] dark:text-slate-100"
+                        title="点击切换画布，长按或右键可重命名/复制/删除"
                         aria-label="切换画布"
                       >
                         <span className="truncate">{activeCanvas.name}</span>
@@ -1907,7 +2019,7 @@ export default function StudioShell() {
                         onPointerDown={(event) => {
                           clearMobileCanvasLongPress()
                           mobileCanvasLongPressRef.current.triggered = false
-                          if (event.pointerType !== 'touch') return
+                          if (event.button !== 0 && event.pointerType === 'mouse') return
                           const { clientX, clientY } = event
                           mobileCanvasLongPressRef.current.startX = clientX
                           mobileCanvasLongPressRef.current.startY = clientY
@@ -1915,7 +2027,7 @@ export default function StudioShell() {
                             mobileCanvasLongPressRef.current.timer = null
                             mobileCanvasLongPressRef.current.triggered = true
                             setMobileCanvasMenu({ x: clientX, y: clientY, canvasId: canvas.id, name: canvas.name })
-                          }, 450)
+                          }, 420)
                         }}
                         onPointerMove={(event) => {
                           if (mobileCanvasLongPressRef.current.timer === null) return
@@ -1931,7 +2043,7 @@ export default function StudioShell() {
                           clearMobileCanvasLongPress()
                           setMobileCanvasMenu({ x: event.clientX, y: event.clientY, canvasId: canvas.id, name: canvas.name })
                         }}
-                        className={`flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl px-3.5 py-2 text-[13px] transition ${
+                        className={`select-none flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl px-3.5 py-2 text-[13px] transition ${
                           isCurrent
                             ? 'bg-slate-900 font-medium text-white dark:bg-white dark:text-slate-900'
                             : 'bg-black/[0.03] text-slate-700 hover:bg-black/[0.06] dark:bg-white/[0.05] dark:text-slate-200'
@@ -1947,11 +2059,36 @@ export default function StudioShell() {
                             void switchCanvas(canvas.id)
                             setMobileCanvasSheetOpen(false)
                           }}
-                          className="min-w-0 flex-1 truncate text-left"
+                          className="select-none min-w-0 flex-1 truncate text-left"
                         >
                           {canvas.name}
                         </button>
-                        {isCurrent && <span className="shrink-0 text-[11px] opacity-75">当前</span>}
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          {isCurrent && <span className="shrink-0 text-[11px] opacity-75">当前</span>}
+                          <button
+                            type="button"
+                            data-mobile-canvas-more={canvas.id}
+                            aria-label={`管理画布 ${canvas.name}`}
+                            title="重命名 / 复制 / 删除"
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              const rect = event.currentTarget.getBoundingClientRect()
+                              setMobileCanvasMenu({
+                                x: rect.left,
+                                y: rect.bottom + 4,
+                                canvasId: canvas.id,
+                                name: canvas.name,
+                              })
+                            }}
+                            className={`flex h-7 w-7 items-center justify-center rounded-lg text-[14px] leading-none transition ${
+                              isCurrent
+                                ? 'text-white/80 hover:bg-white/15 dark:text-slate-900/80 dark:hover:bg-black/10'
+                                : 'text-slate-400 hover:bg-black/[0.06] hover:text-slate-700 dark:hover:bg-white/[0.1] dark:hover:text-white'
+                            }`}
+                          >
+                            ⋯
+                          </button>
+                        </div>
                       </div>
                     )
                   })}

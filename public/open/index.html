@@ -200,12 +200,46 @@
           });
         }
       }
-      var prompt = (params.get('prompt') || '').trim();
-      var size = (params.get('size') || params.get('ratio') || '1024x1024').trim();
+      var prompt = (params.get('prompt') || params.get('json') || params.get('payload') || '').trim();
+      var size = (params.get('size') || params.get('ratio') || '').trim();
       var model = (params.get('model') || '').trim();
       var quality = (params.get('quality') || '').trim();
+      var dpi = (params.get('dpi') || '').trim();
+      var count = (params.get('count') || params.get('n') || '').trim();
+      var format = (params.get('format') || '').trim();
+      var transparent = (params.get('transparent') || '').trim();
+      var imagesList = []
+        .concat(params.getAll('image'), params.getAll('images'), params.getAll('ref'), params.getAll('refs'))
+        .filter(Boolean);
       var rawAuto = (params.get('auto') || params.get('submit') || '0').trim().toLowerCase();
       var isDefaultAuto = rawAuto === '1' || rawAuto === 'true' || rawAuto === 'yes';
+
+      var displayPrompt = prompt;
+      var isJsonPayload = false;
+      if (prompt.charAt(0) === '{' && prompt.charAt(prompt.length - 1) === '}') {
+        try {
+          var parsedJson = JSON.parse(prompt);
+          if (parsedJson && typeof parsedJson === 'object' && !Array.isArray(parsedJson)) {
+            isJsonPayload = true;
+            if (!size && (parsedJson.size || parsedJson.ratio || parsedJson.aspect_ratio)) {
+              size = String(parsedJson.size || parsedJson.ratio || parsedJson.aspect_ratio);
+            }
+            if (!quality && parsedJson.quality) quality = String(parsedJson.quality);
+            if (!model && parsedJson.model) model = String(parsedJson.model);
+            if (!dpi && parsedJson.dpi) dpi = String(parsedJson.dpi);
+            var parts = [];
+            var skipKeys = { size: 1, ratio: 1, aspect_ratio: 1, quality: 1, model: 1, count: 1, n: 1, format: 1, transparent: 1, dpi: 1, image: 1, images: 1, ref: 1, refs: 1, auto: 1, submit: 1, task: 1 };
+            Object.keys(parsedJson).forEach(function (k) {
+              if (skipKeys[k.toLowerCase()]) return;
+              var v = parsedJson[k];
+              if (typeof v === 'string' && v.trim()) parts.push(v.trim());
+              else if (Array.isArray(v)) parts.push(v.filter(Boolean).join('，'));
+            });
+            if (parts.length > 0) displayPrompt = parts.join('，');
+          }
+        } catch (e) {}
+      }
+      if (!size) size = '1024x1024';
 
       var buildUrls = function (forceAuto) {
         var query = new URLSearchParams();
@@ -213,6 +247,13 @@
         if (size) query.set('size', size);
         if (model) query.set('model', model);
         if (quality) query.set('quality', quality);
+        if (dpi) query.set('dpi', dpi);
+        if (count) query.set('count', count);
+        if (format) query.set('format', format);
+        if (transparent) query.set('transparent', transparent);
+        imagesList.forEach(function (imgUrl) {
+          query.append('images', imgUrl);
+        });
         query.set('auto', forceAuto ? '1' : '0');
         var qs = query.toString();
         var useHash = qs.length > 4000;
@@ -250,7 +291,7 @@
       openAutoBtn.setAttribute('href', autoUrls.deepLink);
       openWebBtn.setAttribute('href', buildUrls(isDefaultAuto).webWorkbenchUrl);
 
-      promptBox.textContent = prompt || '（未检测到 prompt 参数，请检查链接）';
+      promptBox.textContent = displayPrompt || '（未检测到 prompt 参数，请检查链接）';
 
       var addBadge = function (text) {
         var span = document.createElement('span');
@@ -258,9 +299,12 @@
         span.textContent = text;
         metaRow.appendChild(span);
       };
+      if (isJsonPayload) addBadge('JSON 结构化指令 → 自然语言展示');
       if (size) addBadge('尺寸 ' + size);
+      if (dpi) addBadge('分辨率 ' + dpi + (String(dpi).toUpperCase().indexOf('DPI') === -1 ? ' DPI' : ''));
       if (quality) addBadge('质量 ' + quality);
       if (model) addBadge('模型 ' + model);
+      if (imagesList.length > 0) addBadge('参考图 ×' + imagesList.length);
       addBadge(isDefaultAuto ? '自动开始生图' : '默认仅填入输入框');
 
       var copyDeepLink = function (silent, forceAuto) {
@@ -319,9 +363,11 @@
         statusText.className = 'status ok';
         statusText.textContent = '✅ 已同时复制生图指令！若内置浏览器拦截跳转，直接切换到「月帛」App 即可自动填入';
         tryHiddenIframeLaunch(urls.deepLink);
-        try {
-          window.location.href = urls.deepLink;
-        } catch (e) {}
+        if (!isInAppWebView) {
+          try {
+            window.location.href = urls.deepLink;
+          } catch (e) {}
+        }
       };
 
       openBtn.addEventListener('click', function (e) {

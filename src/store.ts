@@ -63,6 +63,7 @@ import { getFalErrorMessage, getFalQueuedImageResult } from './lib/falAiImageApi
 import { CustomPollDeadlineError, getCustomQueuedImageResult } from './lib/openaiCompatibleImageApi'
 import { validateMaskMatchesImage } from './lib/canvasImage'
 import { getCanvasInsertPosition, getCanvasNodeRects } from './lib/canvasNodes'
+import { injectDataUrlDpi } from './lib/imageDpi'
 import { orderInputImagesForMask } from './lib/mask'
 import { getChangedParams, normalizeParamsForSettings } from './lib/paramCompatibility'
 import { useCanvasViewStore } from './lib/canvasViewStore'
@@ -2370,6 +2371,8 @@ export interface SubmitTaskOptions {
   input?: SubmitInput
   /** 合并技能后的最终提示词；不传时用输入框内容 */
   promptOverride?: string
+  /** 发送给生图 API 的结构化提示词覆盖（UI 卡片与输入框仍保留 promptOverride 自然语言） */
+  apiPromptOverride?: string
   /** 能力技能上下文；task.prompt 保存已合并文本 */
   skillContext?: TaskSkillContext
   projectId?: string
@@ -2598,6 +2601,7 @@ export async function submitTask(options: SubmitTaskOptions = {}): Promise<strin
     const task: TaskRecord = {
       id: genId(),
       prompt: taskPrompt,
+      ...(options.apiPromptOverride && !batchId ? { apiPrompt: options.apiPromptOverride } : {}),
       skillContext: options.skillContext,
       params: taskParams,
       ...(options.localExportFormat ? { localExportFormat: options.localExportFormat } : {}),
@@ -3087,6 +3091,10 @@ async function storeTaskOutputImages(task: TaskRecord, images: string[]) {
           transparentOriginalImageIds.push('')
           continue
         }
+      }
+
+      if (typeof task.params.dpi === 'number' && task.params.dpi > 0) {
+        outputDataUrl = injectDataUrlDpi(outputDataUrl, task.params.dpi)
       }
 
       const stored = await storeImageWithSize(outputDataUrl, 'generated')
@@ -4840,9 +4848,10 @@ async function executeTask(taskId: string) {
       if (!maskDataUrl) throw new Error('遮罩图片已不存在')
     }
 
+    const baseRequestPrompt = task.apiPrompt || task.prompt
     const requestPrompt = task.transparentOutput && task.transparentPrompt
       ? task.transparentPrompt
-      : task.prompt
+      : baseRequestPrompt
 
     const result = await callImageApi({
       settings: requestSettings,
@@ -7164,6 +7173,12 @@ export async function createInputImageFromFile(file: File): Promise<InputImage |
 /** 添加图片到输入（右键菜单、添加链接）—— 支持 data/blob/http URL */
 export async function addImageFromUrl(src: string): Promise<void> {
   await withInputPending(async () => {
+    if (/^data:image\/[a-zA-Z0-9.+-]+;base64,/i.test(src)) {
+      const id = await storeImage(src, 'upload')
+      cacheImage(id, src)
+      useStore.getState().addInputImage({ id, dataUrl: src })
+      return
+    }
     const res = await apiFetch(src)
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     const blob = await res.blob()

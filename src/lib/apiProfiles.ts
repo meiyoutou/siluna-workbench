@@ -822,6 +822,8 @@ export function normalizeSettings(input: Partial<AppSettings> | unknown): AppSet
     studioShellEnabled: typeof record.studioShellEnabled === 'boolean' ? record.studioShellEnabled : true,
     customAppName: typeof record.customAppName === 'string' ? record.customAppName.slice(0, 32) : undefined,
     appIcon: normalizeAppIconId(record.appIcon),
+    appIconTransparentBg: typeof record.appIconTransparentBg === 'boolean' ? record.appIconTransparentBg : false,
+    sendPromptAsJson: typeof record.sendPromptAsJson === 'boolean' ? record.sendPromptAsJson : true,
     homeBgPreset: normalizeHomeBgPreset(record.homeBgPreset),
     homeBgBlur: normalizeHomeBgBlur(record.homeBgBlur),
     homeBgTransparentBars: typeof record.homeBgTransparentBars === 'boolean' ? record.homeBgTransparentBars : false,

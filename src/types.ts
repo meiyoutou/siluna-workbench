@@ -203,6 +203,10 @@ export interface AppSettings {
   customAppName?: string
   /** 自定义软件品牌图标（默认古印朱砂红 'cinnabar'，支持水墨四色与历史图标切换） */
   appIcon?: AppIconId
+  /** 软件图标是否使用透明背景（默认 false；开启后不绘制衬底框） */
+  appIconTransparentBg?: boolean
+  /** 发送生图请求时是否自动将提示词包装为高遵循度结构化 JSON（默认 true，专为 GPT-image 2.6 等多模态模型优化） */
+  sendPromptAsJson?: boolean
   /** 首页背景预设（默认 'default'，支持内置水墨/极光/星云预设或上传自定义背景） */
   homeBgPreset?: HomeBgPresetId
   /** 首页毛玻璃模糊程度（0~40px，默认 16px） */
@@ -235,6 +239,8 @@ export interface TaskParams {
   moderation: 'auto' | 'low'
   n: number
   transparent_output: boolean
+  /** 图像分辨率密度（单位 DPI，默认 'auto' 自动） */
+  dpi?: 'auto' | number
   /** 是否启用按并发子任务逐张锁定参考图（一图一输出，注入单图锁定指令） */
   subtask_lock?: boolean
 }
@@ -247,6 +253,7 @@ export const DEFAULT_PARAMS: TaskParams = {
   moderation: 'auto',
   n: 1,
   transparent_output: false,
+  dpi: 'auto',
   subtask_lock: false,
 }
 
@@ -470,6 +477,8 @@ export interface TaskCanvasMeta {
 export interface TaskRecord {
   id: string
   prompt: string
+  /** 发送给底层生图接口的结构化提示词（如自动转为结构化 JSON 时保留 UI 自然语言在 prompt，实际请求使用 apiPrompt） */
+  apiPrompt?: string
   /** 使用能力技能时的原始上下文；prompt 保存合并后的最终文本 */
   skillContext?: TaskSkillContext
   params: TaskParams

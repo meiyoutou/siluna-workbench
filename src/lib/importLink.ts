@@ -40,10 +40,19 @@ export const DEEP_LINK_PROTOCOL = 'siluna-workbench:'
 export const SHORT_DEEP_LINK_PROTOCOL = 'siluna:'
 
 export interface GenerateDeepLinkPayload {
+  /** 展示在输入框里的自然语言提示词（当外部 AI 传入 JSON 时已自动合成自然语言） */
   prompt: string
+  /** 若外部 AI 传入的是 JSON 结构，保留原始 JSON 文本供发送或调试 */
+  rawJsonPrompt?: string
   size?: string
   model?: string
   quality?: string
+  count?: number
+  format?: 'PNG' | 'WebP' | 'JPEG' | 'GIF' | 'SVG'
+  transparent?: boolean
+  dpi?: 'auto' | number
+  /** 外部唤醒链接附带的参考图 URL 或 data URL 列表 */
+  images?: string[]
   auto?: boolean
 }
 
@@ -75,6 +84,508 @@ export function normalizeDeepLinkQuality(quality?: string): 'auto' | 'low' | 'me
   return undefined
 }
 
+const CONTROL_JSON_KEYS = new Set([
+  'size',
+  'ratio',
+  'aspect_ratio',
+  'aspectratio',
+  'dimension',
+  '尺寸',
+  '比例',
+  '画幅',
+  'quality',
+  '画质',
+  '质量',
+  'model',
+  '模型',
+  'count',
+  'n',
+  'num_images',
+  '数量',
+  '张数',
+  'format',
+  'output_format',
+  '格式',
+  'transparent',
+  'transparent_output',
+  '透明底',
+  'dpi',
+  'resolution_dpi',
+  '分辨率',
+  'image',
+  'images',
+  'ref',
+  'refs',
+  'ref_image',
+  'ref_images',
+  'reference_image',
+  'reference_images',
+  '参考图',
+  'auto',
+  'submit',
+  'task',
+  'version',
+])
+
+const NEGATIVE_JSON_KEYS = new Set([
+  'negative',
+  'negative_prompt',
+  'negativeprompt',
+  'avoid',
+  'exclude',
+  '负向',
+  '负向提示词',
+  '负向约束',
+  '避免',
+])
+
+const PRIORITY_VISUAL_KEYS = [
+  'natural_prompt',
+  'display_prompt',
+  'natural',
+  'summary',
+  'subject',
+  'main_subject',
+  'subject_and_scene',
+  '主体',
+  '画面主体',
+  '核心主体',
+  '核心描述',
+  'scene',
+  '场景',
+  '画面场景',
+  'prompt',
+  'description',
+  '描述',
+  'action',
+  'pose',
+  '动作',
+  '姿态',
+  'style',
+  'art_style',
+  'medium',
+  '风格',
+  '画风',
+  '艺术风格',
+  'composition',
+  'framing',
+  'camera',
+  'lens',
+  'angle',
+  'perspective',
+  '构图',
+  '镜头',
+  '视角',
+  '景别',
+  'lighting',
+  'light',
+  '光影',
+  '光线',
+  '布光',
+  'color',
+  'palette',
+  'color_palette',
+  '色彩',
+  '色调',
+  '配色',
+  'atmosphere',
+  'mood',
+  '氛围',
+  '情绪',
+  'background',
+  'environment',
+  'setting',
+  '背景',
+  '环境',
+  'details',
+  'detail',
+  'texture',
+  'material',
+  'elements',
+  '细节',
+  '材质',
+  '纹理',
+  'reference',
+  'reference_binding',
+  'reference_lock',
+  'consistency',
+  '参考绑定',
+  '参考一致性',
+]
+
+function flattenJsonVisualValue(val: unknown): string {
+  if (val === null || val === undefined || typeof val === 'boolean') return ''
+  if (typeof val === 'string') return val.trim()
+  if (typeof val === 'number') return Number.isFinite(val) ? String(val) : ''
+  if (Array.isArray(val)) {
+    return val
+      .map((item) => flattenJsonVisualValue(item))
+      .filter(Boolean)
+      .join('，')
+  }
+  if (typeof val === 'object') {
+    const obj = val as Record<string, unknown>
+    const parts: string[] = []
+    for (const [k, v] of Object.entries(obj)) {
+      if (CONTROL_JSON_KEYS.has(k.toLowerCase())) continue
+      const text = flattenJsonVisualValue(v)
+      if (!text) continue
+      // Only prefix non-generic subkeys when helpful
+      if (/^(description|text|value|prompt|summary|content|描述|内容)$/i.test(k)) {
+        parts.push(text)
+      } else {
+        parts.push(text)
+      }
+    }
+    return parts.join('，')
+  }
+  return ''
+}
+
+/**
+ * 尝试将外部 AI 传入的自由 JSON 提示词解析并合成为自然流畅的中文自然语言提示词，
+ * 同时提取 JSON 内嵌的尺寸、画质、模型、数量、透明底、DPI 与参考图 URL。
+ */
+export function parseFlexibleJsonPromptPayload(rawText: string): {
+  isJson: boolean
+  naturalPrompt: string
+  rawJsonPrompt?: string
+  extractedParams: Partial<Omit<GenerateDeepLinkPayload, 'prompt' | 'rawJsonPrompt'>>
+} {
+  const trimmed = rawText.trim()
+  // Strip optional markdown code fences ```json ... ```
+  const fencedMatch = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i)
+  const candidate = fencedMatch ? fencedMatch[1].trim() : trimmed
+
+  if (!candidate.startsWith('{') || !candidate.endsWith('}')) {
+    return { isJson: false, naturalPrompt: trimmed, extractedParams: {} }
+  }
+
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(candidate)
+  } catch {
+    return { isJson: false, naturalPrompt: trimmed, extractedParams: {} }
+  }
+
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { isJson: false, naturalPrompt: trimmed, extractedParams: {} }
+  }
+
+  const record = parsed as Record<string, unknown>
+  const extractedParams: Partial<Omit<GenerateDeepLinkPayload, 'prompt' | 'rawJsonPrompt'>> = {}
+
+  // Extract control parameters (case-insensitive)
+  const lowerMap = new Map<string, unknown>()
+  for (const [k, v] of Object.entries(record)) {
+    lowerMap.set(k.toLowerCase(), v)
+  }
+  // Also check nested specs / params / config object if AI grouped parameters
+  for (const nestedKey of ['params', 'parameters', 'settings', 'config', 'visual_specs', 'specs', '参数']) {
+    const nested = lowerMap.get(nestedKey)
+    if (nested && typeof nested === 'object' && !Array.isArray(nested)) {
+      for (const [nk, nv] of Object.entries(nested as Record<string, unknown>)) {
+        if (!lowerMap.has(nk.toLowerCase())) {
+          lowerMap.set(nk.toLowerCase(), nv)
+        }
+      }
+    }
+  }
+
+  const sizeVal =
+    lowerMap.get('size') ??
+    lowerMap.get('ratio') ??
+    lowerMap.get('aspect_ratio') ??
+    lowerMap.get('aspectratio') ??
+    lowerMap.get('dimension') ??
+    lowerMap.get('尺寸') ??
+    lowerMap.get('比例') ??
+    lowerMap.get('画幅')
+  if (typeof sizeVal === 'string' && sizeVal.trim()) {
+    extractedParams.size = sizeVal.trim()
+  }
+
+  const qualityVal = lowerMap.get('quality') ?? lowerMap.get('画质') ?? lowerMap.get('质量')
+  if (typeof qualityVal === 'string' && qualityVal.trim()) {
+    extractedParams.quality = qualityVal.trim()
+  }
+
+  const modelVal = lowerMap.get('model') ?? lowerMap.get('模型')
+  if (typeof modelVal === 'string' && modelVal.trim()) {
+    extractedParams.model = modelVal.trim()
+  }
+
+  const countVal = lowerMap.get('count') ?? lowerMap.get('n') ?? lowerMap.get('num_images') ?? lowerMap.get('数量') ?? lowerMap.get('张数')
+  if (countVal !== undefined) {
+    const n = Number.parseInt(String(countVal), 10)
+    if (Number.isFinite(n) && n >= 1 && n <= 50) {
+      extractedParams.count = n
+    }
+  }
+
+  const formatVal = lowerMap.get('format') ?? lowerMap.get('output_format') ?? lowerMap.get('格式')
+  if (typeof formatVal === 'string' && formatVal.trim()) {
+    const up = formatVal.trim().toUpperCase()
+    if (up === 'PNG' || up === 'JPEG' || up === 'JPG' || up === 'WEBP' || up === 'GIF' || up === 'SVG') {
+      extractedParams.format = up === 'JPG' ? 'JPEG' : up === 'WEBP' ? 'WebP' : (up as GenerateDeepLinkPayload['format'])
+    }
+  }
+
+  const transparentVal = lowerMap.get('transparent') ?? lowerMap.get('transparent_output') ?? lowerMap.get('透明底')
+  if (typeof transparentVal === 'boolean') {
+    extractedParams.transparent = transparentVal
+  } else if (typeof transparentVal === 'string') {
+    const t = transparentVal.trim().toLowerCase()
+    if (t === 'true' || t === '1' || t === 'yes' || t === '是') extractedParams.transparent = true
+    if (t === 'false' || t === '0' || t === 'no' || t === '否') extractedParams.transparent = false
+  }
+
+  const dpiVal = lowerMap.get('dpi') ?? lowerMap.get('resolution_dpi') ?? lowerMap.get('分辨率')
+  if (dpiVal !== undefined) {
+    const dpiStr = String(dpiVal).trim().toLowerCase().replace(/\s*dpi$/i, '')
+    if (dpiStr === 'auto' || dpiStr === '自动') {
+      extractedParams.dpi = 'auto'
+    } else {
+      const d = Number.parseInt(dpiStr, 10)
+      if (Number.isFinite(d) && d >= 10 && d <= 2400) {
+        extractedParams.dpi = d
+      }
+    }
+  }
+
+  const autoVal = lowerMap.get('auto') ?? lowerMap.get('submit')
+  if (typeof autoVal === 'boolean') {
+    extractedParams.auto = autoVal
+  } else if (typeof autoVal === 'string') {
+    const a = autoVal.trim().toLowerCase()
+    if (a === '1' || a === 'true' || a === 'yes') extractedParams.auto = true
+  }
+
+  // Extract reference image URLs inside JSON
+  const rawImgCandidates: unknown[] = [
+    lowerMap.get('images'),
+    lowerMap.get('image'),
+    lowerMap.get('ref'),
+    lowerMap.get('refs'),
+    lowerMap.get('ref_image'),
+    lowerMap.get('ref_images'),
+    lowerMap.get('reference_image'),
+    lowerMap.get('reference_images'),
+    lowerMap.get('参考图'),
+  ]
+  const parsedImgUrls = parseImageUrlListFromUnknown(rawImgCandidates)
+  if (parsedImgUrls.length > 0) {
+    extractedParams.images = parsedImgUrls
+  }
+
+  // Synthesize natural language prompt from visual fields
+  const consumedKeys = new Set<string>()
+  const segments: string[] = []
+  const negativeSegments: string[] = []
+
+  // First check if AI provided an explicit natural_prompt / display_prompt
+  for (const explicitNaturalKey of ['natural_prompt', 'display_prompt', 'natural', '自然语言', '自然语言提示词']) {
+    for (const [k, v] of Object.entries(record)) {
+      if (k.toLowerCase() === explicitNaturalKey && typeof v === 'string' && v.trim()) {
+        return {
+          isJson: true,
+          naturalPrompt: v.trim(),
+          rawJsonPrompt: candidate,
+          extractedParams,
+        }
+      }
+    }
+  }
+
+  // Collect priority keys in semantic order
+  for (const priorityKey of PRIORITY_VISUAL_KEYS) {
+    for (const [k, v] of Object.entries(record)) {
+      if (consumedKeys.has(k)) continue
+      if (k.toLowerCase() === priorityKey.toLowerCase()) {
+        consumedKeys.add(k)
+        const text = flattenJsonVisualValue(v)
+        if (text) segments.push(text)
+      }
+    }
+  }
+
+  // Collect any remaining visual fields generated freely by the AI
+  for (const [k, v] of Object.entries(record)) {
+    if (consumedKeys.has(k)) continue
+    const lowerK = k.toLowerCase()
+    if (CONTROL_JSON_KEYS.has(lowerK)) continue
+    if (['params', 'parameters', 'settings', 'config', 'visual_specs', 'specs', '参数'].includes(lowerK)) continue
+    if (NEGATIVE_JSON_KEYS.has(lowerK)) {
+      const negText = flattenJsonVisualValue(v)
+      if (negText) negativeSegments.push(negText)
+      consumedKeys.add(k)
+      continue
+    }
+    const text = flattenJsonVisualValue(v)
+    if (text) {
+      segments.push(text)
+    }
+    consumedKeys.add(k)
+  }
+
+  const deduplicated: string[] = []
+  for (const seg of segments) {
+    const clean = seg.replace(/[。；;，,\s]+$/g, '').trim()
+    if (!clean) continue
+    if (!deduplicated.some((existing) => existing.includes(clean))) {
+      deduplicated.push(clean)
+    }
+  }
+
+  let naturalPrompt = deduplicated.join('，')
+  if (negativeSegments.length > 0) {
+    const negJoined = negativeSegments.join('、').replace(/[。；;，,\s]+$/g, '')
+    naturalPrompt = naturalPrompt ? `${naturalPrompt}。（避免：${negJoined}）` : `避免：${negJoined}`
+  }
+
+  return {
+    isJson: true,
+    naturalPrompt: naturalPrompt || candidate,
+    rawJsonPrompt: candidate,
+    extractedParams,
+  }
+}
+
+function isValidImageReferenceUrl(value: string): boolean {
+  const trimmed = value.trim()
+  if (!trimmed) return false
+  if (trimmed.startsWith('data:image/')) return true
+  try {
+    const u = new URL(trimmed)
+    return u.protocol === 'http:' || u.protocol === 'https:'
+  } catch {
+    return false
+  }
+}
+
+function parseImageUrlListFromUnknown(inputs: unknown[]): string[] {
+  const result: string[] = []
+  const pushUrl = (raw: string) => {
+    const trimmed = raw.trim()
+    if (!trimmed) return
+    if (trimmed.startsWith('data:image/')) {
+      if (!result.includes(trimmed)) result.push(trimmed)
+      return
+    }
+    if (trimmed.startsWith('[')) {
+      try {
+        const arr = JSON.parse(trimmed)
+        if (Array.isArray(arr)) {
+          for (const item of arr) {
+            if (typeof item === 'string') pushUrl(item)
+          }
+          return
+        }
+      } catch {
+        // fallthrough
+      }
+    }
+    for (const part of trimmed.split(/[\n,|]+/)) {
+      const candidate = part.trim()
+      if (isValidImageReferenceUrl(candidate) && !result.includes(candidate)) {
+        result.push(candidate)
+      }
+    }
+  }
+
+  for (const item of inputs) {
+    if (!item) continue
+    if (typeof item === 'string') {
+      pushUrl(item)
+    } else if (Array.isArray(item)) {
+      for (const sub of item) {
+        if (typeof sub === 'string') pushUrl(sub)
+        else if (sub && typeof sub === 'object' && typeof (sub as { url?: unknown }).url === 'string') {
+          pushUrl((sub as { url: string }).url)
+        }
+      }
+    } else if (typeof item === 'object' && typeof (item as { url?: unknown }).url === 'string') {
+      pushUrl((item as { url: string }).url)
+    }
+  }
+  return result.slice(0, 16)
+}
+
+/**
+ * 将输入框中的自然语言提示词与当前生图参数自动包装为面向 GPT-image 2.6 系列优化的高遵循度 JSON 提示词。
+ * 若输入本身已是 JSON 则直接补充缺失的视觉规格并返回。
+ */
+export function formatPromptAsStructuredJson(
+  prompt: string,
+  options?: {
+    dimension?: string
+    size?: string
+    quality?: string
+    format?: string
+    transparent?: boolean
+    dpi?: 'auto' | number
+    referenceCount?: number
+    referenceImageCount?: number
+    rawJsonPrompt?: string
+  },
+): string {
+  const trimmed = prompt.trim()
+  if (!trimmed) return trimmed
+
+  // If external AI already supplied a valid JSON object, enrich and use it
+  const baseCandidate = options?.rawJsonPrompt?.trim() || trimmed
+  if (baseCandidate.startsWith('{') && baseCandidate.endsWith('}')) {
+    try {
+      const existing = JSON.parse(baseCandidate)
+      if (existing && typeof existing === 'object' && !Array.isArray(existing)) {
+        const enriched: Record<string, unknown> = { ...existing }
+        if (options?.dpi && options.dpi !== 'auto' && !enriched.dpi) {
+          enriched.dpi = `${options.dpi} DPI`
+        }
+        if (options?.transparent && enriched.transparent_background === undefined) {
+          enriched.transparent_background = true
+        }
+        return JSON.stringify(enriched)
+      }
+    } catch {
+      // proceed to build structured JSON from natural language
+    }
+  }
+
+  const refMentions = Array.from(new Set(trimmed.match(/@图\d+/g) ?? []))
+  const refCount = options?.referenceCount ?? options?.referenceImageCount ?? 0
+
+  const payload: Record<string, unknown> = {
+    task: refCount > 0 ? 'image_referenced_generation' : 'image_generation',
+    prompt: trimmed,
+  }
+
+  if (refCount > 0 || refMentions.length > 0) {
+    payload.reference_binding = {
+      reference_image_count: Math.max(refCount, refMentions.length),
+      ...(refMentions.length > 0 ? { explicit_mentions: refMentions } : {}),
+      instruction: '严格保持各参考图对应主体的外观特征、结构比例与视觉一致性，严禁张冠李戴或漏绘关键特征。',
+    }
+  }
+
+  const visualSpecs: Record<string, unknown> = {}
+  const dim = options?.dimension ?? options?.size
+  if (dim && dim !== 'auto') {
+    visualSpecs.resolution = dim
+  }
+  if (options?.dpi && options.dpi !== 'auto') {
+    visualSpecs.dpi = `${options.dpi} DPI`
+  }
+  if (options?.transparent) {
+    visualSpecs.background = 'transparent_alpha'
+  }
+  if (Object.keys(visualSpecs).length > 0) {
+    payload.visual_specs = visualSpecs
+  }
+
+  return JSON.stringify(payload)
+}
+
 function extractMergedUrlParams(url: URL): URLSearchParams {
   const merged = new URLSearchParams(url.search)
   const rawHash = url.hash ? url.hash.slice(1).trim() : ''
@@ -85,7 +596,9 @@ function extractMergedUrlParams(url: URL): URLSearchParams {
     if (queryPart.includes('=')) {
       const hashParams = new URLSearchParams(queryPart)
       hashParams.forEach((value, key) => {
-        if (!merged.has(key)) {
+        if (['image', 'images', 'ref', 'refs', 'ref_image', 'ref_images', 'reference_images'].includes(key.toLowerCase())) {
+          merged.append(key, value)
+        } else if (!merged.has(key)) {
           merged.set(key, value)
         }
       })
@@ -97,13 +610,14 @@ function extractMergedUrlParams(url: URL): URLSearchParams {
 /**
  * 解析外部 AI 唤醒生图链接（如 siluna://generate?prompt=...、https://siluna.meiyoutou.top/open/?prompt=... 或 #prompt=...）。
  * 同时支持独立链接或包含在对话文本/Markdown 中的唤醒链接，无短长度截断限制。
+ * 支持在链接中塞入自由 JSON 格式载荷（自动提取控制参数并将画面描述合成为输入框自然语言），以及附带参考图 URL。
  */
 export function parseGenerateDeepLink(input: string): GenerateDeepLinkPayload | null {
   const raw = input.trim()
   if (!raw || raw.length > 262144) return null
 
   const embeddedMatch = raw.match(
-    /(?:(?:siluna(?:-workbench)?:\/\/|https?:\/\/[^\s)>\]"']*\/(?:siluna-workbench\/)?open\/?(?:\?|#)[^\s)>\]"']*prompt=)[^\s)>\]"']+)/i,
+    /(?:(?:siluna(?:-workbench)?:\/\/|https?:\/\/[^\s)>\]"']*\/(?:siluna-workbench\/)?open\/?(?:\?|#)[^\s)>\]"']*(?:prompt|json|payload)=)[^\s)>\]"']+)/i,
   )
   const candidate = embeddedMatch ? embeddedMatch[0] : (/\s/.test(raw) ? '' : raw)
   if (!candidate) return null
@@ -119,22 +633,85 @@ export function parseGenerateDeepLink(input: string): GenerateDeepLinkPayload | 
   const isCustomProto = proto === SHORT_DEEP_LINK_PROTOCOL || proto === DEEP_LINK_PROTOCOL
   if (!isCustomProto && proto !== 'http:' && proto !== 'https:') return null
 
-  // 同时支持 query (?prompt=...) 与 hash (#prompt=... / #?prompt=...) 承载超长提示词
+  // 同时支持 query (?prompt=...) 与 hash (#prompt=... / #?prompt=...) 承载超长提示词或 JSON 载荷
   const params = extractMergedUrlParams(url)
-  const prompt = params.get('prompt')?.trim() ?? ''
+  const rawPromptOrJson = (params.get('prompt') ?? params.get('json') ?? params.get('payload') ?? '').trim()
+  if (!rawPromptOrJson) return null
+
+  const jsonParsed = parseFlexibleJsonPromptPayload(rawPromptOrJson)
+  const prompt = jsonParsed.naturalPrompt.trim()
   if (!prompt) return null
 
-  const size = (params.get('size') ?? params.get('ratio') ?? params.get('aspectRatio'))?.trim() || undefined
-  const model = params.get('model')?.trim() || undefined
-  const quality = params.get('quality')?.trim() || undefined
+  const size =
+    (params.get('size') ?? params.get('ratio') ?? params.get('aspectRatio'))?.trim() ||
+    jsonParsed.extractedParams.size ||
+    undefined
+  const model = params.get('model')?.trim() || jsonParsed.extractedParams.model || undefined
+  const quality = params.get('quality')?.trim() || jsonParsed.extractedParams.quality || undefined
+
+  const countRaw = (params.get('count') ?? params.get('n') ?? '').trim()
+  const parsedCount = countRaw ? Number.parseInt(countRaw, 10) : undefined
+  const count =
+    parsedCount && Number.isFinite(parsedCount) && parsedCount >= 1 && parsedCount <= 50
+      ? parsedCount
+      : jsonParsed.extractedParams.count
+
+  const formatRaw = (params.get('format') ?? params.get('output_format') ?? '').trim().toUpperCase()
+  const format =
+    formatRaw === 'PNG' || formatRaw === 'JPEG' || formatRaw === 'JPG' || formatRaw === 'WEBP' || formatRaw === 'GIF' || formatRaw === 'SVG'
+      ? (formatRaw === 'JPG' ? 'JPEG' : formatRaw === 'WEBP' ? 'WebP' : (formatRaw as GenerateDeepLinkPayload['format']))
+      : jsonParsed.extractedParams.format
+
+  const transparentRaw = (params.get('transparent') ?? params.get('transparent_output') ?? '').trim().toLowerCase()
+  const transparent =
+    transparentRaw === '1' || transparentRaw === 'true' || transparentRaw === 'yes'
+      ? true
+      : transparentRaw === '0' || transparentRaw === 'false' || transparentRaw === 'no'
+        ? false
+        : jsonParsed.extractedParams.transparent
+
+  const dpiRaw = (params.get('dpi') ?? '').trim().toLowerCase().replace(/\s*dpi$/i, '')
+  let dpi: 'auto' | number | undefined = jsonParsed.extractedParams.dpi
+  if (dpiRaw === 'auto' || dpiRaw === '自动') {
+    dpi = 'auto'
+  } else if (dpiRaw) {
+    const parsedDpi = Number.parseInt(dpiRaw, 10)
+    if (Number.isFinite(parsedDpi) && parsedDpi >= 10 && parsedDpi <= 2400) {
+      dpi = parsedDpi
+    }
+  }
+
+  const urlImageCandidates: unknown[] = [
+    ...params.getAll('image'),
+    ...params.getAll('images'),
+    ...params.getAll('ref'),
+    ...params.getAll('refs'),
+    ...params.getAll('ref_image'),
+    ...params.getAll('ref_images'),
+    ...params.getAll('reference_images'),
+    ...(jsonParsed.extractedParams.images ?? []),
+  ]
+  const images = parseImageUrlListFromUnknown(urlImageCandidates)
+
   const autoRaw = (params.get('auto') ?? params.get('submit') ?? '').trim().toLowerCase()
-  const auto = autoRaw === '1' || autoRaw === 'true' || autoRaw === 'yes'
+  const auto =
+    autoRaw === '1' || autoRaw === 'true' || autoRaw === 'yes'
+      ? true
+      : autoRaw === '0' || autoRaw === 'false' || autoRaw === 'no'
+        ? false
+        : Boolean(jsonParsed.extractedParams.auto)
 
   return {
     prompt,
+    ...(jsonParsed.rawJsonPrompt ? { rawJsonPrompt: jsonParsed.rawJsonPrompt } : {}),
     ...(size ? { size } : {}),
     ...(model ? { model } : {}),
     ...(quality ? { quality } : {}),
+    ...(count !== undefined ? { count } : {}),
+    ...(format ? { format } : {}),
+    ...(transparent !== undefined ? { transparent } : {}),
+    ...(dpi !== undefined ? { dpi } : {}),
+    ...(images.length > 0 ? { images } : {}),
     auto,
   }
 }

@@ -32,7 +32,7 @@ import { deleteSelection } from '../lib/taskActions'
 import { useCanvasSelectionStore } from '../lib/canvasSelectionStore'
 import { clearAllSelection } from '../lib/selection'
 import { copyCanvasImage, getCopiedCanvasImageId } from '../lib/canvasClipboard'
-import { isMobile } from '../lib/platform'
+import { isMobile, isTouchDevice } from '../lib/platform'
 import CanvasTaskNode from './CanvasTaskNode'
 import { InteractiveDotGrid } from './InteractiveDotGrid'
 
@@ -804,16 +804,19 @@ export default function CanvasBoard({ tasks: providedTasks, allTaskCount, canvas
         event.currentTarget.setPointerCapture(event.pointerId)
         return
       }
-      if ((event.target as HTMLElement).closest('[data-canvas-node],[data-canvas-image-node]')) return
+      if ((event.target as HTMLElement).closest('[data-canvas-node][data-selected="true"],[data-canvas-image-node]')) return
       const { clientX, clientY } = event
+      const startedOnUnselectedNode = Boolean((event.target as HTMLElement).closest('[data-canvas-node]'))
       panRef.current = { startX: clientX, startY: clientY, base: viewport }
-      event.currentTarget.setPointerCapture(event.pointerId)
-      canvasLongPressTimerRef.current = window.setTimeout(() => {
-        canvasLongPressTimerRef.current = null
-        if (!panRef.current || touchPointsRef.current.size > 1) return
-        panRef.current = null
-        openCanvasContextMenu(clientX, clientY)
-      }, 450)
+      if (!startedOnUnselectedNode) {
+        event.currentTarget.setPointerCapture(event.pointerId)
+        canvasLongPressTimerRef.current = window.setTimeout(() => {
+          canvasLongPressTimerRef.current = null
+          if (!panRef.current || touchPointsRef.current.size > 1) return
+          panRef.current = null
+          openCanvasContextMenu(clientX, clientY)
+        }, 450)
+      }
       return
     }
     if (event.button !== 0 && event.button !== 1) return
@@ -866,6 +869,15 @@ export default function CanvasBoard({ tasks: providedTasks, allTaskCount, canvas
     if (!pan) return
     if (Math.hypot(event.clientX - pan.startX, event.clientY - pan.startY) > 6) {
       clearCanvasLongPress()
+      if (event.pointerType === 'touch' && !event.currentTarget.hasPointerCapture(event.pointerId)) {
+        try {
+          event.currentTarget.setPointerCapture(event.pointerId)
+        } catch {
+          // ignore
+        }
+      }
+    } else if (event.pointerType === 'touch' && (event.target as HTMLElement).closest('[data-canvas-node]')) {
+      return
     }
     userInteractedRef.current = true
     setViewport({ ...pan.base, x: pan.base.x + event.clientX - pan.startX, y: pan.base.y + event.clientY - pan.startY })
@@ -1186,7 +1198,7 @@ export default function CanvasBoard({ tasks: providedTasks, allTaskCount, canvas
       onDragOver={handleDragOver}
       onDrop={handleDrop}
     >
-      {reduceMotion ? (
+      {reduceMotion || isMobile || isTouchDevice ? (
         <div
           data-canvas-grid
           className="pointer-events-none absolute inset-0"
@@ -1194,23 +1206,12 @@ export default function CanvasBoard({ tasks: providedTasks, allTaskCount, canvas
             backgroundImage: 'radial-gradient(circle, rgba(120,120,120,0.28) 1px, transparent 1px)',
             backgroundPosition: `${viewport.x}px ${viewport.y}px`,
             backgroundSize: `${Math.max(16, 24 * viewport.k)}px ${Math.max(16, 24 * viewport.k)}px`,
+            willChange: 'background-position',
           }}
         />
       ) : (
         <InteractiveDotGrid pan={{ x: viewport.x, y: viewport.y }} spacing={Math.max(16, 24 * viewport.k)} />
       )}
-      <div className="absolute left-4 top-4 z-30" onPointerDown={(event) => event.stopPropagation()}>
-        <button
-          type="button"
-          onClick={undoPositions}
-          disabled={undoDepth === 0 || undoing}
-          className="flex h-8 w-8 items-center justify-center rounded-full border border-black/10 bg-white/95 text-slate-600 shadow-sm transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-35 dark:border-white/10 dark:bg-[#161822]/95 dark:text-slate-300"
-          title={undoing ? '正在撤销…' : '撤销上一步移动/缩放/排列/删除'}
-          aria-label="撤销"
-        >
-          <Undo2 size={15} />
-        </button>
-      </div>
 
       {selectionCount >= 2 && !pickMode && (
         <div className="absolute right-4 top-1/2 z-30 flex -translate-y-1/2 flex-col gap-0.5 rounded-xl border border-black/10 bg-white/95 p-1 text-caption shadow-lg backdrop-blur dark:border-white/10 dark:bg-[#161822]/95" onPointerDown={(event) => event.stopPropagation()}>
@@ -1277,7 +1278,10 @@ export default function CanvasBoard({ tasks: providedTasks, allTaskCount, canvas
       {!lowZoom && (
         <div
           className="absolute left-0 top-0 origin-top-left"
-          style={{ transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.k})` }}
+          style={{
+            transform: `translate3d(${viewport.x}px, ${viewport.y}px, 0) scale(${viewport.k})`,
+            willChange: 'transform',
+          }}
         >
           {imageNodes.map((node) => {
             const view = imagePreview[node.id] ?? node
@@ -1651,6 +1655,17 @@ export default function CanvasBoard({ tasks: providedTasks, allTaskCount, canvas
             <span className="mx-1 h-5 w-px bg-black/10 dark:bg-white/10" />
           </>
         )}
+        <button
+          type="button"
+          onClick={undoPositions}
+          disabled={undoDepth === 0 || undoing}
+          className="flex h-8 w-8 items-center justify-center rounded-full transition hover:bg-black/[0.06] disabled:cursor-not-allowed disabled:opacity-35 dark:hover:bg-white/[0.1]"
+          title={undoing ? '正在撤销…' : '撤销上一步移动/缩放/排列/删除 (Ctrl+Z)'}
+          aria-label="撤销"
+        >
+          <Undo2 size={15} />
+        </button>
+        <span className="mx-0.5 h-5 w-px bg-black/10 dark:bg-white/10" />
         <button
           type="button"
           className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-black/[0.06] dark:hover:bg-white/[0.1]"

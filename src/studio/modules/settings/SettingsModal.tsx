@@ -1135,8 +1135,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     }
   };
 
-  const handleSelectAppIcon = (nextIconId: AppIconId, forceExitRefresh = false) => {
-    setSettings({ appIcon: nextIconId });
+  const handleSelectAppIcon = (nextIconId: AppIconId, forceExitRefresh = false, transparentBgOverride?: boolean) => {
+    const transparentBg = transparentBgOverride ?? Boolean(settings.appIconTransparentBg);
+    setSettings({ appIcon: nextIconId, appIconTransparentBg: transparentBg });
     try {
       localStorage.setItem('siluna_active_app_icon_v1', nextIconId);
     } catch {
@@ -1154,9 +1155,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       void flushTauriStorageStrict()
         .catch(() => {})
         .finally(() => {
-          void syncAndroidLauncherIcon(nextIconId, { exitAndRefresh: shouldExit });
+          void syncAndroidLauncherIcon(nextIconId, { exitAndRefresh: shouldExit, transparentBg });
         });
-    }, 60);
+    }, 180);
   };
 
   const handleUploadCustomAppIcon = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -3015,6 +3016,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           />
                         </div>
 
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <div className="font-medium text-slate-800 dark:text-slate-200">
+                              发送时自动转为结构化 JSON 提示词
+                            </div>
+                            <div className="text-micro text-slate-400">
+                              专为 GPT-image 2.6 等多模态模型优化多参考图绑定与属性遵循度，输入框仍保持自然语言
+                            </div>
+                          </div>
+                          <MonoSwitch
+                            checked={settings.sendPromptAsJson !== false}
+                            onChange={(value) => setSettings({ sendPromptAsJson: value })}
+                          />
+                        </div>
+
                         <div className="space-y-2.5">
                           <div className="flex items-center justify-between">
                             <div className="font-medium text-slate-800 dark:text-slate-200">
@@ -3262,6 +3278,38 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       </button>
                     </div>
 
+                    <div className="flex items-center justify-between gap-3 rounded-xl bg-[#f8f9fc] dark:bg-white/[0.03] border border-black/[0.05] dark:border-white/[0.06] px-3 py-2">
+                      <div className="min-w-0">
+                        <div className="text-caption font-semibold text-slate-800 dark:text-slate-200">
+                          软件图标使用透明底
+                        </div>
+                        <div className="text-micro text-slate-500 dark:text-slate-400">
+                          开启后去除图标衬底色块，直接以透明底展示水墨与书法印章图形
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        data-app-icon-transparent-bg
+                        aria-checked={Boolean(settings.appIconTransparentBg)}
+                        onClick={() => {
+                          const nextVal = !settings.appIconTransparentBg;
+                          handleSelectAppIcon(normalizeAppIconId(settings.appIcon), false, nextVal);
+                        }}
+                        className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full p-0.5 transition-colors ${
+                          settings.appIconTransparentBg
+                            ? 'bg-black dark:bg-white'
+                            : 'bg-slate-300 dark:bg-slate-700'
+                        }`}
+                      >
+                        <span
+                          className={`h-4 w-4 rounded-full bg-white transition-transform dark:bg-slate-950 ${
+                            settings.appIconTransparentBg ? 'translate-x-4' : 'translate-x-0'
+                          }`}
+                        />
+                      </button>
+                    </div>
+
                     <div
                       data-app-icon-scroll
                       className="h-[240px] sm:h-[280px] overflow-y-auto overscroll-y-contain touch-pan-y pr-1 space-y-4 rounded-xl"
@@ -3358,7 +3406,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                   </span>
                                 )}
                                 <div
-                                  className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 overflow-hidden transition-transform group-hover:scale-105 ${item.previewBgClass}`}
+                                  className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 overflow-hidden transition-transform group-hover:scale-105 ${
+                                    settings.appIconTransparentBg
+                                      ? 'bg-transparent ring-1 ring-dashed ring-black/15 dark:ring-white/20'
+                                      : item.previewBgClass
+                                  }`}
                                 >
                                   <img
                                     src={item.src}
@@ -3402,7 +3454,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                 }`}
                               >
                                 <div
-                                  className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 overflow-hidden ${item.previewBgClass}`}
+                                  className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 overflow-hidden ${
+                                    settings.appIconTransparentBg
+                                      ? 'bg-transparent ring-1 ring-dashed ring-black/15 dark:ring-white/20'
+                                      : item.previewBgClass
+                                  }`}
                                 >
                                   <img
                                     src={item.src}

@@ -93,6 +93,93 @@ fn exit_app(app: tauri::AppHandle) {
     app.exit(0);
 }
 
+#[tauri::command]
+fn set_desktop_app_icon(app: tauri::AppHandle, png_bytes: Vec<u8>, icon_id: String) -> bool {
+    if png_bytes.is_empty() {
+        return false;
+    }
+    #[cfg(desktop)]
+    {
+        if let Ok(img) = tauri::image::Image::from_bytes(&png_bytes) {
+            if let Some(win) = app.get_webview_window("main") {
+                let _ = win.set_icon(img.clone());
+            }
+            if let Some(tray) = app.tray_by_id("main-tray") {
+                let _ = tray.set_icon(Some(img));
+            }
+        }
+        #[cfg(windows)]
+        {
+            let clean_id: String = icon_id
+                .chars()
+                .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
+                .collect();
+            let icons_dir = data_dir::current().join("icons");
+            if std::fs::create_dir_all(&icons_dir).is_ok() {
+                let ico_path = icons_dir.join(format!("siluna-icon-{}.ico", if clean_id.is_empty() { "default" } else { &clean_id }));
+                let len = png_bytes.len() as u32;
+                let mut ico = Vec::with_capacity(22 + png_bytes.len());
+                ico.extend_from_slice(&[
+                    0x00, 0x00, // Reserved
+                    0x01, 0x00, // Type = ICO
+                    0x01, 0x00, // Count = 1
+                    0x00,       // Width = 256
+                    0x00,       // Height = 256
+                    0x00,       // ColorCount
+                    0x00,       // Reserved
+                    0x01, 0x00, // Planes = 1
+                    0x20, 0x00, // BitCount = 32
+                ]);
+                ico.extend_from_slice(&len.to_le_bytes());
+                ico.extend_from_slice(&22u32.to_le_bytes());
+                ico.extend_from_slice(&png_bytes);
+                if std::fs::write(&ico_path, ico).is_ok() {
+                    let ico_str = ico_path.to_string_lossy().to_string();
+                    std::thread::spawn(move || {
+                        use std::os::windows::process::CommandExt;
+                        const CREATE_NO_WINDOW: u32 = 0x08000000;
+                        let ps_script = r#"
+$ico = $env:SILUNA_ICO_PATH
+if (-not $ico -or -not (Test-Path -LiteralPath $ico)) { exit 0 }
+$wsh = New-Object -ComObject WScript.Shell
+$dirs = @(
+  [Environment]::GetFolderPath('Desktop'),
+  [Environment]::GetFolderPath('Programs'),
+  (Join-Path ([Environment]::GetFolderPath('Programs')) '月帛'),
+  (Join-Path ([Environment]::GetFolderPath('Programs')) 'Siluna')
+)
+foreach ($d in $dirs) {
+  if (-not $d -or -not (Test-Path -LiteralPath $d)) { continue }
+  Get-ChildItem -LiteralPath $d -Filter '*.lnk' -ErrorAction SilentlyContinue | ForEach-Object {
+    if ($_.BaseName -match '月帛|Siluna|GPT Image Playground') {
+      try {
+        $sc = $wsh.CreateShortcut($_.FullName)
+        $sc.IconLocation = "$ico,0"
+        $sc.Save()
+      } catch {}
+    }
+  }
+}
+Start-Process -FilePath 'ie4uinit.exe' -ArgumentList '-show' -WindowStyle Hidden -ErrorAction SilentlyContinue
+"#;
+                        let _ = std::process::Command::new("powershell")
+                            .args(["-NoProfile", "-NonInteractive", "-Command", ps_script])
+                            .env("SILUNA_ICO_PATH", &ico_str)
+                            .creation_flags(CREATE_NO_WINDOW)
+                            .status();
+                    });
+                }
+            }
+        }
+        return true;
+    }
+    #[cfg(not(desktop))]
+    {
+        let _ = (app, icon_id);
+        false
+    }
+}
+
 /// 命令行程序的入口（`src/bin/cli.rs`），见 `cli::command`
 pub fn run_cli() -> std::process::ExitCode {
     cli::command::run()
@@ -214,6 +301,7 @@ pub fn run() {
             close_watch::close_ack,
             hide_main_window_command,
             exit_app,
+            set_desktop_app_icon,
             mcp::mcp_status,
             mcp::mcp_configure,
             mcp::mcp_rotate_token,

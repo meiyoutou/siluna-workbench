@@ -1,4 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
   <color name="ic_launcher_background">#FAF6EE</color>
+  <color name="ic_launcher_bg_black">#F6F5F1</color>
+  <color name="ic_launcher_bg_ivory">#12151E</color>
+  <color name="ic_launcher_bg_indigo">#F2F6FA</color>
+  <color name="ic_launcher_bg_ink_nest">#FAF6EE</color>
+  <color name="ic_launcher_bg_ink_moon">#F4F6F8</color>
+  <color name="ic_launcher_bg_oracle_ios">#232830</color>
+  <color name="ic_launcher_bg_c_fold">#18181B</color>
+  <color name="ic_launcher_bg_panda">#FAF6EE</color>
+  <color name="ic_launcher_bg_frame">#18181B</color>
+  <color name="ic_launcher_bg_scroll">#18181B</color>
+  <color name="ic_launcher_bg_p">#18181B</color>
 </resources>

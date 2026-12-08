@@ -12,6 +12,7 @@ import {
   Layers,
   Crosshair,
   BookmarkPlus,
+  RotateCcw,
   Sparkles,
 } from 'lucide-react';
 import { useCloseOnEscape } from '../../hooks/useCloseOnEscape';
@@ -39,6 +40,8 @@ import { useCapabilitySkillStore } from '../../lib/capabilitySkillStore';
 import { useSkillStore } from '../../lib/skillStore';
 import { buildRegisteredSkillCatalog, resolveRegisteredSkill } from '../../lib/skillRegistry';
 import { ensureImageCached } from '../../lib/imageCache';
+import { PRESET_DPI_OPTIONS } from '../../lib/imageDpi';
+import { optimizePromptWithSkill } from '../../lib/skillPromptOptimizer';
 import { SkillPickerModal } from './SkillPickerModal';
 import { STUDIO_FORMATS } from '../constants.ts';
 
@@ -522,6 +525,43 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
     } finally {
       inputEl.value = '';
     }
+  };
+
+  const [preOptimizedPrompt, setPreOptimizedPrompt] = useState<string | null>(null);
+  const [optimizingPrompt, setOptimizingPrompt] = useState(false);
+
+  const handleSkillOptimizePrompt = async () => {
+    if (!prompt.trim() && !activeSkillId) {
+      useStore.getState().showToast('请先输入提示词或选择一个技能', 'info');
+      return;
+    }
+    if (optimizingPrompt) return;
+    setOptimizingPrompt(true);
+    try {
+      const original = prompt;
+      const res = await optimizePromptWithSkill({
+        rawPrompt: prompt,
+        activeSkillId,
+        skillSlotValues,
+        referenceImageIds: referenceImages.map((img) => img.id),
+      });
+      if (res.optimizedPrompt && res.optimizedPrompt !== original) {
+        setPreOptimizedPrompt(original);
+        onPromptChange(res.optimizedPrompt);
+        useStore.getState().showToast(`已用「${res.matchedSkillName}」一键优化提示词`, 'success');
+      } else {
+        useStore.getState().showToast('当前提示词已是结构化精修状态', 'info');
+      }
+    } finally {
+      setOptimizingPrompt(false);
+    }
+  };
+
+  const handleRestoreOptimizedPrompt = () => {
+    if (preOptimizedPrompt === null) return;
+    onPromptChange(preOptimizedPrompt);
+    setPreOptimizedPrompt(null);
+    useStore.getState().showToast('已还原优化前的提示词', 'info');
   };
 
   // 输入台宽度随窗口自适应，大屏封顶保证行长可读；缩放控件在输入台下方的右侧角落
@@ -1274,14 +1314,15 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
                   }
                   setActiveDropdown(activeDropdown === 'dimension' ? null : 'dimension');
                 }}
-                className="flex items-center justify-center gap-1 px-3 h-8 w-[96px] rounded-full bg-black/[0.04] dark:bg-white/[0.07] hover:bg-black/[0.07] dark:hover:bg-white/[0.1] text-slate-700 dark:text-slate-200 text-body-sm font-medium transition cursor-pointer"
+                className="flex items-center justify-center gap-1 px-3 h-8 min-w-[96px] rounded-full bg-black/[0.04] dark:bg-white/[0.07] hover:bg-black/[0.07] dark:hover:bg-white/[0.1] text-slate-700 dark:text-slate-200 text-body-sm font-medium transition cursor-pointer"
               >
                 <span className="shrink-0 text-slate-400">尺寸</span>
                 <span className="truncate font-sans font-semibold tracking-tight">
                   {formatCompactSizeLabel(params.dimension)}
+                  {params.dpi && params.dpi !== 'auto' ? ` · ${params.dpi}DPI` : ''}
                 </span>
               </button>
-              <PopMenu open={activeDropdown === 'dimension'} anchorRef={sizeMenuRef} width={180} onClose={() => setActiveDropdown(null)}>
+              <PopMenu open={activeDropdown === 'dimension'} anchorRef={sizeMenuRef} width={212} onClose={() => setActiveDropdown(null)}>
                 {aspectRatios.map((d) => (
                   <button
                     key={d.res}
@@ -1303,6 +1344,35 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
                     <span className="whitespace-nowrap">{d.label}</span>
                   </button>
                 ))}
+                <div
+                  className="mt-1 border-t border-black/5 px-2 pt-1.5 pb-1 dark:border-white/10"
+                  onPointerDown={(e) => e.stopPropagation()}
+                >
+                  <div className="mb-1 flex items-center justify-between text-[10px] font-semibold text-slate-400 dark:text-slate-500">
+                    <span>分辨率 (DPI)</span>
+                    <span>{(params.dpi ?? 'auto') === 'auto' ? '默认自动' : `${params.dpi} DPI`}</span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1">
+                    {PRESET_DPI_OPTIONS.slice(0, 6).map((dpiOpt) => {
+                      const isSelected = (params.dpi ?? 'auto') === dpiOpt.value;
+                      return (
+                        <button
+                          key={String(dpiOpt.value)}
+                          type="button"
+                          data-dpi-option={String(dpiOpt.value)}
+                          onClick={() => setParams({ ...params, dpi: dpiOpt.value })}
+                          className={`rounded px-1.5 py-0.5 text-[11px] font-medium transition cursor-pointer ${
+                            isSelected
+                              ? 'bg-black text-white dark:bg-white dark:text-black'
+                              : 'bg-black/[0.04] text-slate-600 hover:bg-black/[0.08] dark:bg-white/[0.07] dark:text-slate-300'
+                          }`}
+                        >
+                          {dpiOpt.value === 'auto' ? '自动' : `${dpiOpt.value}`}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
                 <button
                   type="button"
                   role="menuitem"
@@ -1313,7 +1383,7 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
                   }}
                   className="mt-0.5 w-full text-left cursor-pointer rounded-md border-t border-black/5 px-2 py-1 text-caption text-slate-500 hover:bg-black/5 dark:border-white/10 dark:text-slate-400 dark:hover:bg-white/10"
                 >
-                  更多尺寸 / 比例…
+                  更多尺寸 / 比例 / DPI…
                 </button>
               </PopMenu>
             </div>
@@ -1628,6 +1698,34 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
               {(!compactMobile || skillEntryGuideHighlight) && '选用技能'}
             </button>
 
+            <button
+              type="button"
+              data-skill-optimize-btn
+              disabled={(!prompt.trim() && !activeSkillId) || optimizingPrompt}
+              onClick={() => { void handleSkillOptimizePrompt(); }}
+              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-black/[0.04] text-slate-600 transition hover:bg-black/[0.08] disabled:opacity-35 dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.12] cursor-pointer"
+              title="使用技能一键优化输入框提示词"
+              aria-label="使用技能一键优化输入框提示词"
+            >
+              <span className="inline-flex h-4 min-w-[19px] items-center justify-center rounded-[4px] border-[1.4px] border-current px-0.5 font-mono text-[9px] font-bold leading-none tracking-tight">
+                AI
+              </span>
+            </button>
+
+            {preOptimizedPrompt !== null && (
+              <button
+                type="button"
+                data-skill-restore-btn
+                onClick={handleRestoreOptimizedPrompt}
+                className="flex h-6 items-center justify-center gap-1 rounded-full bg-amber-500/15 px-2 text-caption font-medium text-amber-800 transition hover:bg-amber-500/25 dark:bg-amber-400/15 dark:text-amber-200 dark:hover:bg-amber-400/25 cursor-pointer"
+                title="还原优化前的提示词"
+                aria-label="还原优化前的提示词"
+              >
+                <RotateCcw className="h-3 w-3 stroke-[2]" />
+                {!compactMobile && '还原'}
+              </button>
+            )}
+
             {onSaveAsSkill && (
               <button
                 onClick={onSaveAsSkill}
@@ -1709,9 +1807,17 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
       {showSizePicker && (
         <SizePickerModal
           currentSize={params.dimension}
+          currentDpi={params.dpi ?? 'auto'}
           onSelect={(size) => {
             skillPrevDimensionRef.current = null;
             setParams({ ...params, dimension: size });
+          }}
+          onSelectDpi={(dpi) => {
+            setParams({ ...params, dpi });
+          }}
+          onSelectRatioOrSize={({ size, dpi }) => {
+            skillPrevDimensionRef.current = null;
+            setParams({ ...params, dimension: size, dpi });
           }}
           onClose={() => setShowSizePicker(false)}
         />

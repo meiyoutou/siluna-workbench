@@ -210,13 +210,17 @@ function CanvasTaskNode({ task, x, y, width, height, scale, selected, compact, s
   const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if (event.button === 1 || spaceDown) return
     if (event.button !== 0) return
-    stop(event)
     clearLongPressTimer()
     longPressTriggeredRef.current = false
     const { clientX, clientY } = event
+    const isTouch = event.pointerType === 'touch'
+    // 触摸端在未选中卡片上滑动时优先允许画布平移/双指缩放，仅选中后才拦截拖动卡片
+    if (!isTouch || selected) {
+      stop(event)
+      event.currentTarget.setPointerCapture(event.pointerId)
+    }
     dragRef.current = { startX: clientX, startY: clientY, dx: 0, dy: 0, moved: false }
-    event.currentTarget.setPointerCapture(event.pointerId)
-    if (event.pointerType === 'touch') {
+    if (isTouch) {
       longPressTimerRef.current = window.setTimeout(() => {
         longPressTimerRef.current = null
         if (!dragRef.current || dragRef.current.moved) return
@@ -232,13 +236,18 @@ function CanvasTaskNode({ task, x, y, width, height, scale, selected, compact, s
   const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
     const drag = dragRef.current
     if (!drag) return
-    stop(event)
     drag.dx = event.clientX - drag.startX
     drag.dy = event.clientY - drag.startY
-    if (Math.abs(drag.dx) + Math.abs(drag.dy) > 4) {
+    if (Math.abs(drag.dx) + Math.abs(drag.dy) > 6) {
       drag.moved = true
       clearLongPressTimer()
+      if (event.pointerType === 'touch' && !selected) {
+        dragRef.current = null
+        return
+      }
     }
+    if (event.pointerType === 'touch' && !selected) return
+    stop(event)
     // 节点在 scale(k) 的世界容器里，offset 必须换算回世界坐标，否则拖动过程与落点不一致
     setOffset({ x: drag.dx / scale, y: drag.dy / scale })
   }
@@ -344,6 +353,7 @@ function CanvasTaskNode({ task, x, y, width, height, scale, selected, compact, s
       <div
         data-canvas-node
         data-task-id={task.id}
+        data-selected={selected ? 'true' : undefined}
         data-transparent-node={isTransparentTask ? 'true' : undefined}
         className={`group absolute select-none overflow-hidden rounded-lg border ${cardSurfaceClass} ${selected ? 'border-transparent ring-2 ring-brand' : isTransparentTask && transparentBackdrop === 'transparent' ? 'border-dashed border-black/15 dark:border-white/20' : 'border-black/10 dark:border-white/10'}`}
         style={{
@@ -351,7 +361,8 @@ function CanvasTaskNode({ task, x, y, width, height, scale, selected, compact, s
           top: resized?.y ?? y,
           width,
           height,
-          transform: `translate(${offset.x}px, ${offset.y}px)`,
+          transform: `translate3d(${offset.x}px, ${offset.y}px, 0)`,
+          willChange: offset.x || offset.y ? 'transform' : undefined,
           cursor: 'default',
           touchAction: 'none',
         }}
@@ -387,6 +398,7 @@ function CanvasTaskNode({ task, x, y, width, height, scale, selected, compact, s
     <div
       data-canvas-node
       data-task-id={task.id}
+      data-selected={selected ? 'true' : undefined}
       data-transparent-node={isTransparentTask ? 'true' : undefined}
       className={`group absolute select-none overflow-visible rounded-xl border ${cardSurfaceClass} ${isTransparentTask && transparentBackdrop === 'transparent' ? 'shadow-none' : 'shadow-lg'} ${selected ? 'z-30 border-transparent ring-2 ring-brand' : isTransparentTask && transparentBackdrop === 'transparent' ? 'border-dashed border-black/15 dark:border-white/20' : 'border-black/10 dark:border-white/10'}`}
       style={{
@@ -394,7 +406,8 @@ function CanvasTaskNode({ task, x, y, width, height, scale, selected, compact, s
         top: resized?.y ?? y,
         width: resized?.width ?? width,
         height: resized?.height ?? height,
-        transform: `translate(${offset.x}px, ${offset.y}px)`,
+        transform: `translate3d(${offset.x}px, ${offset.y}px, 0)`,
+        willChange: offset.x || offset.y ? 'transform' : undefined,
         cursor: 'default',
         touchAction: 'none',
       }}

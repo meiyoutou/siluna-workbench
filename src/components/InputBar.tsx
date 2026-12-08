@@ -1751,7 +1751,9 @@ export default function InputBar() {
       {showSizePicker && (
         <SizePickerModal
           currentSize={isFalTextToImage && params.size === 'auto' ? DEFAULT_FAL_IMAGE_SIZE : params.size}
+          currentDpi={params.dpi ?? 'auto'}
           onSelect={(size) => setParams({ size })}
+          onSelectDpi={(dpi) => setParams({ dpi })}
           onClose={() => setShowSizePicker(false)}
           allowAuto={!isFalTextToImage}
           codexCli={activeProfile.codexCli}

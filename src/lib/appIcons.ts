@@ -3,7 +3,8 @@ export type BuiltinAppIconId =
   | 'black'
   | 'ivory'
   | 'indigo'
-  | 'oracle-moon-macos'
+  | 'ink-nest'
+  | 'ink-moon'
   | 'oracle-moon-ios'
   | 'c-fold'
   | 'legacy-panda'
@@ -199,14 +200,26 @@ export const APP_ICON_PRESETS: readonly AppIconPreset[] = [
     accentHex: '#254467',
   },
   {
-    id: 'oracle-moon-macos',
-    name: '甲骨玄月 · 桌面内收版',
-    subtitle: '玄墨方印 · 金芯甲骨月',
-    badge: 'v1.8.8',
-    group: 'history',
-    src: './brand-icons/siluna-oracle-moon-macos.png',
-    previewBgClass: 'bg-slate-100/80 dark:bg-white/[0.05] ring-1 ring-black/5 dark:ring-white/10',
-    accentHex: '#E09F5A',
+    id: 'ink-nest',
+    name: '焦墨飞白圆巢',
+    subtitle: '12.5 枯笔环巢 · 透明底水墨',
+    badge: '12.5',
+    group: 'calligraphy',
+    src: './brand-icons/siluna-logo-ink-nest.png',
+    isTransparentGlyph: true,
+    previewBgClass: 'bg-[#FAF6EE] dark:bg-[#22201C] ring-1 ring-black/10 dark:ring-white/15',
+    accentHex: '#231F20',
+  },
+  {
+    id: 'ink-moon',
+    name: '禅意水墨弦月',
+    subtitle: '12.6 泼墨圆相 · 透明底水墨',
+    badge: '12.6',
+    group: 'calligraphy',
+    src: './brand-icons/siluna-logo-ink-moon.png',
+    isTransparentGlyph: true,
+    previewBgClass: 'bg-[#F4F6F8] dark:bg-[#1A1E29] ring-1 ring-black/10 dark:ring-white/15',
+    accentHex: '#2C3545',
   },
   {
     id: 'oracle-moon-ios',
@@ -279,6 +292,9 @@ const VALID_APP_ICON_IDS = new Set<AppIconId>(APP_ICON_PRESETS.map((item) => ite
 
 export function normalizeAppIconId(value: unknown): AppIconId {
   if (typeof value === 'string') {
+    if (value === 'oracle-moon-macos') {
+      return 'oracle-moon-ios'
+    }
     if (VALID_APP_ICON_IDS.has(value as AppIconId)) {
       return value as AppIconId
     }
@@ -314,9 +330,15 @@ const GLYPH_BG_HEX: Record<string, { fill: string; stroke: string }> = {
   black: { fill: '#F6F5F1', stroke: '#DAD6CC' },
   ivory: { fill: '#12151E', stroke: '#2A3040' },
   indigo: { fill: '#F2F6FA', stroke: '#CCD8E6' },
+  'ink-nest': { fill: '#FAF6EE', stroke: '#DED5C3' },
+  'ink-moon': { fill: '#F4F6F8', stroke: '#D5DCE6' },
 }
 
-export async function renderAppIconPngBytes(preset: AppIconPreset, size = 128): Promise<Uint8Array | null> {
+export async function renderAppIconPngBytes(
+  preset: AppIconPreset,
+  size = 128,
+  options?: { transparentBg?: boolean },
+): Promise<Uint8Array | null> {
   if (typeof document === 'undefined') return null
   return new Promise((resolve) => {
     const img = new Image()
@@ -331,7 +353,7 @@ export async function renderAppIconPngBytes(preset: AppIconPreset, size = 128): 
           resolve(null)
           return
         }
-        if (preset.isTransparentGlyph) {
+        if (preset.isTransparentGlyph && !options?.transparentBg) {
           const palette = GLYPH_BG_HEX[preset.id] ?? GLYPH_BG_HEX.cinnabar
           const pad = Math.round(size * 0.06)
           const box = size - pad * 2
@@ -365,7 +387,11 @@ export async function renderAppIconPngBytes(preset: AppIconPreset, size = 128): 
   })
 }
 
-export async function renderAppIconDataUrl(preset: AppIconPreset, size = 192): Promise<string | null> {
+export async function renderAppIconDataUrl(
+  preset: AppIconPreset,
+  size = 192,
+  options?: { transparentBg?: boolean },
+): Promise<string | null> {
   if (typeof document === 'undefined') return null
   return new Promise((resolve) => {
     const img = new Image()
@@ -380,7 +406,7 @@ export async function renderAppIconDataUrl(preset: AppIconPreset, size = 192): P
           resolve(null)
           return
         }
-        if (preset.isTransparentGlyph) {
+        if (preset.isTransparentGlyph && !options?.transparentBg) {
           const palette = GLYPH_BG_HEX[preset.id] ?? GLYPH_BG_HEX.cinnabar
           const pad = Math.round(size * 0.04)
           const box = size - pad * 2
@@ -411,14 +437,54 @@ export async function renderAppIconDataUrl(preset: AppIconPreset, size = 192): P
 export function hasAndroidAppIconBridge(): boolean {
   if (typeof window === 'undefined') return false
   const bridge = (window as Window & {
-    __SILUNA_ANDROID__?: { setAppIcon?: (iconId: string, base64Png: string, exitAndRefresh: boolean) => boolean }
+    __SILUNA_ANDROID__?: {
+      setAppIcon?: (iconId: string, base64Png: string, exitAndRefresh: boolean) => boolean
+      getAppIcon?: () => string
+    }
   }).__SILUNA_ANDROID__
   return typeof bridge?.setAppIcon === 'function'
 }
 
+export function getAndroidSavedAppIcon(): AppIconId | null {
+  if (typeof window === 'undefined') return null
+  const bridge = (window as Window & {
+    __SILUNA_ANDROID__?: {
+      getAppIcon?: () => string
+    }
+  }).__SILUNA_ANDROID__
+  if (typeof bridge?.getAppIcon !== 'function') return null
+  try {
+    const raw = bridge.getAppIcon()
+    if (!raw) return null
+    return normalizeAppIconId(raw)
+  } catch {
+    return null
+  }
+}
+
+export async function syncAndroidTaskIcon(
+  iconId?: string | null,
+  options?: { transparentBg?: boolean },
+): Promise<boolean> {
+  if (typeof window === 'undefined') return false
+  const bridge = (window as Window & {
+    __SILUNA_ANDROID__?: { setTaskIcon?: (base64Png: string) => boolean }
+  }).__SILUNA_ANDROID__
+  if (typeof bridge?.setTaskIcon !== 'function') return false
+  const preset = getAppIconPreset(iconId)
+  const dataUrl = await renderAppIconDataUrl(preset, 192, { transparentBg: options?.transparentBg })
+  const base64Png = dataUrl && dataUrl.includes(',') ? dataUrl.split(',')[1] || '' : ''
+  if (!base64Png) return false
+  try {
+    return Boolean(bridge.setTaskIcon(base64Png))
+  } catch {
+    return false
+  }
+}
+
 export async function syncAndroidLauncherIcon(
   iconId?: string | null,
-  options?: { exitAndRefresh?: boolean },
+  options?: { exitAndRefresh?: boolean; transparentBg?: boolean },
 ): Promise<boolean> {
   if (typeof window === 'undefined') return false
   const bridge = (window as Window & {
@@ -426,7 +492,7 @@ export async function syncAndroidLauncherIcon(
   }).__SILUNA_ANDROID__
   if (typeof bridge?.setAppIcon !== 'function') return false
   const preset = getAppIconPreset(iconId)
-  const dataUrl = await renderAppIconDataUrl(preset, 192)
+  const dataUrl = await renderAppIconDataUrl(preset, 192, { transparentBg: options?.transparentBg })
   const base64Png = dataUrl && dataUrl.includes(',') ? dataUrl.split(',')[1] || '' : ''
   try {
     return Boolean(bridge.setAppIcon(preset.id, base64Png, Boolean(options?.exitAndRefresh)))

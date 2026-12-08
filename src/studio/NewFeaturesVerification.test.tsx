@@ -3,7 +3,10 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useStore } from '../store'
-import { addCustomAppIcon } from '../lib/appIcons'
+import { APP_ICON_PRESETS, addCustomAppIcon, normalizeAppIconId } from '../lib/appIcons'
+import { formatDpiLabel, injectDataUrlDpi, injectPngDpiBytes, normalizeImageDpi } from '../lib/imageDpi'
+import { formatPromptAsStructuredJson, parseGenerateDeepLink } from '../lib/importLink'
+import { optimizePromptWithSkill } from '../lib/skillPromptOptimizer'
 import { AppLogo } from './components/AppLogo'
 import { BillingEntry } from './components/BillingEntry'
 import CanvasTaskNode from '../components/CanvasTaskNode'
@@ -168,5 +171,83 @@ describe('Four-Part UI & Feature Enhancements Verification', () => {
     })
     expect(useStore.getState().showSettings).toBe(true)
     expect(useStore.getState().settingsTabRequest).toBe('billing')
+  })
+
+  it('DPI Resolution & Lossless PNG pHYs Metadata Injection works accurately', () => {
+    expect(normalizeImageDpi(undefined)).toBe('auto')
+    expect(normalizeImageDpi('auto')).toBe('auto')
+    expect(normalizeImageDpi(300)).toBe(300)
+    expect(normalizeImageDpi('600')).toBe(600)
+    expect(formatDpiLabel('auto')).toBe('自动 DPI')
+    expect(formatDpiLabel(300)).toBe('300 DPI')
+
+    const samplePngDataUrl =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+    const injectedDataUrl = injectDataUrlDpi(samplePngDataUrl, 300)
+    expect(injectedDataUrl).not.toBe(samplePngDataUrl)
+    expect(injectedDataUrl.startsWith('data:image/png;base64,')).toBe(true)
+
+    const rawBytes = Uint8Array.from(atob(samplePngDataUrl.split(',')[1]!), (c) => c.charCodeAt(0))
+    const withPhys = injectPngDpiBytes(rawBytes, 300)
+    const ascii = String.fromCharCode(...withPhys)
+    expect(ascii).toContain('pHYs')
+  })
+
+  it('Flexible JSON Wakeup converts to natural language in UI and supports reference images & structured JSON conversion', () => {
+    const jsonPayload = JSON.stringify({
+      subject: '月下竹林中的白衣剑客',
+      style: '宋代水墨古风',
+      lighting: '清冷月光侧逆光',
+      composition: '三分法广角远景',
+      size: '1536x1024',
+      quality: 'high',
+      dpi: 300,
+      images: ['https://example.com/ref1.png', 'https://example.com/ref2.jpg'],
+    })
+    const url = `https://siluna.meiyoutou.top/open/?prompt=${encodeURIComponent(jsonPayload)}&auto=0`
+    const parsed = parseGenerateDeepLink(url)
+    expect(parsed).not.toBeNull()
+    expect(parsed?.prompt).toContain('月下竹林中的白衣剑客')
+    expect(parsed?.prompt).toContain('宋代水墨古风')
+    expect(parsed?.prompt).not.toContain('"subject"')
+    expect(parsed?.rawJsonPrompt).toBeDefined()
+    expect(parsed?.size).toBe('1536x1024')
+    expect(parsed?.quality).toBe('high')
+    expect(parsed?.dpi).toBe(300)
+    expect(parsed?.images).toEqual(['https://example.com/ref1.png', 'https://example.com/ref2.jpg'])
+
+    const structured = formatPromptAsStructuredJson('一只坐在宣纸上的橘猫，水彩插画风', {
+      dimension: '1024x1024',
+      quality: 'high',
+      dpi: 300,
+      referenceCount: 1,
+    })
+    const parsedStructured = JSON.parse(structured)
+    expect(parsedStructured.prompt).toContain('橘猫')
+    expect(parsedStructured.visual_specs.dpi).toBe('300 DPI')
+    expect(parsedStructured.reference_binding.reference_image_count).toBe(1)
+  })
+
+  it('One-click Skill Prompt Optimizer enriches natural language prompt and AppIcons include 12.5/12.6 with transparent background support', async () => {
+    const result = await optimizePromptWithSkill({
+      rawPrompt: '一只小猫在看月亮，古风水墨画',
+    })
+    expect(result.optimizedPrompt).toContain('一只小猫在看月亮')
+    expect(result.matchedSkillName).toBeTruthy()
+
+    const presetIds = APP_ICON_PRESETS.map((p) => p.id)
+    expect(presetIds).toContain('ink-nest')
+    expect(presetIds).toContain('ink-moon')
+    expect(presetIds).not.toContain('oracle-moon-macos' as never)
+    expect(normalizeAppIconId('oracle-moon-macos')).toBe('oracle-moon-ios')
+
+    act(() => {
+      useStore.getState().setSettings({ appIcon: 'ink-nest', appIconTransparentBg: true })
+      root.render(<AppLogo className="h-6 w-6" />)
+    })
+    const logo = container.querySelector<HTMLImageElement>('[data-app-logo="ink-nest"]')
+    expect(logo).not.toBeNull()
+    expect(logo?.getAttribute('data-transparent-bg')).toBe('true')
+    expect(logo?.className).not.toContain('bg-[#F6F5F1]')
   })
 })

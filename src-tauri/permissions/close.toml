@@ -5,4 +5,5 @@ commands.allow = [
   "close_ack",
   "hide_main_window_command",
   "exit_app",
+  "set_desktop_app_icon",
 ]

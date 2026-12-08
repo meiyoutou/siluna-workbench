@@ -18,6 +18,7 @@ export const AppLogo: React.FC<AppLogoProps> = ({
   iconId,
 }) => {
   const storeAppIcon = useStore((s) => s.settings.appIcon);
+  const transparentBg = useStore((s) => Boolean(s.settings.appIconTransparentBg));
   const [, setIconEpoch] = useState(0);
 
   useEffect(() => {
@@ -28,12 +29,13 @@ export const AppLogo: React.FC<AppLogoProps> = ({
 
   const preset = getAppIconPreset(iconId ?? storeAppIcon);
 
-  const contrastFilterClass =
-    preset.id === 'ivory'
+  const contrastFilterClass = transparentBg
+    ? ''
+    : preset.id === 'ivory'
       ? 'rounded-[22%] bg-[#12151E] p-[2px] ring-1 ring-white/15'
-      : preset.id === 'black'
+      : preset.id === 'black' || preset.id === 'ink-nest'
         ? 'rounded-[22%] bg-[#F6F5F1] p-[2px] ring-1 ring-black/10'
-        : preset.id === 'indigo'
+        : preset.id === 'indigo' || preset.id === 'ink-moon'
           ? 'rounded-[22%] bg-[#F2F6FA] dark:bg-[#131C2B] p-[2px] ring-1 ring-[#335882]/25'
           : preset.id === 'oracle-moon-ios' || preset.group === 'custom'
             ? 'rounded-[22%]'
@@ -48,6 +50,7 @@ export const AppLogo: React.FC<AppLogoProps> = ({
       aria-hidden="true"
       draggable={false}
       data-app-logo={preset.id}
+      data-transparent-bg={transparentBg ? 'true' : 'false'}
       className={`select-none shrink-0 object-contain ${contrastFilterClass} ${className}`.trim()}
     />
   );

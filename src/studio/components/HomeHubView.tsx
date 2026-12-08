@@ -43,6 +43,8 @@ import { useCapabilitySkillStore } from '../../lib/capabilitySkillStore'
 import { useSkillStore } from '../../lib/skillStore'
 import { buildRegisteredSkillCatalog, resolveRegisteredSkill } from '../../lib/skillRegistry'
 import { ensureImageCached } from '../../lib/imageCache'
+import { PRESET_DPI_OPTIONS } from '../../lib/imageDpi'
+import { optimizePromptWithSkill } from '../../lib/skillPromptOptimizer'
 import { addInputImageFile } from '../../lib/canvasImageInput'
 import { normalizeDeepLinkDimension, normalizeDeepLinkQuality, parseGenerateDeepLink } from '../../lib/importLink'
 import { clampPrompt, MAX_PROMPT_LENGTH } from '../../lib/promptLimits'
@@ -513,6 +515,43 @@ export function HomeHubView({
   const refreshAtMenu = (value: string, cursor: number) => {
     setAtMenuOpen(Boolean(getAtImageQuery(value, cursor, inputImages)))
     setAtMenuIndex(0)
+  }
+
+  const [preOptimizedPrompt, setPreOptimizedPrompt] = useState<string | null>(null)
+  const [optimizingPrompt, setOptimizingPrompt] = useState(false)
+
+  const handleSkillOptimizePrompt = async () => {
+    if (!prompt.trim() && !activeSkillId) {
+      useStore.getState().showToast('请先输入提示词或选择一个技能', 'info')
+      return
+    }
+    if (optimizingPrompt) return
+    setOptimizingPrompt(true)
+    try {
+      const original = prompt
+      const res = await optimizePromptWithSkill({
+        rawPrompt: prompt,
+        activeSkillId,
+        skillSlotValues,
+        referenceImageIds: inputImages.map((img) => img.id),
+      })
+      if (res.optimizedPrompt && res.optimizedPrompt !== original) {
+        setPreOptimizedPrompt(original)
+        setPrompt(res.optimizedPrompt)
+        useStore.getState().showToast(`已用「${res.matchedSkillName}」一键优化提示词`, 'success')
+      } else {
+        useStore.getState().showToast('当前提示词已是结构化精修状态', 'info')
+      }
+    } finally {
+      setOptimizingPrompt(false)
+    }
+  }
+
+  const handleRestoreOptimizedPrompt = () => {
+    if (preOptimizedPrompt === null) return
+    setPrompt(preOptimizedPrompt)
+    setPreOptimizedPrompt(null)
+    useStore.getState().showToast('已还原优化前的提示词', 'info')
   }
 
   const applySkill = async (skill: Skill, values: Record<string, SkillSlotValue>) => {
@@ -1757,12 +1796,15 @@ export function HomeHubView({
                     }
                     setActiveMenu(activeMenu === 'size' ? null : 'size')
                   }}
-                  className="flex h-8 w-[96px] items-center justify-center gap-1 rounded-full bg-black/[0.04] px-3 text-body-sm font-medium text-slate-700 transition hover:bg-black/[0.07] dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.1]"
+                  className="flex h-8 min-w-[96px] items-center justify-center gap-1 rounded-full bg-black/[0.04] px-3 text-body-sm font-medium text-slate-700 transition hover:bg-black/[0.07] dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.1]"
                 >
                   <span className="shrink-0 text-slate-400">尺寸</span>
-                  <span className="truncate font-sans font-semibold tracking-tight">{sizeLabel}</span>
+                  <span className="truncate font-sans font-semibold tracking-tight">
+                    {sizeLabel}
+                    {params.dpi && params.dpi !== 'auto' ? ` · ${params.dpi}DPI` : ''}
+                  </span>
                 </button>
-                <PopMenu open={activeMenu === 'size'} anchorRef={sizeRef} width={180} onClose={() => setActiveMenu(null)}>
+                <PopMenu open={activeMenu === 'size'} anchorRef={sizeRef} width={212} onClose={() => setActiveMenu(null)}>
                   {sizeOptions.map((item) => (
                     <button
                       key={item.res}
@@ -1781,6 +1823,35 @@ export function HomeHubView({
                       {item.label}
                     </button>
                   ))}
+                  <div
+                    className="mt-1 border-t border-black/5 px-2 pt-1.5 pb-1 dark:border-white/10"
+                    onPointerDown={(e) => e.stopPropagation()}
+                  >
+                    <div className="mb-1 flex items-center justify-between text-[10px] font-semibold text-slate-400 dark:text-slate-500">
+                      <span>分辨率 (DPI)</span>
+                      <span>{(params.dpi ?? 'auto') === 'auto' ? '默认自动' : `${params.dpi} DPI`}</span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-1">
+                      {PRESET_DPI_OPTIONS.slice(0, 6).map((dpiOpt) => {
+                        const isSelected = (params.dpi ?? 'auto') === dpiOpt.value
+                        return (
+                          <button
+                            key={String(dpiOpt.value)}
+                            type="button"
+                            data-dpi-option={String(dpiOpt.value)}
+                            onClick={() => onParamsChange({ ...params, dpi: dpiOpt.value })}
+                            className={`rounded px-1.5 py-0.5 text-[11px] font-medium transition cursor-pointer ${
+                              isSelected
+                                ? 'bg-black text-white dark:bg-white dark:text-black'
+                                : 'bg-black/[0.04] text-slate-600 hover:bg-black/[0.08] dark:bg-white/[0.07] dark:text-slate-300'
+                            }`}
+                          >
+                            {dpiOpt.value === 'auto' ? '自动' : `${dpiOpt.value}`}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
                   <button
                     type="button"
                     onClick={() => {
@@ -1789,7 +1860,7 @@ export function HomeHubView({
                     }}
                     className="mt-0.5 w-full rounded-md border-t border-black/5 px-2 py-1 text-left text-caption text-slate-500 transition hover:bg-black/5 dark:border-white/10 dark:text-slate-400 dark:hover:bg-white/10 cursor-pointer"
                   >
-                    更多尺寸 / 比例…
+                    更多尺寸 / 比例 / DPI…
                   </button>
                 </PopMenu>
               </div>
@@ -2125,6 +2196,34 @@ export function HomeHubView({
               <span>选用技能</span>
             </button>
 
+            <button
+              type="button"
+              data-skill-optimize-btn
+              disabled={(!prompt.trim() && !activeSkillId) || optimizingPrompt}
+              onClick={() => { void handleSkillOptimizePrompt() }}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-black/[0.04] text-slate-600 transition hover:bg-black/[0.08] disabled:opacity-35 dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.12] cursor-pointer"
+              title="使用技能一键优化输入框提示词"
+              aria-label="使用技能一键优化输入框提示词"
+            >
+              <span className="inline-flex h-[18px] min-w-[22px] items-center justify-center rounded-[5px] border-[1.5px] border-current px-1 font-mono text-[10px] font-bold leading-none tracking-tight">
+                AI
+              </span>
+            </button>
+
+            {preOptimizedPrompt !== null && (
+              <button
+                type="button"
+                data-skill-restore-btn
+                onClick={handleRestoreOptimizedPrompt}
+                className="flex h-9 shrink-0 items-center gap-1 rounded-full bg-amber-500/15 px-2.5 text-caption font-medium text-amber-800 transition hover:bg-amber-500/25 dark:bg-amber-400/15 dark:text-amber-200 dark:hover:bg-amber-400/25 cursor-pointer"
+                title="还原优化前的提示词"
+                aria-label="还原优化前的提示词"
+              >
+                <RotateCcw className="h-3 w-3 stroke-[2]" />
+                <span>还原</span>
+              </button>
+            )}
+
             {onSaveAsSkill && (
               <button
                 type="button"
@@ -2211,9 +2310,17 @@ export function HomeHubView({
       {showSizePicker && (
         <SizePickerModal
           currentSize={params.dimension}
+          currentDpi={params.dpi ?? 'auto'}
           onSelect={(size) => {
             skillPrevDimensionRef.current = null
             onParamsChange({ ...params, dimension: size })
+          }}
+          onSelectDpi={(dpi) => {
+            onParamsChange({ ...params, dpi })
+          }}
+          onSelectRatioOrSize={({ size, dpi }) => {
+            skillPrevDimensionRef.current = null
+            onParamsChange({ ...params, dimension: size, dpi })
           }}
           onClose={() => setShowSizePicker(false)}
         />
