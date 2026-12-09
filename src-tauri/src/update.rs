@@ -894,17 +894,30 @@ mod tests {
 
     #[test]
     fn resolve_platform_download_includes_multi_source_fallbacks() {
+        let static_url = "https://siluna.meiyoutou.top/releases/unavailable-installer";
         let manifest = RemoteManifest {
             version: "1.9.0".into(),
             notes: Some("后台更新测试".into()),
-            platforms: HashMap::new(),
+            platforms: HashMap::from([(
+                current_platform_keys()[0].into(),
+                RemotePlatform {
+                    url: static_url.into(),
+                    ..Default::default()
+                },
+            )]),
         };
         let (urls, sha) = resolve_platform_download(&manifest);
         assert!(sha.is_none());
-        assert!(urls.len() >= 3);
-        assert!(urls[0].starts_with("https://siluna.meiyoutou.top/releases/"));
-        assert!(urls[1].starts_with("https://ghfast.top/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.0/"));
-        assert!(urls[2].starts_with("https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.0/"));
+        assert!(!urls.iter().any(|url| url == static_url));
+        let (direct_url, mirrors) = urls.split_last().expect("missing release download");
+        assert!(direct_url.starts_with(
+            "https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.0/"
+        ));
+        assert_eq!(mirrors.len(), 3);
+        assert_eq!(
+            mirrors[0].strip_prefix("https://ghfast.top/"),
+            Some(direct_url.as_str())
+        );
     }
 }
 
