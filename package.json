@@ -1,7 +1,7 @@
 {
   "name": "siluna-workbench",
   "private": true,
-  "version": "1.9.5",
+  "version": "1.9.6",
   "license": "MIT",
   "author": "Siluna",
   "repository": {
@@ -63,7 +63,7 @@
   },
   "overrides": {
     "mdast-util-gfm-autolink-literal": "2.0.0",
-    "dompurify": "^3.4.17"
+    "dompurify": "^3.5.0"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.0",
