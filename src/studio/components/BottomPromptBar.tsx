@@ -26,7 +26,8 @@ import type { GenerationParams, ReferenceImage } from '../types.ts';
 import type { Skill, SkillSlotValue } from '../../types';
 import { formatCompactModelName, getActiveApiProfile, isImageModelConfigured, splitModelList } from '../../lib/apiProfiles';
 import { getAtImageQuery, imageMentionMatches } from '../../lib/promptImageMentions';
-import { normalizeDeepLinkDimension, normalizeDeepLinkQuality, parseGenerateDeepLink } from '../../lib/importLink';
+import { importPastedGenerateLink } from '../../hooks/useImportLinks';
+import { SKILL_MATCH_BENCHMARK_LABEL } from '../promptGuideCopy';
 import { MAX_PROMPT_LENGTH, clampPrompt } from '../../lib/promptLimits';
 import { isMobile, isTouchDevice, submitShortcutHint } from '../../lib/platform';
 import { formatCompactSizeLabel } from '../../lib/size';
@@ -1097,7 +1098,7 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
                   aria-label="一键清空"
                 >
                   <Trash2 className="h-3.5 w-3.5 stroke-[1.9]" />
-                  <span className="text-[11px]">清空</span>
+                  <span className="text-caption">清空</span>
                 </button>
               )}
             </div>
@@ -1134,7 +1135,7 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
               <PromptMentionOverlay
                 prompt={prompt}
                 scrollTop={promptScrollTop}
-                className="p-1 text-body-sm leading-[20px] font-sans text-slate-800 dark:text-slate-100"
+                className="p-1 text-body-sm leading-5 font-sans text-slate-800 dark:text-slate-100"
               />
             )}
             <textarea
@@ -1142,29 +1143,14 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
               style={{ height: `${compactKeyboardOpen ? Math.min(promptHeight, 48) : promptHeight}px` }}
               value={prompt}
               maxLength={MAX_PROMPT_LENGTH}
+              onPaste={(e) => {
+                if (importPastedGenerateLink(e.clipboardData.getData('text/plain'))) {
+                  e.preventDefault();
+                  setAtMenuOpen(false);
+                }
+              }}
               onChange={(e) => {
                 const rawVal = e.target.value;
-                if (/(?:siluna(?:-workbench)?:\/\/|\/open\/?\?[^\s]*prompt=)/i.test(rawVal)) {
-                  const parsed = parseGenerateDeepLink(rawVal);
-                  if (parsed) {
-                    if (activeSkillId) clearSkillChip();
-                    const unpacked = clampPrompt(parsed.prompt);
-                    onPromptChange(unpacked);
-                    if (parsed.size || parsed.model || parsed.quality) {
-                      const resolvedDimension = normalizeDeepLinkDimension(parsed.size);
-                      const resolvedQuality = normalizeDeepLinkQuality(parsed.quality);
-                      onParamsChange?.({
-                        ...params,
-                        ...(resolvedDimension ? { dimension: resolvedDimension } : {}),
-                        ...(resolvedQuality ? { quality: resolvedQuality } : {}),
-                        ...(parsed.model ? { model: parsed.model } : {}),
-                      });
-                    }
-                    useStore.getState().showToast('已解析外部 AI 联动提示词', 'success');
-                    refreshAtMenu(unpacked, unpacked.length);
-                    return;
-                  }
-                }
                 const next = clampPrompt(rawVal);
                 onPromptChange(next);
                 setPromptScrollTop(e.target.scrollTop);
@@ -1190,7 +1176,7 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
                   ? '描述你想生成的设计方案…（可输入 @图1 引用参考图）'
                   : `描述你想生成的设计方案... (可输入 @图1、@图2 引用上方参考图，${enterSubmit ? 'Enter' : 'Ctrl+Enter'} 发送)`
               }
-              className={`relative z-10 w-full bg-transparent resize-none overflow-y-auto border-none p-1 text-body-sm leading-[20px] caret-slate-800 dark:caret-slate-100 placeholder-slate-400 focus:ring-0 outline-none font-sans no-scrollbar ${
+              className={`relative z-10 w-full bg-transparent resize-none overflow-y-auto border-none p-1 text-body-sm leading-5 caret-slate-800 dark:caret-slate-100 placeholder-slate-400 focus:ring-0 outline-none font-sans no-scrollbar ${
                 showMentionOverlay ? 'text-transparent' : 'text-slate-800 dark:text-slate-100'
               }`}
             />
@@ -1245,7 +1231,7 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
                     className="mb-1.5 border-b border-black/[0.06] px-1.5 pb-2 pt-1 dark:border-white/[0.08]"
                     onPointerDown={(e) => e.stopPropagation()}
                   >
-                    <div className="mb-1 flex items-center justify-between text-[11px] font-semibold text-slate-400 dark:text-slate-500">
+                    <div className="mb-1 flex items-center justify-between text-caption font-semibold text-slate-400 dark:text-slate-500">
                       <span>API 渠道切换</span>
                       <span className="font-mono">{settings.profiles.length} 个渠道</span>
                     </div>
@@ -1264,7 +1250,7 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
                                 setParams({ ...params, model: firstModel });
                               }
                             }}
-                            className={`max-w-[120px] truncate rounded-full px-2 py-0.5 text-[11px] font-medium transition cursor-pointer ${
+                            className={`max-w-[120px] truncate rounded-full px-2 py-0.5 text-caption font-medium transition cursor-pointer ${
                               isCurrentProfile
                                 ? 'bg-black text-white dark:bg-white dark:text-black'
                                 : 'bg-black/[0.05] text-slate-600 hover:bg-black/[0.09] dark:bg-white/[0.08] dark:text-slate-300'
@@ -1392,7 +1378,7 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
                   className="mt-1 border-t border-black/5 px-2 pt-1.5 pb-1 dark:border-white/10"
                   onPointerDown={(e) => e.stopPropagation()}
                 >
-                  <div className="mb-1 flex items-center justify-between text-[10px] font-semibold text-slate-400 dark:text-slate-500">
+                  <div className="mb-1 flex items-center justify-between text-micro font-semibold text-slate-400 dark:text-slate-500">
                     <span>分辨率 (DPI)</span>
                     <span>{(params.dpi ?? 'auto') === 'auto' ? '默认自动' : `${params.dpi} DPI`}</span>
                   </div>
@@ -1405,7 +1391,7 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
                           type="button"
                           data-dpi-option={String(dpiOpt.value)}
                           onClick={() => setParams({ ...params, dpi: dpiOpt.value })}
-                          className={`rounded px-1.5 py-0.5 text-[11px] font-medium transition cursor-pointer ${
+                          className={`rounded px-1.5 py-0.5 text-caption font-medium transition cursor-pointer ${
                             isSelected
                               ? 'bg-black text-white dark:bg-white dark:text-black'
                               : 'bg-black/[0.04] text-slate-600 hover:bg-black/[0.08] dark:bg-white/[0.07] dark:text-slate-300'
@@ -1747,15 +1733,17 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
                   ref={aiOptimizeBtnRef}
                   type="button"
                   data-skill-optimize-btn
+                  data-highlighted={skillEntryGuideHighlight ? 'true' : undefined}
                   disabled={optimizingPrompt}
                   onClick={() => {
+                    setSkillEntryGuideHighlight(false);
                     setActiveDropdown(activeDropdown === 'aiOptimize' ? null : 'aiOptimize');
                   }}
-                  className={`inline-flex h-6 min-w-[28px] shrink-0 items-center justify-center rounded-[6px] border-[1.5px] px-1.5 font-mono text-[11px] font-bold leading-none tracking-tight transition disabled:opacity-35 cursor-pointer ${
+                  className={`inline-flex h-6 min-w-[28px] shrink-0 items-center justify-center rounded-[6px] border-[1.5px] px-1.5 font-mono text-caption font-bold leading-none tracking-tight transition disabled:opacity-35 cursor-pointer ${
                     activeDropdown === 'aiOptimize'
                       ? 'border-black bg-black text-white dark:border-white dark:bg-white dark:text-black'
                       : 'border-slate-500/75 bg-black/[0.02] text-slate-700 hover:border-slate-800 hover:bg-black/[0.06] dark:border-slate-300/75 dark:bg-white/[0.04] dark:text-slate-200 dark:hover:border-white dark:hover:bg-white/[0.1]'
-                  }`}
+                  } ${skillEntryGuideHighlight ? 'ring-2 ring-amber-500 ring-offset-2' : ''}`}
                   title="选择技能 AI 一键优化提示词"
                   aria-label="选择技能 AI 一键优化提示词"
                 >
@@ -1765,7 +1753,7 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
                 <PopMenu
                   open={activeDropdown === 'aiOptimize'}
                   anchorRef={aiOptimizeBtnRef}
-                  width={248}
+                  width={260}
                   onClose={() => {
                     setActiveDropdown(null);
                     setAiSkillSearch('');
@@ -1776,12 +1764,12 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
                     className="space-y-1.5 p-1"
                     onPointerDown={(e) => e.stopPropagation()}
                   >
-                    <div className="flex items-center justify-between px-1.5 pt-0.5">
-                      <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                    <div className="flex flex-wrap items-center gap-1 px-1.5 pt-0.5">
+                      <span className="text-caption font-semibold text-slate-500 dark:text-slate-400">
                         选择技能 AI 优化提示词
                       </span>
-                      <span className="font-mono text-[10px] text-slate-400">
-                        {skillCatalog.length} 个技能
+                      <span className="max-w-full rounded-lg bg-emerald-500/15 px-1.5 py-0.5 text-micro font-semibold text-emerald-700 dark:text-emerald-300">
+                        {SKILL_MATCH_BENCHMARK_LABEL}
                       </span>
                     </div>
 
@@ -1795,7 +1783,7 @@ export const BottomPromptBar: React.FC<BottomPromptBarProps> = ({
                       }}
                       className="flex w-full items-center justify-between gap-2 rounded-lg bg-black px-2.5 py-1.5 text-left text-caption font-semibold text-white transition hover:opacity-90 dark:bg-white dark:text-black cursor-pointer"
                     >
-                      <span className="truncate">⚡ 智能匹配技能一键优化</span>
+                      <span>⚡ 智能匹配技能一键优化</span>
                     </button>
 
                     {activeSkill && (

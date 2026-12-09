@@ -4,7 +4,7 @@ import { getCurrent, onOpenUrl } from '@tauri-apps/plugin-deep-link'
 import type { AppSettings } from '../types'
 import { restoreExplicitPresetConfig, useStore } from '../store'
 import { normalizeSettings } from '../lib/apiProfiles'
-import { describeImportLink, handledImportLinks, parseGenerateDeepLink, parseImportLink, type GenerateDeepLinkPayload } from '../lib/importLink'
+import { clearGenerateDeepLinkParams, describeImportLink, handledImportLinks, looksLikeGenerateDeepLink, parseGenerateDeepLink, parseImportLink, type GenerateDeepLinkPayload } from '../lib/importLink'
 import { isTauri } from '../lib/platform'
 import { buildSettingsFromUrlParams, getExplicitUrlSettingsIds } from '../lib/urlSettings'
 import ImportLinkDiff from '../components/ImportLinkDiff'
@@ -27,6 +27,7 @@ let launchLinkChecked = false
 let pendingGenerateLink: GenerateDeepLinkPayload | null = null
 let lastDispatchedSignature = ''
 let lastDispatchedAt = 0
+const copiedGenerateSignatures = new Set<string>()
 
 declare global {
   interface Window {
@@ -40,14 +41,24 @@ export function takePendingGenerateDeepLink(): GenerateDeepLinkPayload | null {
   return next
 }
 
-export function dispatchGenerateDeepLink(payload: GenerateDeepLinkPayload) {
+function dispatchGenerateDeepLink(payload: GenerateDeepLinkPayload, source: 'opened' | 'clipboard' | 'paste') {
   const sig = JSON.stringify(payload)
   const now = Date.now()
-  if (sig === lastDispatchedSignature && now - lastDispatchedAt < 2500) return
+  if (source === 'clipboard' && copiedGenerateSignatures.has(sig)) return
+  if (source !== 'paste' && sig === lastDispatchedSignature && now - lastDispatchedAt < 2500) return
+  if (source !== 'paste') copiedGenerateSignatures.add(sig)
   lastDispatchedSignature = sig
   lastDispatchedAt = now
   pendingGenerateLink = payload
   window.dispatchEvent(new CustomEvent<GenerateDeepLinkPayload>('siluna:deep-link-generate', { detail: payload }))
+}
+
+export function importPastedGenerateLink(text: string): boolean {
+  if (!looksLikeGenerateDeepLink(text)) return false
+  const payload = parseGenerateDeepLink(text)
+  if (payload) dispatchGenerateDeepLink({ ...payload, auto: false }, 'paste')
+  else useStore.getState().showToast('联动链接无效或过长，未导入', 'error')
+  return true
 }
 
 /** 等待没有其他对话框且设置弹窗已关闭；设置弹窗中的草稿会在保存时覆盖导入结果 */
@@ -77,7 +88,11 @@ export function promptImportLink(input: string | URLSearchParams, opened = false
     if (genPayload) {
       if (!opened && handledImportLinks.has(link)) return
       handledImportLinks.add(link)
-      dispatchGenerateDeepLink(genPayload)
+      dispatchGenerateDeepLink(opened ? genPayload : { ...genPayload, auto: false }, opened ? 'opened' : 'clipboard')
+      return
+    }
+    if (opened && looksLikeGenerateDeepLink(link)) {
+      useStore.getState().showToast('联动链接无效或过长，未导入', 'error')
       return
     }
   }
@@ -135,12 +150,9 @@ export function useImportLinks(ready: boolean) {
     const webGenPayload = parseGenerateDeepLink(window.location.href)
     if (webGenPayload) {
       const url = new URL(window.location.href)
-      for (const key of ['prompt', 'size', 'model', 'quality', 'auto', 'submit']) {
-        url.searchParams.delete(key)
-      }
-      const nextSearch = url.searchParams.toString()
-      window.history.replaceState(null, '', `${url.pathname}${nextSearch ? `?${nextSearch}` : ''}${url.hash}`)
-      dispatchGenerateDeepLink(webGenPayload)
+      clearGenerateDeepLinkParams(url)
+      window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`)
+      dispatchGenerateDeepLink(webGenPayload, 'opened')
     }
 
     const onNativeDeepLink = (event: Event) => {
@@ -167,11 +179,11 @@ export function useImportLinks(ready: boolean) {
         .then((text) => {
           const trimmed = text?.trim() ?? ''
           if (!trimmed || handledImportLinks.has(trimmed)) return
-          if (!/(?:siluna(?:-workbench)?:\/\/|\/open\/?\?[^\s]*prompt=)/i.test(trimmed)) return
+          if (!looksLikeGenerateDeepLink(trimmed)) return
           const payload = parseGenerateDeepLink(trimmed)
           if (!payload) return
           handledImportLinks.add(trimmed)
-          dispatchGenerateDeepLink(payload)
+          dispatchGenerateDeepLink({ ...payload, auto: false }, 'clipboard')
         })
         .catch(() => {})
     }

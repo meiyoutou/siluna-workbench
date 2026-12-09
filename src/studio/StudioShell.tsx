@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { addImageFromUrl, stopBatchPrompts, submitTask, updateTaskInStore, useStore, withInputPending } from '../store'
+import { splitBatchPrompts } from '../lib/batchPrompts'
 import { deleteTask, deleteTasks, editTaskOutputs, retryTaskAction, reuseTaskConfig } from '../lib/taskActions'
 import { useCanvasTasks } from '../hooks/useCanvasTasks'
 import { useCloseOnEscape } from '../hooks/useCloseOnEscape'
@@ -12,8 +13,8 @@ import { getActiveApiProfile, resolveApiProfileModel, splitModelList } from '../
 import { ensureImageCached } from '../lib/imageCache'
 import { formatCompactSizeLabel } from '../lib/size'
 import { addInputImageFile, ensureInputImageOnCanvas } from '../lib/canvasImageInput'
-import { formatPromptAsStructuredJson, normalizeDeepLinkDimension, normalizeDeepLinkQuality, parseGenerateDeepLink, type GenerateDeepLinkPayload } from '../lib/importLink'
-import { takePendingGenerateDeepLink } from '../hooks/useImportLinks'
+import { formatPromptAsStructuredJson, normalizeDeepLinkDimension, normalizeDeepLinkQuality, type GenerateDeepLinkPayload } from '../lib/importLink'
+import { importPastedGenerateLink, takePendingGenerateDeepLink } from '../hooks/useImportLinks'
 import { getDownloadErrorMessage, withSaveLocation } from '../lib/downloadImages'
 import { downloadTasksImages } from '../lib/taskExport'
 import { pickSaveDir, type SaveDir } from '../lib/saveFile'
@@ -609,38 +610,13 @@ export default function StudioShell() {
     showToast('已保存为技能', 'success')
   }
 
-  const handleGenerate = async (rawPromptText: string, rawNextParams: typeof generationParams) => {
-    const parsedLink = parseGenerateDeepLink(rawPromptText)
-    if (parsedLink && useStore.getState().activeSkillId) {
-      clearSkillChip()
-    }
-    const promptText = parsedLink ? parsedLink.prompt : rawPromptText
-    const resolvedDimension = normalizeDeepLinkDimension(parsedLink?.size)
-    const resolvedQuality = normalizeDeepLinkQuality(parsedLink?.quality)
-    const nextParams = parsedLink
-      ? {
-          ...rawNextParams,
-          ...(resolvedDimension ? { dimension: resolvedDimension } : {}),
-          ...(resolvedQuality ? { quality: resolvedQuality } : {}),
-          ...(parsedLink.model ? { model: parsedLink.model } : {}),
-          ...(parsedLink.count ? { count: parsedLink.count } : {}),
-          ...(parsedLink.format ? { format: parsedLink.format } : {}),
-          ...(typeof parsedLink.transparent === 'boolean' ? { transparent: parsedLink.transparent } : {}),
-          ...(parsedLink.dpi !== undefined ? { dpi: parsedLink.dpi } : {}),
-        }
-      : rawNextParams
-    if (parsedLink?.images?.length) {
-      for (const imgUrl of parsedLink.images) {
-        try {
-          await addImageFromUrl(imgUrl)
-        } catch (err) {
-          console.warn('[siluna] failed to load deep-link reference image:', imgUrl, err)
-        }
-      }
-    }
+  const submittingRef = useRef<symbol | null>(null)
+  const handleGenerate = async (promptText: string, nextParams: typeof generationParams, wakeupCanvasId?: string) => {
+    if (!wakeupCanvasId && importPastedGenerateLink(promptText)) return
     const wsState = useWorkspaceStore.getState()
-    let targetCanvas = activeCanvas
-    let targetProjectId = activeProject?.id
+    let targetCanvas = wakeupCanvasId ? wsState.canvases.find((c) => c.id === wakeupCanvasId) : activeCanvas
+    if (wakeupCanvasId && (!targetCanvas || wsState.activeCanvasId !== wakeupCanvasId)) return
+    let targetProjectId = targetCanvas?.projectId ?? activeProject?.id
     if (!targetCanvas || isFavoritesCanvas(targetCanvas.id)) {
       const writableCanvases = wsState.canvases.filter((c) => !isFavoritesCanvas(c.id))
       if (!writableCanvases.length) {
@@ -656,8 +632,8 @@ export default function StudioShell() {
       targetCanvas = fallback
       targetProjectId = fallback.projectId
     }
-    if (submitting) return
-    if (pendingInputs > 0) {
+    if (submittingRef.current) return
+    if (useStore.getState().pendingInputs > 0) {
       showToast('参考图正在加入，请稍候再提交。', 'info')
       return
     }
@@ -674,7 +650,7 @@ export default function StudioShell() {
       return
     }
     setPrompt(promptText)
-    handleParamsChange(nextParams)
+    if (!wakeupCanvasId) handleParamsChange(nextParams)
     const skill = liveSkill
     let finalPrompt = promptText
     let skillContext: TaskSkillContext | undefined
@@ -702,12 +678,31 @@ export default function StudioShell() {
         version: skill.version,
       }
     }
+    const submission = Symbol()
+    submittingRef.current = submission
     setSubmitting(true)
+    const finishSubmitting = () => {
+      if (submittingRef.current !== submission) return
+      submittingRef.current = null
+      setSubmitting(false)
+    }
     try {
       const latestState = useStore.getState()
+      const canClearAfterSubmit = () => {
+        const current = useStore.getState()
+        return current.settings.clearInputAfterSubmit !== false && (!wakeupCanvasId || (
+          useWorkspaceStore.getState().activeCanvasId === wakeupCanvasId &&
+          current.prompt === promptText && current.inputImages === latestState.inputImages &&
+          !current.maskDraft && !current.activeSkillId
+        ))
+      }
+      const isBatchSplitActive =
+        !wakeupCanvasId &&
+        Boolean(latestState.settings.showBatchPrompt && latestState.settings.batchPromptEnabled) &&
+        splitBatchPrompts(finalPrompt).length > 1
       const shouldSendAsJson =
         latestState.settings.sendPromptAsJson !== false &&
-        !(/\n\s*\n/.test(finalPrompt))
+        !isBatchSplitActive
       const apiPromptOverride = shouldSendAsJson
         ? formatPromptAsStructuredJson(finalPrompt, {
             referenceCount: latestState.inputImages.length,
@@ -725,6 +720,7 @@ export default function StudioShell() {
         anchorTaskId: selectedCanvasTaskId ?? undefined,
         promptOverride: finalPrompt,
         apiPromptOverride,
+        ...(wakeupCanvasId ? { input: { prompts: [finalPrompt], inputImages: latestState.inputImages }, splitBatch: false as const } : {}),
         skillContext,
         localExportFormat: nextParams.format === 'GIF' ? 'gif' : nextParams.format === 'SVG' ? 'svg' : undefined,
         onBeforePlaceTasks: async (images, targetCanvasId) => {
@@ -743,7 +739,7 @@ export default function StudioShell() {
             currentState.setSelectedTaskIds([taskId])
             useCanvasViewStore.getState().requestFocusTask(taskId)
           }
-          if (currentState.settings.clearInputAfterSubmit !== false) {
+          if (canClearAfterSubmit()) {
             currentState.clearInputImages()
             currentState.clearMaskDraft()
             setPrompt('')
@@ -760,7 +756,7 @@ export default function StudioShell() {
       })
       const taskIds = await pending
       if (taskIds.length) {
-        if (useStore.getState().settings.clearInputAfterSubmit !== false) {
+        if (canClearAfterSubmit()) {
           useStore.getState().clearInputImages()
           useStore.getState().clearMaskDraft()
           setPrompt('')
@@ -768,7 +764,7 @@ export default function StudioShell() {
         }
       }
     } finally {
-      setSubmitting(false)
+      finishSubmitting()
     }
   }
 
@@ -776,81 +772,159 @@ export default function StudioShell() {
   handleGenerateRef.current = handleGenerate
   const generationParamsRef = useRef(generationParams)
   generationParamsRef.current = generationParams
+  const handleParamsChangeRef = useRef(handleParamsChange)
+  handleParamsChangeRef.current = handleParamsChange
+  const wakeupImporting = useRef(false)
 
   useEffect(() => {
-    const applyDeepLink = (payload: GenerateDeepLinkPayload) => {
-      setShowSettings(false)
-      setActiveActivity('projects')
-      clearSkillChip()
-      setPrompt(payload.prompt)
-      const ws = useWorkspaceStore.getState()
-      let targetCanvasId = ws.activeCanvasId
-      if (!targetCanvasId || isFavoritesCanvas(targetCanvasId)) {
-        const writableCanvases = ws.canvases.filter((c) => !isFavoritesCanvas(c.id))
-        if (writableCanvases.length > 0) {
-          const fallback = [...writableCanvases].sort((a, b) => b.updatedAt - a.updatedAt)[0]
-          ws.setActiveCanvas(fallback.id)
-          targetCanvasId = fallback.id
-        }
+    let mounted = true
+    const applyDeepLink = async (payload: GenerateDeepLinkPayload) => {
+      if (wakeupImporting.current || submittingRef.current) {
+        showToast('正在导入或提交，请稍后重新打开联动链接', 'info')
+        return
       }
-      if (targetCanvasId && !isFavoritesCanvas(targetCanvasId)) {
-        ws.updateCanvas(targetCanvasId, {
-          promptDraft: payload.prompt,
-          activeSkillId: null,
-          skillSlotValues: {},
-        })
+      if (payload.prompt.length > MAX_PROMPT_LENGTH) {
+        showToast(`联动提示词超过 ${MAX_PROMPT_LENGTH} 字上限，请精简后重试`, 'error')
+        return
       }
-      const resolvedDimension = normalizeDeepLinkDimension(payload.size)
-      const resolvedQuality = normalizeDeepLinkQuality(payload.quality)
-      const nextParams = {
-        ...generationParamsRef.current,
-        ...(resolvedDimension ? { dimension: resolvedDimension } : {}),
-        ...(resolvedQuality ? { quality: resolvedQuality } : {}),
-        ...(payload.model ? { model: payload.model } : {}),
-        ...(payload.count ? { count: payload.count } : {}),
-        ...(payload.format ? { format: payload.format } : {}),
-        ...(typeof payload.transparent === 'boolean' ? { transparent: payload.transparent } : {}),
-        ...(payload.dpi !== undefined ? { dpi: payload.dpi } : {}),
-      }
-      handleParamsChange(nextParams)
-      const currentSettings = useStore.getState().settings
-      const profile = getActiveApiProfile(currentSettings)
-      const shouldAutoSubmit = Boolean(payload.auto || currentSettings.aiLinkAutoSubmit)
+      wakeupImporting.current = true
+      const wasAddingImages = useStore.getState().pendingInputs > 0
+      try {
+        const readyToSubmit = await withInputPending(async () => {
+          // Wait for a cold-start restore or a queued canvas switch before reading the draft.
+          await enqueueWorkspaceAction(() => {})
+          if (!mounted) return
+          const ws = useWorkspaceStore.getState()
+          const target = ws.canvases.find((c) => c.id === ws.activeCanvasId && !isFavoritesCanvas(c.id))
+            ?? [...ws.canvases].filter((c) => !isFavoritesCanvas(c.id)).sort((a, b) => b.updatedAt - a.updatedAt)[0]
+          if (!target) {
+            showToast('请先新建项目和画布，然后重新打开联动链接', 'info')
+            return
+          }
+          if (target.id !== ws.activeCanvasId) await switchCanvas(target.id)
+          if (!mounted || useWorkspaceStore.getState().activeCanvasId !== target.id) {
+            if (mounted) showToast('画布已切换，请重新打开联动链接', 'info')
+            return
+          }
 
-      const runAfterImages = async () => {
-        if (payload.images?.length) {
+          setShowSettings(false)
+          setActiveActivity('projects')
+          clearSkillChip()
+          setPrompt(payload.prompt)
+          ws.updateCanvas(target.id, {
+            promptDraft: payload.prompt,
+            activeSkillId: null,
+            skillSlotValues: {},
+          })
+          const resolvedDimension = normalizeDeepLinkDimension(payload.size)
+          const resolvedQuality = normalizeDeepLinkQuality(payload.quality)
+          const nextParams = {
+            ...generationParamsRef.current,
+            ...(resolvedDimension ? { dimension: resolvedDimension } : {}),
+            ...(resolvedQuality ? { quality: resolvedQuality } : {}),
+            ...(payload.model ? { model: payload.model } : {}),
+            ...(payload.count ? { count: payload.count } : {}),
+            ...(payload.format ? { format: payload.format } : {}),
+            ...(typeof payload.transparent === 'boolean' ? { transparent: payload.transparent } : {}),
+            ...(payload.dpi !== undefined ? { dpi: payload.dpi } : {}),
+          }
+          handleParamsChangeRef.current(nextParams)
+          const draft = useStore.getState()
+          const shouldAutoSubmit = payload.auto ?? Boolean(draft.settings.aiLinkAutoSubmit)
+          const hasDraftReferences = draft.inputImages.length > 0 || Boolean(draft.maskDraft)
+          let expectedImages = draft.inputImages
+          let changedCanvas = false
+          const canAttach = () => {
+            const state = useStore.getState()
+            return mounted && !changedCanvas && useWorkspaceStore.getState().activeCanvasId === target.id &&
+              state.prompt === payload.prompt && state.inputImages === expectedImages && state.maskDraft === draft.maskDraft &&
+              state.params === draft.params && state.settings === draft.settings && state.appMode === draft.appMode && !state.activeSkillId
+          }
+          const unsubscribe = useWorkspaceStore.subscribe((state) => {
+            if (state.activeCanvasId !== target.id) changedCanvas = true
+          })
+          const refs = payload.referenceSlots ?? payload.images ?? []
+          const failed: number[] = []
+          const seen = new Set<string>()
           let loadedCount = 0
-          for (const imgUrl of payload.images) {
-            try {
-              await addImageFromUrl(imgUrl)
-              loadedCount += 1
-            } catch (err) {
-              console.warn('[siluna] failed to load deep-link reference image:', imgUrl, err)
+          try {
+            for (const [index, url] of refs.entries()) {
+              if (!canAttach()) break
+              if (!url || index >= MAX_INPUT_IMAGES || expectedImages.length >= MAX_INPUT_IMAGES || seen.has(url)) {
+                failed.push(index + 1)
+                continue
+              }
+              seen.add(url)
+              try {
+                const id = await addImageFromUrl(url, canAttach)
+                if (!id) {
+                  failed.push(index + 1)
+                  continue
+                }
+                const attached = useStore.getState().inputImages
+                if (attached.length !== expectedImages.length + 1 || attached[expectedImages.length]?.id !== id ||
+                  expectedImages.some((image, position) => attached[position]?.id !== image.id)) break
+                expectedImages = attached
+                loadedCount++
+              } catch (error) {
+                failed.push(index + 1)
+                console.warn('[siluna] failed to load deep-link reference image:', index + 1, error)
+              }
             }
+          } finally {
+            unsubscribe()
           }
-          if (loadedCount > 0 && !shouldAutoSubmit) {
-            showToast(`已从外部 AI 载入提示词与 ${loadedCount} 张参考图`, 'success')
+          if (!canAttach()) {
+            if (mounted) showToast('导入期间输入或画布已变更，已停止导入，未发起生图', 'info')
+            return
+          }
+          if (failed.length) {
+            showToast(`第 ${failed.join('、')} 张参考图加载失败，未发起生图`, 'error')
+            return
+          }
+          if (hasDraftReferences && (shouldAutoSubmit || refs.length)) {
+            showToast('草稿已有参考图或遮罩，未发起生图；请核对参考图顺序后再提交', 'info')
+            return
+          }
+          if (!shouldAutoSubmit) {
+            showToast(loadedCount ? `已从外部 AI 载入提示词与 ${loadedCount} 张参考图` : '已从外部 AI 载入提示词', 'success')
+            return
+          }
+          if (wasAddingImages || useStore.getState().pendingInputs !== 1 || submittingRef.current) {
+            showToast('有其他输入或提交正在处理，已填入但未发起生图', 'info')
+            return
+          }
+          return { canAttach, nextParams, canvasId: target.id }
+        })
+        if (readyToSubmit) {
+          if (readyToSubmit.canAttach() && useStore.getState().pendingInputs === 0) {
+            await handleGenerateRef.current(payload.prompt, readyToSubmit.nextParams, readyToSubmit.canvasId)
+          } else if (mounted) {
+            showToast('输入已变更，未发起生图', 'info')
           }
         }
-        if (shouldAutoSubmit && Boolean(profile.apiKey?.trim())) {
-          showToast('已从外部 AI 联动发起生图', 'success')
-          void handleGenerateRef.current(payload.prompt, nextParams)
-        } else if (!payload.images?.length) {
-          showToast('已从外部 AI 载入提示词', 'success')
-        }
+      } catch (error) {
+        console.error('[siluna] wakeup import failed:', error)
+        if (mounted) showToast('月帛联动处理失败，请核对输入后重试', 'error')
+      } finally {
+        wakeupImporting.current = false
       }
-      void runAfterImages()
     }
-
-    const pending = takePendingGenerateDeepLink()
-    if (pending) applyDeepLink(pending)
 
     const onDeepLink = (event: Event) => {
-      const detail = (event as CustomEvent<GenerateDeepLinkPayload>).detail
-      if (detail?.prompt) applyDeepLink(detail)
+      const detail = takePendingGenerateDeepLink() ?? (event as CustomEvent<GenerateDeepLinkPayload>).detail
+      if (detail?.prompt) void applyDeepLink(detail)
     }
     window.addEventListener('siluna:deep-link-generate', onDeepLink)
-    return () => window.removeEventListener('siluna:deep-link-generate', onDeepLink)
+    queueMicrotask(() => {
+      if (!mounted) return
+      const pending = takePendingGenerateDeepLink()
+      if (pending) void applyDeepLink(pending)
+    })
+    return () => {
+      mounted = false
+      window.removeEventListener('siluna:deep-link-generate', onDeepLink)
+    }
   }, [])
 
   const findTask = (taskId?: string) => tasks.find((task) => task.id === taskId)
@@ -2177,6 +2251,7 @@ export default function StudioShell() {
         <BeginnerGuideModal
           isOpen={beginnerGuideModalOpen}
           onClose={() => setBeginnerGuideModalOpen(false)}
+          onSelectHighlightSkillEntry={() => setActiveActivity('projects')}
           initialSection="manual"
         />
       )}

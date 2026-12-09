@@ -56,6 +56,7 @@ import { performUpdateCheck } from '../../../lib/updateService';
 import { runAppUpdateDownload, runAppUpdateInstall } from '../../components/UpdateEntry';
 import { testConnection } from '../../adapters/settings';
 import { clearData, exportData, importData, useStore } from '../../../store';
+import { STRUCTURED_PROMPT_DESCRIPTION, STRUCTURED_PROMPT_LABEL } from '../../promptGuideCopy';
 import { trackDataTransfer } from '../../../lib/dataOperations';
 import { changeSaveDirWithMigration, setSaveDirWithMigration } from '../../../components/settings/saveDirMigration';
 import { getDefaultSaveDir, openDefaultSaveDir } from '../../../lib/saveFile';
@@ -162,9 +163,13 @@ const MonoCheckbox: React.FC<{
 const MonoSwitch: React.FC<{
   checked: boolean;
   onChange: (checked: boolean) => void;
-}> = ({ checked, onChange }) => (
+  label?: string;
+}> = ({ checked, onChange, label }) => (
   <button
     type="button"
+    role={label ? 'switch' : undefined}
+    aria-label={label}
+    aria-checked={label ? checked : undefined}
     onClick={() => onChange(!checked)}
     className={`w-10 h-5 rounded-full transition-colors relative cursor-pointer shrink-0 ${
       checked ? 'bg-black dark:bg-white' : 'bg-slate-300 dark:bg-zinc-700'
@@ -216,6 +221,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   );
   const concurrencySectionRef = useRef<HTMLElement>(null);
   const concurrencyStep2Ref = useRef<HTMLDivElement>(null);
+  const structuredPromptRef = useRef<HTMLDivElement>(null);
+  const aiIntegrationRef = useRef<HTMLElement>(null);
+  const settingsSectionRequest = useStore((state) => state.settingsSectionRequest);
 
   // 打开设置时若来自「查看」之类的外部跳转，切到请求的页签
   useEffect(() => {
@@ -454,13 +462,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
-    if (contentScrollRef.current) {
-      contentScrollRef.current.scrollTop = 0;
-    }
     const tabHost = settingsTabScrollRef.current;
     const activeBtn = tabHost?.querySelector<HTMLElement>('[data-active="true"]');
     activeBtn?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
-  }, [activeTab, isOpen, settingsTabScrollRef]);
+    const target = activeTab === 'general' && settingsSectionRequest
+      ? settingsSectionRequest === 'structured-prompt' ? structuredPromptRef.current : aiIntegrationRef.current
+      : null;
+    if (target) {
+      target.scrollIntoView({ block: settingsSectionRequest === 'ai-integration' ? 'start' : 'center', inline: 'nearest' });
+      target.focus({ preventScroll: true });
+    } else if (contentScrollRef.current) {
+      contentScrollRef.current.scrollTop = 0;
+    }
+  }, [activeTab, isOpen, settingsTabScrollRef, settingsSectionRequest]);
 
   // Sync draft when switching saved profile
   useEffect(() => {
@@ -2614,7 +2628,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         </h4>
                         <span className="px-2.5 py-0.5 rounded-full text-micro font-semibold bg-black/[0.05] dark:bg-white/[0.08] text-slate-700 dark:text-slate-200">
                           {concurrencyMode === 'subtask'
-                            ? '当前：默认子任务（防拼图 · 多图分修）'
+                            ? '当前：默认子任务（多图分别修）'
                             : '当前：单纯多生成多张（同词抽卡）'}
                         </span>
                       </div>
@@ -2827,7 +2841,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                   : 'bg-black/[0.06] text-slate-600 dark:bg-white/[0.08] dark:text-slate-300'
                               }`}
                             >
-                              防拼图 · 多图分修
+                              多图分别修
                             </span>
                           </div>
                           <p
@@ -2837,7 +2851,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                 : 'text-slate-500 dark:text-slate-400'
                             }`}
                           >
-                            自动拆分为 1/N…N/N 子任务并注入单图锁定指令：多参考图按 @图1、@图2 逐张独立处理，严禁合并成四宫格拼图。
+                            按 @图1、@图2 等拆分子任务，每个任务分别处理对应的参考图，并要求模型只输出一张完整图片。
                           </p>
                         </div>
 
@@ -2852,7 +2866,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                               : 'bg-black/[0.03] text-slate-600 dark:bg-white/[0.04] dark:text-slate-300'
                           }`}
                         >
-                          适用：上传多张照片分别调整，或防止模型画成四宫格拼图
+                          适用：上传多张照片分别调整，而不是用同一句提示词生成多个版本
                         </div>
                       </button>
                     </div>
@@ -2969,6 +2983,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         onChange={(value) => onToggleWheelZoomDirect(value)}
                       />
                     </div>
+                    <div ref={structuredPromptRef} tabIndex={-1} data-settings-structured-prompt
+                      className={`flex items-center justify-between gap-3 rounded-lg pt-3.5 text-caption border-t border-black/[0.05] dark:border-white/[0.06] ${settingsSectionRequest === 'structured-prompt' ? 'ring-2 ring-amber-500/70 ring-offset-4' : ''}`}>
+                      <div className="min-w-0">
+                        <div className="font-medium text-slate-800 dark:text-slate-200">{STRUCTURED_PROMPT_LABEL}</div>
+                        <div className="text-micro text-slate-500 dark:text-slate-400">{STRUCTURED_PROMPT_DESCRIPTION}</div>
+                      </div>
+                      <MonoSwitch
+                        label={STRUCTURED_PROMPT_LABEL}
+                        checked={settings.sendPromptAsJson !== false}
+                        onChange={(value) => setSettings({ sendPromptAsJson: value })}
+                      />
+                    </div>
                   </section>
 
                   {/* Collapsible: 更多运行与隐私设置 */}
@@ -3013,21 +3039,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           <MonoSwitch
                             checked={Boolean(settings.allowPromptRewrite)}
                             onChange={(value) => setSettings({ allowPromptRewrite: value })}
-                          />
-                        </div>
-
-                        <div className="flex items-center justify-between gap-3">
-                          <div className="min-w-0">
-                            <div className="font-medium text-slate-800 dark:text-slate-200">
-                              发送时自动转为结构化 JSON 提示词
-                            </div>
-                            <div className="text-micro text-slate-400">
-                              专为 GPT-image 2.6 等多模态模型优化多参考图绑定与属性遵循度，输入框仍保持自然语言
-                            </div>
-                          </div>
-                          <MonoSwitch
-                            checked={settings.sendPromptAsJson !== false}
-                            onChange={(value) => setSettings({ sendPromptAsJson: value })}
                           />
                         </div>
 
@@ -3087,7 +3098,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </section>
 
                   {/* AI 工具集成：直接复用手头的 MCP 组件 */}
-                  <section className="rounded-2xl bg-white dark:bg-[#141620] border border-black/[0.06] dark:border-white/[0.07] soft-card-shadow p-5 space-y-3">
+                  <section ref={aiIntegrationRef} tabIndex={-1} data-settings-ai-integration
+                    className={`rounded-2xl bg-white dark:bg-[#141620] border border-black/[0.06] dark:border-white/[0.07] soft-card-shadow p-5 space-y-3 ${settingsSectionRequest === 'ai-integration' ? 'ring-2 ring-amber-500/70' : ''}`}>
                     <h4 className="text-body font-bold text-slate-900 dark:text-white">
                       AI 工具集成
                     </h4>
@@ -3704,7 +3716,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             使用说明与常见问题
                           </div>
                           <div className="text-micro text-slate-400 mt-0.5">
-                            打开三步新手引导、跨端使用手册与常见报错解答
+                            打开六项快速上手、详细使用说明与常见报错解答
                           </div>
                         </div>
                       </div>

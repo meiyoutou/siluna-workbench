@@ -5,6 +5,7 @@ import { ensureDefaultFavoriteCollection, normalizeFavoriteCollections, resolveD
 import { cleanStaleAgentInputDrafts, getPersistableAgentInputDrafts, isEmptyAgentInputDraft, normalizeAgentInputDraft, normalizeAgentInputDrafts, normalizeAgentInputDraftsByKey, saveGalleryInputDraft } from './inputDraftState'
 import { getPersistableAgentConversations, stripPersistedAgentConversations } from './agentResponseState'
 import { isHttpUrl } from './imageApiShared'
+import { normalizeImageDpi } from './imageDpi'
 
 export interface PersistedAppState {
   settings: AppSettings
@@ -87,6 +88,7 @@ function normalizeParams(value: unknown, fallback: TaskParams): TaskParams {
       : fallback.output_compression,
     moderation: value.moderation === 'auto' || value.moderation === 'low' ? value.moderation : fallback.moderation,
     n: typeof value.n === 'number' && Number.isFinite(value.n) ? value.n : fallback.n,
+    dpi: normalizeImageDpi(value.dpi ?? fallback.dpi),
     transparent_output: typeof value.transparent_output === 'boolean' ? value.transparent_output : fallback.transparent_output,
     subtask_lock: typeof value.subtask_lock === 'boolean' ? value.subtask_lock : fallback.subtask_lock,
   }

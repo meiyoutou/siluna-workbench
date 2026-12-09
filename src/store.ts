@@ -735,6 +735,7 @@ export interface AppState {
   setSketchBoard: (board: SketchBoardRequest | null) => void
   showSettings: boolean
   settingsTabRequest: SettingsTab | null
+  settingsSectionRequest: 'structured-prompt' | 'ai-integration' | null
   /** 仅当从「还未配置生图模型」提醒入口点击进入设置页时为 true，触发配置框与文字高亮引导 */
   modelConfigGuideHighlight: boolean
   /** 仅当从新手指南「画布接图与账单保障」点击进入账单页时为 true，触发分步高亮查远端与选择功能 */
@@ -745,7 +746,7 @@ export interface AppState {
   skillEntryGuideHighlight: boolean
   /** 新手指南与使用说明弹窗开关 */
   beginnerGuideModalOpen: boolean
-  setShowSettings: (v: boolean, tab?: SettingsTab) => void
+  setShowSettings: (v: boolean, tab?: SettingsTab, section?: NonNullable<AppState['settingsSectionRequest']>) => void
   openModelConfigWithHighlight: () => void
   openBillingWithHighlight: () => void
   openConcurrencyGuideWithHighlight: () => void
@@ -1431,15 +1432,17 @@ export const useStore = create<AppState>()(
       },
       showSettings: false,
       settingsTabRequest: null,
+      settingsSectionRequest: null,
       modelConfigGuideHighlight: false,
       billingGuideHighlight: false,
       concurrencyGuideHighlight: false,
       skillEntryGuideHighlight: false,
       beginnerGuideModalOpen: false,
-      setShowSettings: (showSettings, settingsTabRequest) => {
+      setShowSettings: (showSettings, settingsTabRequest, section) => {
         if (showSettings) dismissAllTooltips()
         set({
           showSettings,
+          settingsSectionRequest: showSettings ? section ?? null : null,
           modelConfigGuideHighlight: false,
           billingGuideHighlight: false,
           concurrencyGuideHighlight: false,
@@ -1457,6 +1460,7 @@ export const useStore = create<AppState>()(
         set({
           showSettings: true,
           settingsTabRequest: 'api',
+          settingsSectionRequest: null,
           modelConfigGuideHighlight: true,
           billingGuideHighlight: false,
           concurrencyGuideHighlight: false,
@@ -1473,6 +1477,7 @@ export const useStore = create<AppState>()(
         set({
           showSettings: true,
           settingsTabRequest: 'billing',
+          settingsSectionRequest: null,
           modelConfigGuideHighlight: false,
           billingGuideHighlight: true,
           concurrencyGuideHighlight: false,
@@ -1489,6 +1494,7 @@ export const useStore = create<AppState>()(
         set({
           showSettings: true,
           settingsTabRequest: 'general',
+          settingsSectionRequest: null,
           modelConfigGuideHighlight: false,
           billingGuideHighlight: false,
           concurrencyGuideHighlight: true,
@@ -2369,6 +2375,7 @@ export interface SubmitTaskOptions {
   allowFullMask?: boolean
   useCurrentApiProfileWhenReusedMissing?: boolean
   input?: SubmitInput
+  splitBatch?: false
   /** 合并技能后的最终提示词；不传时用输入框内容 */
   promptOverride?: string
   /** 发送给生图 API 的结构化提示词覆盖（UI 卡片与输入框仍保留 promptOverride 自然语言） */
@@ -2449,7 +2456,7 @@ export async function submitTask(options: SubmitTaskOptions = {}): Promise<strin
 
   const batchPrompts = input && input.prompts.length > 1
     ? input.prompts
-    : normalizedSettings.showBatchPrompt && normalizedSettings.batchPromptEnabled ? splitBatchPrompts(prompt) : []
+    : options.splitBatch !== false && normalizedSettings.showBatchPrompt && normalizedSettings.batchPromptEnabled ? splitBatchPrompts(prompt) : []
   if (useStore.getState().batchProgress) {
     showToast('批量任务进行中，请等待完成或停止后再提交', 'error')
     return []
@@ -7171,13 +7178,27 @@ export async function createInputImageFromFile(file: File): Promise<InputImage |
 }
 
 /** 添加图片到输入（右键菜单、添加链接）—— 支持 data/blob/http URL */
-export async function addImageFromUrl(src: string): Promise<void> {
-  await withInputPending(async () => {
+export async function addImageFromUrl(src: string, canAttach?: () => boolean): Promise<string | undefined> {
+  const attach = (id: string, dataUrl: string) => {
+    const state = useStore.getState()
+    if (canAttach && !canAttach()) return
+    if (state.inputImages.some((image) => image.id === id)) return
+    state.addInputImage({ id, dataUrl })
+    if (!useStore.getState().inputImages.some((image) => image.id === id)) return
+    return id
+  }
+  const checkDecodedImage = async (src: string) => {
+    const image = new Image()
+    image.src = src
+    await image.decode()
+    return Math.max(image.naturalWidth, image.naturalHeight) > MAX_INPUT_IMAGE_EDGE
+  }
+  return withInputPending(async () => {
     if (/^data:image\/[a-zA-Z0-9.+-]+;base64,/i.test(src)) {
+      if (canAttach && await checkDecodedImage(src)) throw new Error(`图片最长边不能超过 ${MAX_INPUT_IMAGE_EDGE}px`)
       const id = await storeImage(src, 'upload')
       cacheImage(id, src)
-      useStore.getState().addInputImage({ id, dataUrl: src })
-      return
+      return attach(id, src)
     }
     const res = await apiFetch(src)
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
@@ -7185,19 +7206,23 @@ export async function addImageFromUrl(src: string): Promise<void> {
     if (!blob.type.startsWith('image/')) throw new Error('不是有效的图片')
     if (blob.size > MAX_INPUT_IMAGE_BYTES) throw new Error(`图片不能超过 ${Math.round(MAX_INPUT_IMAGE_BYTES / 1024 / 1024)} MB`)
     let tooLarge = false
+    let decoded = false
     try {
       const bitmap = await createImageBitmap(blob)
       tooLarge = Math.max(bitmap.width, bitmap.height) > MAX_INPUT_IMAGE_EDGE
       bitmap.close()
+      decoded = true
     } catch {
       // SVG 等格式无法用 createImageBitmap 读取，交给后续解码
     }
-    if (tooLarge) throw new Error(`图片最长边不能超过 ${MAX_INPUT_IMAGE_EDGE}px`)
     const dataUrl = await blobToDataUrl(blob)
+    if (tooLarge || (canAttach && !decoded && await checkDecodedImage(dataUrl))) {
+      throw new Error(`图片最长边不能超过 ${MAX_INPUT_IMAGE_EDGE}px`)
+    }
     const id = await storeImage(dataUrl, 'upload')
     cacheImage(id, dataUrl)
     // 内容相同的图片共用一个 id，记录最近一次添加的链接
     if (isHttpUrl(src)) useStore.setState((s) => ({ imageSourceUrls: { ...s.imageSourceUrls, [id]: src } }))
-    useStore.getState().addInputImage({ id, dataUrl })
+    return attach(id, dataUrl)
   })
 }

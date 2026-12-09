@@ -4,17 +4,12 @@ import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { isMobile, isTauri } from '../../lib/platform'
 import { useStore } from '../../store'
+import wakeupSkill from '../../../skills/siluna-wakeup/SKILL.md?raw'
 
-export function buildAiLinkPrompt(autoSubmit = false): string {
-  const autoSuffix = autoSubmit ? '&auto=1' : ''
-  const linkLabel = autoSubmit ? '在月帛生成' : '填入月帛'
-  const autoNote = autoSubmit
-    ? '点击后自动填入并立即发起生图；若本轮建议我添加参考图，请将末尾 &auto=1 改为 &auto=0 以便我先放参考图'
-    : '默认点击仅填入输入框以便我补参考图或微调，不要附加自动发送参数'
-  return `你是我的 AI 绘画助手，请结合对话上下文持续优化生图提示词。每次给出或修改提示词后：
-1. 若你判断本次生图需要参考图（或对话中已有图片可供参考），请在正文（非 URL）中提醒我添加参考图，并明确指出推荐哪一张（例如：“💡 建议参考图：请将【第 X 张图 / 某张图】加入工作台参考图框后再发送”）；
-2. 在回复末尾附上可直接点击唤醒工作台的 HTTPS 链接（必须使用 https:// 协议并对提示词做 URL 编码，切勿写自定义协议或把图片塞进 URL；支持 ?prompt= 或超长提示词 #prompt= 无字数限制；${autoNote}）：
-[${linkLabel}](https://siluna.meiyoutou.top/open/#prompt=URL编码后的提示词&size=1024x1024${autoSuffix})`
+export function buildAiLinkPrompt(): string {
+  const prompt = wakeupSkill.match(/<!-- wakeup-prompt -->([\s\S]+?)<!-- \/wakeup-prompt -->/)?.[1].trim()
+  if (!prompt) throw new Error('缺少外部 AI 联动提示词')
+  return prompt
 }
 
 interface McpStatus {
@@ -45,7 +40,7 @@ export default function McpSettingsSection() {
   const [audit, setAudit] = useState<AuditEntry[]>([])
   const [busy, setBusy] = useState(false)
   const [promptCopied, setPromptCopied] = useState(false)
-  const aiLinkPrompt = buildAiLinkPrompt(aiLinkAutoSubmit)
+  const aiLinkPrompt = buildAiLinkPrompt()
 
   const copyAiLinkPrompt = async () => {
     try {
@@ -155,7 +150,7 @@ export default function McpSettingsSection() {
           </button>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-          <span className="text-caption text-gray-600 dark:text-gray-300">点击唤醒链接后</span>
+          <span className="text-caption text-gray-600 dark:text-gray-300">未声明动作的旧版链接</span>
           <div className="flex items-center gap-1 rounded-full bg-black/[0.05] p-0.5 dark:bg-white/[0.08]">
             {[
               { value: false, label: '仅填入输入框' },

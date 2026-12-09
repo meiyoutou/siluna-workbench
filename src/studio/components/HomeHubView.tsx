@@ -46,7 +46,8 @@ import { ensureImageCached } from '../../lib/imageCache'
 import { PRESET_DPI_OPTIONS } from '../../lib/imageDpi'
 import { optimizePromptWithSkill } from '../../lib/skillPromptOptimizer'
 import { addInputImageFile } from '../../lib/canvasImageInput'
-import { normalizeDeepLinkDimension, normalizeDeepLinkQuality, parseGenerateDeepLink } from '../../lib/importLink'
+import { importPastedGenerateLink } from '../../hooks/useImportLinks'
+import { SKILL_MATCH_BENCHMARK_LABEL } from '../promptGuideCopy'
 import { clampPrompt, MAX_PROMPT_LENGTH } from '../../lib/promptLimits'
 import { useWorkspaceStore } from '../../lib/workspaceStore'
 import { STUDIO_FORMATS } from '../constants'
@@ -1612,6 +1613,12 @@ export function HomeHubView({
               ref={textareaRef}
               value={prompt}
               maxLength={MAX_PROMPT_LENGTH}
+              onPaste={(event) => {
+                if (importPastedGenerateLink(event.clipboardData.getData('text/plain'))) {
+                  event.preventDefault()
+                  setAtMenuOpen(false)
+                }
+              }}
               onCompositionStart={() => {
                 isComposingRef.current = true
                 setIsComposing(true)
@@ -1623,27 +1630,6 @@ export function HomeHubView({
               }}
               onChange={(event) => {
                 const rawVal = event.target.value
-                if (/(?:siluna(?:-workbench)?:\/\/|\/open\/?\?[^\s]*prompt=)/i.test(rawVal)) {
-                  const parsed = parseGenerateDeepLink(rawVal)
-                  if (parsed) {
-                    if (activeSkillId) clearSkillChip()
-                    const unpacked = clampPrompt(parsed.prompt)
-                    setPrompt(unpacked)
-                    if (parsed.size || parsed.model || parsed.quality) {
-                      const resolvedDimension = normalizeDeepLinkDimension(parsed.size)
-                      const resolvedQuality = normalizeDeepLinkQuality(parsed.quality)
-                      onParamsChange({
-                        ...params,
-                        ...(resolvedDimension ? { dimension: resolvedDimension } : {}),
-                        ...(resolvedQuality ? { quality: resolvedQuality } : {}),
-                        ...(parsed.model ? { model: parsed.model } : {}),
-                      })
-                    }
-                    useStore.getState().showToast('已解析外部 AI 联动提示词', 'success')
-                    refreshAtMenu(unpacked, unpacked.length)
-                    return
-                  }
-                }
                 const next = clampPrompt(rawVal)
                 setPrompt(next)
                 setPromptScrollTop(event.currentTarget.scrollTop)
@@ -2246,15 +2232,17 @@ export function HomeHubView({
                     ref={aiOptimizeBtnRef}
                     type="button"
                     data-skill-optimize-btn
+                    data-highlighted={skillEntryGuideHighlight ? 'true' : undefined}
                     disabled={optimizingPrompt}
                     onClick={() => {
+                      setSkillEntryGuideHighlight(false)
                       setActiveMenu(activeMenu === 'aiOptimize' ? null : 'aiOptimize')
                     }}
                     className={`inline-flex h-6 min-w-[28px] shrink-0 items-center justify-center rounded-[6px] border-[1.5px] px-1.5 font-mono text-[11px] font-bold leading-none tracking-tight transition disabled:opacity-35 cursor-pointer ${
                       activeMenu === 'aiOptimize'
                         ? 'border-black bg-black text-white dark:border-white dark:bg-white dark:text-black'
                         : 'border-slate-500/75 bg-black/[0.02] text-slate-700 hover:border-slate-800 hover:bg-black/[0.06] dark:border-slate-300/75 dark:bg-white/[0.04] dark:text-slate-200 dark:hover:border-white dark:hover:bg-white/[0.1]'
-                    }`}
+                    } ${skillEntryGuideHighlight ? 'ring-2 ring-amber-500 ring-offset-2' : ''}`}
                     title="选择技能 AI 一键优化提示词"
                     aria-label="选择技能 AI 一键优化提示词"
                   >
@@ -2264,7 +2252,7 @@ export function HomeHubView({
                   <PopMenu
                     open={activeMenu === 'aiOptimize'}
                     anchorRef={aiOptimizeBtnRef}
-                    width={248}
+                    width={260}
                     onClose={() => {
                       setActiveMenu(null)
                       setAiSkillSearch('')
@@ -2275,12 +2263,12 @@ export function HomeHubView({
                       className="space-y-1.5 p-1"
                       onPointerDown={(e) => e.stopPropagation()}
                     >
-                      <div className="flex items-center justify-between px-1.5 pt-0.5">
+                      <div className="flex flex-wrap items-center gap-1 px-1.5 pt-0.5">
                         <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                           选择技能 AI 优化提示词
                         </span>
-                        <span className="font-mono text-[10px] text-slate-400">
-                          {skillCatalog.length} 个技能
+                        <span className="max-w-full rounded-lg bg-emerald-500/15 px-1.5 py-0.5 text-micro font-semibold text-emerald-700 dark:text-emerald-300">
+                          {SKILL_MATCH_BENCHMARK_LABEL}
                         </span>
                       </div>
 
@@ -2294,7 +2282,7 @@ export function HomeHubView({
                         }}
                         className="flex w-full items-center justify-between gap-2 rounded-lg bg-black px-2.5 py-1.5 text-left text-caption font-semibold text-white transition hover:opacity-90 dark:bg-white dark:text-black cursor-pointer"
                       >
-                        <span className="truncate">⚡ 智能匹配技能一键优化</span>
+                        <span>⚡ 智能匹配技能一键优化</span>
                       </button>
 
                       {activeSkill && (
@@ -2412,7 +2400,7 @@ export function HomeHubView({
                 </div>
               </div>
               <p className="mt-1 text-micro leading-relaxed text-amber-900/90 dark:text-amber-100/90">
-                点击输入框右下角的琥珀色高亮按钮「✦ 选用技能」，即可从 27 个内置专业生图模板中选填参数；也可直接在输入框输入提示词或用 <code className="font-mono">@图1</code> 引用参考图。
+                输好一条提示词，点高亮的 [AI] 智能匹配或手选技能；如果想先看模板，也可以点「选用技能」。
               </p>
             </div>
           )}
@@ -2422,10 +2410,7 @@ export function HomeHubView({
       <BeginnerGuideModal
         isOpen={isGuideModalVisible}
         onClose={closeGuideModal}
-        onFillDemoPrompt={() => {
-          setPrompt('清晨阳光穿过玻璃花房，丁达尔光束，极简建筑摄影，8K 细腻光影')
-          textareaRef.current?.focus()
-        }}
+        onFillDemoPrompt={() => textareaRef.current?.focus()}
       />
 
       {showSizePicker && (

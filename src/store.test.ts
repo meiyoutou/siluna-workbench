@@ -222,16 +222,13 @@ describe('error toast messages', () => {
     )
   })
 
-  it('builds AI wakeup prompt with fill-only default, optional auto-submit, and non-URL reference image reminder', () => {
-    const fillOnly = buildAiLinkPrompt(false)
-    expect(fillOnly).not.toContain('&auto=1')
-    expect(fillOnly).toContain('点击仅填入输入框')
-    expect(fillOnly).toContain('💡 建议参考图')
-
-    const autoSend = buildAiLinkPrompt(true)
-    expect(autoSend).toContain('&auto=1')
-    expect(autoSend).toContain('点击后自动填入并立即发起生图')
-    expect(autoSend).toContain('💡 建议参考图')
+  it('copies the confirmation rules before the external AI link format', () => {
+    const prompt = buildAiLinkPrompt()
+    expect(prompt.indexOf('先判断能否给链接')).toBeLessThan(prompt.indexOf('https://siluna.meiyoutou.top/open/'))
+    expect(prompt).toContain('不能替我做决定')
+    expect(prompt).toContain('明确同意把对应图片放进可转发链接')
+    expect(prompt).toContain('&size=auto&auto=0')
+    expect(prompt).toContain('没有待确认事项、也不需手动添图')
   })
 })
 

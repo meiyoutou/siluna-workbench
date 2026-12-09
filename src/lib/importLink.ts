@@ -53,6 +53,8 @@ export interface GenerateDeepLinkPayload {
   dpi?: 'auto' | number
   /** 外部唤醒链接附带的参考图 URL 或 data URL 列表 */
   images?: string[]
+  /** Each declared image keeps its position, even if it cannot be imported. */
+  referenceSlots?: (string | null)[]
   auto?: boolean
 }
 
@@ -131,6 +133,7 @@ const NEGATIVE_JSON_KEYS = new Set([
   'negative',
   'negative_prompt',
   'negativeprompt',
+  'negative_constraints',
   'avoid',
   'exclude',
   '负向',
@@ -356,9 +359,8 @@ export function parseFlexibleJsonPromptPayload(rawText: string): {
   const autoVal = lowerMap.get('auto') ?? lowerMap.get('submit')
   if (typeof autoVal === 'boolean') {
     extractedParams.auto = autoVal
-  } else if (typeof autoVal === 'string') {
-    const a = autoVal.trim().toLowerCase()
-    if (a === '1' || a === 'true' || a === 'yes') extractedParams.auto = true
+  } else if (lowerMap.has('auto') || lowerMap.has('submit')) {
+    extractedParams.auto = parseWakeupAuto(typeof autoVal === 'string' || typeof autoVal === 'number' ? String(autoVal) : null) ?? false
   }
 
   // Extract reference image URLs inside JSON
@@ -373,10 +375,10 @@ export function parseFlexibleJsonPromptPayload(rawText: string): {
     lowerMap.get('reference_images'),
     lowerMap.get('参考图'),
   ]
-  const parsedImgUrls = parseImageUrlListFromUnknown(rawImgCandidates)
-  if (parsedImgUrls.length > 0) {
-    extractedParams.images = parsedImgUrls
-  }
+  const referenceSlots = rawImgCandidates.flatMap(parseImageReferenceSlots)
+  if (referenceSlots.length) extractedParams.referenceSlots = referenceSlots
+  const parsedImgUrls = referenceSlots.filter((url): url is string => url !== null)
+  if (parsedImgUrls.length) extractedParams.images = parsedImgUrls
 
   // Synthesize natural language prompt from visual fields
   const consumedKeys = new Set<string>()
@@ -389,7 +391,7 @@ export function parseFlexibleJsonPromptPayload(rawText: string): {
       if (k.toLowerCase() === explicitNaturalKey && typeof v === 'string' && v.trim()) {
         return {
           isJson: true,
-          naturalPrompt: v.trim(),
+          naturalPrompt: v,
           rawJsonPrompt: candidate,
           extractedParams,
         }
@@ -454,7 +456,7 @@ export function parseFlexibleJsonPromptPayload(rawText: string): {
 function isValidImageReferenceUrl(value: string): boolean {
   const trimmed = value.trim()
   if (!trimmed) return false
-  if (trimmed.startsWith('data:image/')) return true
+  if (trimmed.startsWith('data:image/')) return /^data:image\/[\w.+-]+;base64,[A-Za-z0-9+/]+={0,2}$/i.test(trimmed)
   try {
     const u = new URL(trimmed)
     return u.protocol === 'http:' || u.protocol === 'https:'
@@ -463,52 +465,24 @@ function isValidImageReferenceUrl(value: string): boolean {
   }
 }
 
-function parseImageUrlListFromUnknown(inputs: unknown[]): string[] {
-  const result: string[] = []
-  const pushUrl = (raw: string) => {
-    const trimmed = raw.trim()
-    if (!trimmed) return
-    if (trimmed.startsWith('data:image/')) {
-      if (!result.includes(trimmed)) result.push(trimmed)
-      return
-    }
-    if (trimmed.startsWith('[')) {
-      try {
-        const arr = JSON.parse(trimmed)
-        if (Array.isArray(arr)) {
-          for (const item of arr) {
-            if (typeof item === 'string') pushUrl(item)
-          }
-          return
-        }
-      } catch {
-        // fallthrough
-      }
-    }
-    for (const part of trimmed.split(/[\n,|]+/)) {
-      const candidate = part.trim()
-      if (isValidImageReferenceUrl(candidate) && !result.includes(candidate)) {
-        result.push(candidate)
-      }
+function parseImageReferenceSlots(input: unknown): (string | null)[] {
+  const parseEntry = (entry: unknown): string | null => {
+    const value = typeof entry === 'object' && entry && 'url' in entry ? entry.url : entry
+    return typeof value === 'string' && isValidImageReferenceUrl(value) ? value.trim() : null
+  }
+  if (input === undefined) return []
+  if (Array.isArray(input)) return input.map(parseEntry)
+  if (typeof input !== 'string' || /^data:image\//i.test(input.trim())) return [parseEntry(input)]
+  if (input.trimStart().startsWith('[')) {
+    try {
+      const list: unknown = JSON.parse(input)
+      if (Array.isArray(list)) return list.map(parseEntry)
+    } catch {
+      return [null]
     }
   }
-
-  for (const item of inputs) {
-    if (!item) continue
-    if (typeof item === 'string') {
-      pushUrl(item)
-    } else if (Array.isArray(item)) {
-      for (const sub of item) {
-        if (typeof sub === 'string') pushUrl(sub)
-        else if (sub && typeof sub === 'object' && typeof (sub as { url?: unknown }).url === 'string') {
-          pushUrl((sub as { url: string }).url)
-        }
-      }
-    } else if (typeof item === 'object' && typeof (item as { url?: unknown }).url === 'string') {
-      pushUrl((item as { url: string }).url)
-    }
-  }
-  return result.slice(0, 16)
+  // A comma within a URL is not a list separator unless another URL follows it.
+  return input.split(/[\n|]|,\s*(?=https?:\/\/|data:image\/)/i).map(parseEntry)
 }
 
 /**
@@ -555,15 +529,146 @@ export function formatPromptAsStructuredJson(
   const refMentions = Array.from(new Set(trimmed.match(/@图\d+/g) ?? []))
   const refCount = options?.referenceCount ?? options?.referenceImageCount ?? 0
 
-  const payload: Record<string, unknown> = {
-    task: refCount > 0 ? 'image_referenced_generation' : 'image_generation',
-    prompt: trimmed,
+  // Decompose structured skill / smart sections into explicit semantic fields
+  let workingText = trimmed
+  const negativeConstraints: string[] = []
+  const slotParameters: Record<string, string> = {}
+  const slotImageBindings: string[] = []
+  const hardLocks: string[] = []
+  const styleAndLighting: string[] = []
+  let userSupplements = ''
+  let coreSubject = ''
+
+  // 1. Extract 【负向约束（避免出现）】 or Negative prompt: out of positive prompt text
+  workingText = workingText.replace(
+    /(?:^|\n\s*)【负向约束(?:（避免出现）)?】\s*\n?([\s\S]*?)(?=\n\s*【|$)/g,
+    (_m, negBody: string) => {
+      for (const item of negBody.split(/[,，、；;\n]+/)) {
+        const clean = item.replace(/^[-•*]\s*/, '').trim()
+        if (clean && !negativeConstraints.includes(clean)) negativeConstraints.push(clean)
+      }
+      return '\n'
+    },
+  )
+  workingText = workingText.replace(
+    /(?:^|\n\s*)Negative prompt:\s*([^\n]+)/gi,
+    (_m, negBody: string) => {
+      for (const item of negBody.split(/[,，、；;]+/)) {
+        const clean = item.trim()
+        if (clean && !negativeConstraints.includes(clean)) negativeConstraints.push(clean)
+      }
+      return '\n'
+    },
+  )
+
+  // 2. Extract 【用户补充】
+  workingText = workingText.replace(
+    /(?:^|\n\s*)【用户补充】\s*\n?([\s\S]*?)(?=\n\s*【|$)/g,
+    (_m, body: string) => {
+      userSupplements = body.trim()
+      return '\n'
+    },
+  )
+
+  // 3. Extract 【本次输入】 slot key-values & image bindings
+  workingText = workingText.replace(
+    /(?:^|\n\s*)【本次输入】\s*\n?([\s\S]*?)(?=\n\s*【|$)/g,
+    (_m, body: string) => {
+      for (const line of body.split(/\r?\n/)) {
+        const cleanLine = line.replace(/^[-•*]\s*/, '').trim()
+        if (!cleanLine) continue
+        const kvMatch = cleanLine.match(/^([^：:]+)[：:]\s*(.+)$/)
+        if (kvMatch) {
+          const rawLabel = kvMatch[1].replace(/（[^）]+）$/, '').trim()
+          const val = kvMatch[2].trim()
+          if (val.includes('已附参考图')) {
+            slotImageBindings.push(`${rawLabel}: ${val}`)
+          } else {
+            slotParameters[rawLabel] = val
+          }
+        }
+      }
+      return '\n'
+    },
+  )
+
+  // 4. Extract 【锁定约束】
+  workingText = workingText.replace(
+    /(?:^|\n\s*)【锁定约束】\s*\n?([\s\S]*?)(?=\n\s*【|$)/g,
+    (_m, body: string) => {
+      for (const line of body.split(/\r?\n/)) {
+        const clean = line.replace(/^[-•*]\s*/, '').trim()
+        if (clean && !hardLocks.includes(clean)) hardLocks.push(clean)
+      }
+      return '\n'
+    },
+  )
+
+  // 5. Extract inline bracketed sections from skill basePrompt or smart enhancement
+  const positiveParagraphs: string[] = []
+  for (const rawLine of workingText.split(/\r?\n/)) {
+    const line = rawLine.trim()
+    if (!line) continue
+    const bracketMatch = line.match(/^【([^】]+)】\s*(.*)$/)
+    if (bracketMatch) {
+      const header = bracketMatch[1].trim()
+      const content = bracketMatch[2].trim()
+      if (!content) continue
+      if (header === '画面核心') {
+        coreSubject = content
+        positiveParagraphs.push(content)
+      } else if (header === '参考一致性' || /锁定|约束|结构|边界/.test(header)) {
+        if (!hardLocks.includes(content)) hardLocks.push(content)
+        positiveParagraphs.push(`${header}：${content}`)
+      } else if (/光影|材质|视觉|色调|植物|表现|风格|纯净/.test(header)) {
+        if (!styleAndLighting.includes(content)) styleAndLighting.push(content)
+        positiveParagraphs.push(`${header}：${content}`)
+      } else {
+        positiveParagraphs.push(`${header}：${content}`)
+      }
+    } else {
+      if (!coreSubject) coreSubject = line
+      positiveParagraphs.push(line)
+    }
   }
 
-  if (refCount > 0 || refMentions.length > 0) {
+  if (userSupplements && !positiveParagraphs.some((p) => p.includes(userSupplements))) {
+    positiveParagraphs.push(userSupplements)
+  }
+
+  const cleanPositivePrompt = positiveParagraphs.join('\n').trim() || trimmed
+
+  const payload: Record<string, unknown> = {
+    task: refCount > 0 || refMentions.length > 0 || slotImageBindings.length > 0
+      ? 'image_referenced_generation'
+      : 'image_generation',
+    prompt: cleanPositivePrompt,
+  }
+
+  if (coreSubject) {
+    payload.core_subject = coreSubject
+  }
+  if (Object.keys(slotParameters).length > 0) {
+    payload.slot_parameters = slotParameters
+  }
+  if (styleAndLighting.length > 0) {
+    payload.style_and_lighting = styleAndLighting
+  }
+  if (hardLocks.length > 0) {
+    payload.hard_locks = hardLocks
+  }
+  if (userSupplements) {
+    payload.user_supplements = userSupplements
+  }
+  if (negativeConstraints.length > 0) {
+    payload.negative_constraints = negativeConstraints
+  }
+
+  if (refCount > 0 || refMentions.length > 0 || slotImageBindings.length > 0) {
     payload.reference_binding = {
-      reference_image_count: Math.max(refCount, refMentions.length),
+      reference_image_count: Math.max(refCount, refMentions.length, slotImageBindings.length),
       ...(refMentions.length > 0 ? { explicit_mentions: refMentions } : {}),
+      ...(slotImageBindings.length > 0 ? { slot_bindings: slotImageBindings } : {}),
       instruction: '严格保持各参考图对应主体的外观特征、结构比例与视觉一致性，严禁张冠李戴或漏绘关键特征。',
     }
   }
@@ -586,24 +691,43 @@ export function formatPromptAsStructuredJson(
   return JSON.stringify(payload)
 }
 
+const WAKEUP_IMAGE_KEYS = new Set(['image', 'images', 'ref', 'refs', 'ref_image', 'ref_images', 'reference_image', 'reference_images'])
+const WAKEUP_QUERY_KEYS = [
+  'prompt', 'json', 'payload', 'size', 'ratio', 'aspectRatio', 'model', 'quality', 'count', 'n',
+  'format', 'output_format', 'transparent', 'transparent_output', 'dpi', 'auto', 'submit', ...WAKEUP_IMAGE_KEYS,
+]
+
+function parseWakeupAuto(input?: string | null): boolean | undefined {
+  const value = input?.trim().toLowerCase()
+  if (value === '1' || value === 'true' || value === 'yes') return true
+  if (value === '0' || value === 'false' || value === 'no') return false
+  return undefined
+}
+
+export function clearGenerateDeepLinkParams(url: URL): void {
+  for (const name of WAKEUP_QUERY_KEYS) url.searchParams.delete(name)
+  const hash = extractWakeupHashParams(url.hash)
+  if (['prompt', 'json', 'payload'].some((name) => hash.has(name))) url.hash = ''
+}
+
+export function looksLikeGenerateDeepLink(text: string): boolean {
+  return /(?:siluna(?:-workbench)?:\/\/generate[?#]|https?:\/\/[^\s)\]]*\/open\/?[?#])[^ \n\r\t]*(?:prompt|json|payload)=/i.test(text)
+}
+
+function extractWakeupHashParams(hash: string): URLSearchParams {
+  const query = hash.slice(1).trim().replace(/^[/?]+/, '').replace(/^[^=&?]*\?/, '')
+  return new URLSearchParams(query)
+}
+
 function extractMergedUrlParams(url: URL): URLSearchParams {
   const merged = new URLSearchParams(url.search)
-  const rawHash = url.hash ? url.hash.slice(1).trim() : ''
-  if (rawHash) {
-    const queryPart = rawHash.includes('?')
-      ? rawHash.slice(rawHash.indexOf('?') + 1)
-      : rawHash.replace(/^\/+/, '')
-    if (queryPart.includes('=')) {
-      const hashParams = new URLSearchParams(queryPart)
-      hashParams.forEach((value, key) => {
-        if (['image', 'images', 'ref', 'refs', 'ref_image', 'ref_images', 'reference_images'].includes(key.toLowerCase())) {
-          merged.append(key, value)
-        } else if (!merged.has(key)) {
-          merged.set(key, value)
-        }
-      })
+  extractWakeupHashParams(url.hash).forEach((value, key) => {
+    if (WAKEUP_IMAGE_KEYS.has(key.toLowerCase())) {
+      merged.append(key, value)
+    } else if (!merged.has(key)) {
+      merged.set(key, value)
     }
-  }
+  })
   return merged
 }
 
@@ -616,10 +740,9 @@ export function parseGenerateDeepLink(input: string): GenerateDeepLinkPayload | 
   const raw = input.trim()
   if (!raw || raw.length > 262144) return null
 
-  const embeddedMatch = raw.match(
+  const candidate = /^[a-z][\w+.-]*:\/\/[^\s]+$/i.test(raw) ? raw : raw.match(
     /(?:(?:siluna(?:-workbench)?:\/\/|https?:\/\/[^\s)>\]"']*\/(?:siluna-workbench\/)?open\/?(?:\?|#)[^\s)>\]"']*(?:prompt|json|payload)=)[^\s)>\]"']+)/i,
-  )
-  const candidate = embeddedMatch ? embeddedMatch[0] : (/\s/.test(raw) ? '' : raw)
+  )?.[0]
   if (!candidate) return null
 
   let url: URL
@@ -639,8 +762,8 @@ export function parseGenerateDeepLink(input: string): GenerateDeepLinkPayload | 
   if (!rawPromptOrJson) return null
 
   const jsonParsed = parseFlexibleJsonPromptPayload(rawPromptOrJson)
-  const prompt = jsonParsed.naturalPrompt.trim()
-  if (!prompt) return null
+  const prompt = jsonParsed.naturalPrompt
+  if (!prompt.trim()) return null
 
   const size =
     (params.get('size') ?? params.get('ratio') ?? params.get('aspectRatio'))?.trim() ||
@@ -681,25 +804,13 @@ export function parseGenerateDeepLink(input: string): GenerateDeepLinkPayload | 
     }
   }
 
-  const urlImageCandidates: unknown[] = [
-    ...params.getAll('image'),
-    ...params.getAll('images'),
-    ...params.getAll('ref'),
-    ...params.getAll('refs'),
-    ...params.getAll('ref_image'),
-    ...params.getAll('ref_images'),
-    ...params.getAll('reference_images'),
-    ...(jsonParsed.extractedParams.images ?? []),
+  const referenceSlots = [
+    ...Array.from(params, ([key, value]) => WAKEUP_IMAGE_KEYS.has(key.toLowerCase()) ? parseImageReferenceSlots(value) : []).flat(),
+    ...(jsonParsed.extractedParams.referenceSlots ?? []),
   ]
-  const images = parseImageUrlListFromUnknown(urlImageCandidates)
-
-  const autoRaw = (params.get('auto') ?? params.get('submit') ?? '').trim().toLowerCase()
-  const auto =
-    autoRaw === '1' || autoRaw === 'true' || autoRaw === 'yes'
-      ? true
-      : autoRaw === '0' || autoRaw === 'false' || autoRaw === 'no'
-        ? false
-        : Boolean(jsonParsed.extractedParams.auto)
+  const images = referenceSlots.filter((url): url is string => url !== null)
+  const outerAuto = params.get('auto') ?? params.get('submit')
+  const auto = outerAuto === null ? jsonParsed.extractedParams.auto : (parseWakeupAuto(outerAuto) ?? false)
 
   return {
     prompt,
@@ -712,7 +823,8 @@ export function parseGenerateDeepLink(input: string): GenerateDeepLinkPayload | 
     ...(transparent !== undefined ? { transparent } : {}),
     ...(dpi !== undefined ? { dpi } : {}),
     ...(images.length > 0 ? { images } : {}),
-    auto,
+    ...(referenceSlots.length > 0 ? { referenceSlots } : {}),
+    ...(auto !== undefined ? { auto } : {}),
   }
 }
 

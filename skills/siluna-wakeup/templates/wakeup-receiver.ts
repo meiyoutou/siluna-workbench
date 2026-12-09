@@ -10,10 +10,42 @@
 
 export interface WakeupPayload {
   prompt: string
+  rawJsonPrompt?: string
   size?: string
+  dpi?: 'auto' | number
   quality?: 'auto' | 'low' | 'medium' | 'high'
   model?: string
+  images?: string[]
+  referenceSlots?: (string | null)[]
   autoSubmit?: boolean
+}
+
+const imageKey = /^(image|images|ref|refs|ref_image|ref_images|reference_image|reference_images|参考图)$/i
+const autoEnabled = (value: unknown) => /^(1|true|yes)$/i.test(String(value).trim())
+
+function imageSlots(value: unknown): (string | null)[] {
+  const parse = (entry: unknown) => {
+    const text = typeof entry === 'object' && entry && 'url' in entry ? entry.url : entry
+    if (typeof text !== 'string' || /\s/.test(text.trim())) return null
+    if (/^data:image\/[\w.+-]+;base64,[A-Za-z0-9+/]+={0,2}$/i.test(text.trim())) return text.trim()
+    try {
+      const url = new URL(text)
+      return /^https?:$/.test(url.protocol) ? text.trim() : null
+    } catch {
+      return null
+    }
+  }
+  if (Array.isArray(value)) return value.map(parse)
+  if (typeof value !== 'string' || /^data:image\//i.test(value.trim())) return [parse(value)]
+  if (value.trimStart().startsWith('[')) {
+    try {
+      const list: unknown = JSON.parse(value)
+      if (Array.isArray(list)) return list.map(parse)
+    } catch {
+      return [null]
+    }
+  }
+  return value.split(/[\n|]|,\s*(?=https?:\/\/|data:image\/)/i).map(parse)
 }
 
 export function parseWakeupUrl(
@@ -21,39 +53,90 @@ export function parseWakeupUrl(
   allowedSchemes: string[] = ['siluna', 'siluna-workbench', 'web+siluna'],
 ): WakeupPayload | null {
   const trimmed = rawUrl.trim()
-  if (!trimmed) return null
+  if (!trimmed || trimmed.length > 262144) return null
 
   let searchParams: URLSearchParams | null = null
   try {
     const parsed = new URL(trimmed)
     const proto = parsed.protocol.replace(/:$/, '').toLowerCase()
-    if (proto === 'http' || proto === 'https') {
-      searchParams = parsed.searchParams
-    } else if (allowedSchemes.includes(proto)) {
-      searchParams = parsed.searchParams
+    if (proto === 'http' || proto === 'https' || allowedSchemes.includes(proto)) {
+      searchParams = new URLSearchParams(parsed.search)
+      const rawHash = parsed.hash ? parsed.hash.slice(1).trim() : ''
+      if (rawHash && rawHash.includes('=')) {
+        const hashParams = new URLSearchParams(rawHash.replace(/^[/?]+/, ''))
+        hashParams.forEach((v, k) => {
+          if (imageKey.test(k)) searchParams!.append(k, v)
+          else if (!searchParams!.has(k)) searchParams!.set(k, v)
+        })
+      }
     }
   } catch {
     const qIndex = trimmed.indexOf('?')
-    if (qIndex >= 0) {
-      searchParams = new URLSearchParams(trimmed.slice(qIndex + 1))
+    const hIndex = trimmed.indexOf('#')
+    const startIdx = qIndex >= 0 ? qIndex : hIndex
+    if (startIdx >= 0) {
+      searchParams = new URLSearchParams(trimmed.slice(startIdx + 1))
     }
   }
 
   if (!searchParams) return null
-  const prompt = (searchParams.get('prompt') || '').trim()
-  if (!prompt || prompt.length > 4000) return null
+  const rawPrompt = (searchParams.get('prompt') ?? searchParams.get('json') ?? searchParams.get('payload') ?? '').trim()
+  if (!rawPrompt) return null
+
+  let prompt = rawPrompt
+  let rawJsonPrompt: string | undefined
+  let jsonAuto: unknown
+  const referenceSlots = Array.from(searchParams).flatMap(([key, value]) => imageKey.test(key) ? imageSlots(value) : [])
+  if (rawPrompt.startsWith('{') && rawPrompt.endsWith('}')) {
+    try {
+      const parsedJson = JSON.parse(rawPrompt) as Record<string, unknown>
+      if (parsedJson && typeof parsedJson === 'object' && !Array.isArray(parsedJson)) {
+        rawJsonPrompt = rawPrompt
+        for (const [key, value] of Object.entries(parsedJson)) {
+          if (imageKey.test(key)) referenceSlots.push(...imageSlots(value))
+        }
+        jsonAuto = parsedJson.auto ?? parsedJson.submit
+        const parts = [parsedJson.subject, parsedJson.scene, parsedJson.prompt, parsedJson.style, parsedJson.lighting]
+          .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+        if (typeof parsedJson.natural_prompt === 'string' && parsedJson.natural_prompt.trim()) prompt = parsedJson.natural_prompt
+        else if (parts.length > 0) prompt = parts.join('，')
+      }
+      if (prompt.length > 32000) return null
+    } catch {
+      // keep rawPrompt as plain text
+    }
+  }
 
   const size = searchParams.get('size') || searchParams.get('ratio') || undefined
+  const rawDpi = searchParams.get('dpi')
+  const dpi =
+    rawDpi === 'auto'
+      ? 'auto'
+      : rawDpi && Number.isFinite(Number(rawDpi))
+        ? Number(rawDpi)
+        : undefined
   const rawQuality = searchParams.get('quality')
   const quality =
     rawQuality === 'low' || rawQuality === 'medium' || rawQuality === 'high' || rawQuality === 'auto'
       ? rawQuality
       : undefined
   const model = searchParams.get('model') || undefined
-  const auto = searchParams.get('auto')
-  const autoSubmit = auto === '1' || auto === 'true'
+  const images = referenceSlots.filter((url): url is string => url !== null)
+  const auto = searchParams.get('auto') ?? searchParams.get('submit') ?? jsonAuto
+  // This is a request, not permission to submit without validating the loaded references and draft.
+  const autoSubmit = autoEnabled(auto) && referenceSlots.length <= 16 && new Set(images).size === referenceSlots.length
 
-  return { prompt, size, quality, model, autoSubmit }
+  return {
+    prompt,
+    ...(rawJsonPrompt ? { rawJsonPrompt } : {}),
+    size,
+    ...(dpi !== undefined ? { dpi } : {}),
+    quality,
+    model,
+    ...(images.length > 0 ? { images } : {}),
+    ...(referenceSlots.length > 0 ? { referenceSlots } : {}),
+    autoSubmit,
+  }
 }
 
 /**
@@ -78,7 +161,7 @@ export function registerForegroundClipboardWakeup(options: {
       const payload = parseWakeupUrl(text, schemes)
       if (!payload) return
       lastConsumedToken = text
-      options.onWakeup(payload)
+      options.onWakeup({ ...payload, autoSubmit: false })
     } catch {
       // 忽略剪贴板权限拒绝或读取异常
     }

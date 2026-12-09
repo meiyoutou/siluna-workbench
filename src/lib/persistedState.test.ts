@@ -93,6 +93,12 @@ describe('persisted state codec', () => {
     expect(result.state.params.quality).toBe(quality)
   })
 
+  it('restores the selected output DPI', () => {
+    const result = normalizePersistedState({ params: { ...DEFAULT_PARAMS, dpi: 300 } }, fallback(), 100)!
+
+    expect(result.state.params.dpi).toBe(300)
+  })
+
   it('keeps only http(s) reference image source URLs', () => {
     const result = normalizePersistedState({
       imageSourceUrls: { a: 'https://example.com/a.png', b: 'data:image/png;base64,AA', c: 1 },

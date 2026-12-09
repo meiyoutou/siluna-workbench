@@ -48,7 +48,6 @@ describe('parseImportLink', () => {
       prompt: 'cyberpunk city',
       size: '9:16',
       model: 'gpt-image-1',
-      auto: false,
     })
 
     expect(
@@ -93,6 +92,35 @@ describe('parseImportLink', () => {
     expect(normalizeDeepLinkQuality('invalid')).toBeUndefined()
     expect(parseGenerateDeepLink('siluna://generate')).toBeNull()
     expect(parseGenerateDeepLink('https://example.com/?q=test')).toBeNull()
+  })
+
+  it('preserves JSON prompt text and URL punctuation without discarding invalid image slots', () => {
+    const prompt = '  标题原样：“A  (1), B”。\n正文  '
+    const first = 'https://images.example.com/ref.png?crop=(wide)&label=c,d'
+    const second = 'https://images.example.com/other.png?label=e,f'
+    const json = JSON.stringify({ natural_prompt: prompt, images: [first, null, second], auto: true })
+    const encoded = encodeURIComponent(json).replace(/\(/g, '%28').replace(/\)/g, '%29')
+    const link = `https://siluna.meiyoutou.top/open/#prompt=${encoded}&size=auto&auto=0`
+    expect(parseGenerateDeepLink(`[填入月帛（不生图）](${link})`)).toMatchObject({
+      prompt, images: [first, second], referenceSlots: [first, null, second], size: 'auto', auto: false,
+    })
+    expect(parseGenerateDeepLink('siluna://generate#prompt=hello&submit=bad')?.auto).toBe(false)
+  })
+
+  it('keeps repeated legacy hash references in order and preserves the unspecified mode', () => {
+    const first = 'https://images.example.com/a.png'
+    const second = 'https://images.example.com/b.png'
+    const query = new URLSearchParams([['prompt', 'legacy'], ['ref', first], ['images', second], ['ref', first]])
+    expect(parseGenerateDeepLink(`siluna://generate#${query}`)).toEqual({
+      prompt: 'legacy', images: [first, second, first], referenceSlots: [first, second, first],
+    })
+  })
+
+  it('accepts a complete 262144-character URL but does not silently truncate longer URLs', () => {
+    const base = 'siluna://generate#prompt=test&extra='
+    const link = base + 'x'.repeat(262144 - base.length)
+    expect(parseGenerateDeepLink(link)?.prompt).toBe('test')
+    expect(parseGenerateDeepLink(`${link}x`)).toBeNull()
   })
 
   it('普通网址和文本不视为导入链接', () => {

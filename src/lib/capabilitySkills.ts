@@ -66,6 +66,7 @@ export function toCapabilitySkill(entry: SkillKitEntry): Skill {
     tags: [],
     coverColor: skillCoverColor(id),
     basePrompt: entry.prompt.trim(),
+    ...(entry.skill.locks?.length ? { locks: entry.skill.locks } : {}),
     ...(entry.skill.negativePrompt ? { negativePrompt: entry.skill.negativePrompt } : {}),
     slots: entry.skill.inputs.map(toSlot),
     requiredImages: imageInputs.length
@@ -186,6 +187,10 @@ export function composeSkillPrompt(skill: Skill, values: Record<string, SkillSlo
     .filter(Boolean)
   const parts = [baseText]
   if (lines.length) parts.push(`【本次输入】\n${lines.join('\n')}`)
+  const locks = (skill.locks ?? []).map((item) => item.trim()).filter(Boolean)
+  if (locks.length) {
+    parts.push(`【锁定约束】\n${locks.map((item) => `- ${item}`).join('\n')}`)
+  }
   const negative = skill.negativePrompt?.trim()
   if (negative) parts.push(`【负向约束（避免出现）】\n${negative}`)
   const user = userPrompt.trim()

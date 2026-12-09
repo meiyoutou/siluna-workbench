@@ -410,6 +410,7 @@ export interface Skill {
   referenceImageIds?: string[]
   basePrompt: string
   slots: SkillSlot[]
+  locks?: string[]
   negativePrompt?: string
   params?: PromptSkillParams
   requiredImages?: SkillRequiredImages[]

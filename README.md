@@ -141,7 +141,7 @@ cargo test --manifest-path src-tauri/Cargo.toml
 npm run tauri:build
 ```
 
-- `npm run sync:skills`：将 `public/skill-kit/` 下的 27 条技能预编译为单文件 `BUNDLE.json`，并自动对齐 `public/latest.json` 版本号。
+- `npm run sync:skills`：将 `public/skill-kit/` 下的技能预编译为单文件 `BUNDLE.json`，并同步外部 AI 唤醒技能。更新清单 `public/latest.json` 在安装包就绪后单独更新。
 - `npm run audit:cross-platform`：运行 `XP01~XP15` 静态跨端雷区扫描（视口截断、软键盘遮挡、安全区、更新版本比较等）。
 - `npm run test:devices`：运行 Playwright 6 端双内核（WebKit + Chromium）仿真门禁。
 - `npm run test:interaction`：在 jsdom 中按真实浏览器的 `pointerdown → mousedown → click` 顺序校验胶囊菜单、透明底衬底切换与默认视图。
