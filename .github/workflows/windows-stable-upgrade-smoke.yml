@@ -1,0 +1,70 @@
+name: Smoke-test the Windows v1.9.7 upgrade
+
+on:
+  push:
+    branches: [test/windows-v1.9.7-upgrade]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  upgrade:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Upgrade v1.9.6 in place on a clean Windows runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $download = Join-Path $env:RUNNER_TEMP 'siluna-upgrade-artifacts'
+          $install = Join-Path $env:RUNNER_TEMP 'siluna-upgrade'
+          gh release download v1.9.6 -p Siluna-v1.9.6-Windows-x64-setup.exe -D $download
+          if ($LASTEXITCODE -ne 0) { throw 'Previous installer download failed' }
+          gh run download 48593491763 -n Siluna-v1.9.7-Windows-x64-542c73a -D $download
+          if ($LASTEXITCODE -ne 0) { throw 'v1.9.7 installer download failed' }
+          function Install-Verified($name, $sha, $mode) {
+            $installer = Join-Path $download $name
+            if ((Get-FileHash $installer).Hash -ne $sha) { throw "Invalid checksum: $name" }
+            $process = Start-Process $installer -ArgumentList "$mode /D=$install" -PassThru -Wait
+            if ($process.ExitCode -ne 0) { throw "Installer failed: $($process.ExitCode)" }
+          }
+          Install-Verified 'Siluna-v1.9.6-Windows-x64-setup.exe' '68A82E12887944C8E20A500176EFE6BB0E34A4C205D72A5CBA00BF9A2EEC5D2C' '/S'
+          $exe = Join-Path $install 'gpt-image-playground.exe'
+          if ((Get-Item $exe).VersionInfo.ProductVersion -ne '1.9.6') { throw 'Expected existing app version 1.9.6' }
+          $env:SILUNA_UPGRADE_DATA = Join-Path $install 'data'
+          $env:SILUNA_SMOKE_EXE = $exe
+          @'
+          import os, runpy, sqlite3
+          from contextlib import closing
+          from pathlib import Path
+          h = runpy.run_path("scripts/windows-mcp-smoke.py")
+          exe = Path(os.environ["SILUNA_SMOKE_EXE"])
+          data = Path(os.environ["SILUNA_UPGRADE_DATA"])
+          db = data / "data.db"
+          with h["launch"](exe, exe.parent, {**os.environ, "SILUNA_DATA_DIR": str(data)}) as p:
+              h["wait_for"]("v1.9.6 database", p, lambda: h["has_schema"](db))
+          with closing(sqlite3.connect(db)) as conn, conn:
+              conn.execute("INSERT INTO kv VALUES ('siluna-smoke-upgrade', 'kept', 0)")
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { throw 'Could not create an isolated v1.9.6 data fixture' }
+          Install-Verified 'Siluna-v1.9.7-Windows-x64-542c73a-setup.exe' 'F0CA065A71B78E6DEEAA44B5B472DB5EEBB1B20A233DAE51A28AB6D605A8D8F0' '/S /UPDATE'
+          if ((Get-Item $exe).VersionInfo.ProductVersion -ne '1.9.7') { throw 'Update did not replace executable' }
+          @'
+          import os, sqlite3
+          from pathlib import Path
+          path = Path(os.environ["SILUNA_UPGRADE_DATA"]) / "data.db"
+          assert path.is_file(), "Update removed the v1.9.6 database"
+          with sqlite3.connect(path) as db:
+              assert db.execute("PRAGMA quick_check").fetchone() == ("ok",)
+              assert db.execute("SELECT value FROM kv WHERE key='siluna-smoke-upgrade'").fetchone() == ("kept",)
+          print("PASS: v1.9.6 -> v1.9.7 in-place upgrade preserved the existing DB and test row")
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { throw 'Updater did not preserve the existing DB' }
+          "SILUNA_SMOKE_EXE=$exe" >> $env:GITHUB_ENV
+      - name: Verify the upgraded binary still submits and returns MCP images
+        env:
+          SILUNA_SMOKE_VERSION: '1.9.7'
+        run: python scripts\windows-mcp-smoke.py

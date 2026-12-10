@@ -160,7 +160,8 @@ class McpClient:
             "clientInfo": {"name": "siluna-packaged-smoke", "version": "1"},
         })
         server = init["serverInfo"]
-        assert (server["name"], server["version"]) == ("siluna-workbench", "1.9.7-rc.2"), server
+        expected = os.environ.get("SILUNA_SMOKE_VERSION", "1.9.7-rc.2")
+        assert (server["name"], server["version"]) == ("siluna-workbench", expected), server
         self.headers["MCP-Protocol-Version"] = init["protocolVersion"]
         self.post("notifications/initialized", {}, notification=True)
 
@@ -187,7 +188,7 @@ def assert_png(images):
 
 def smoke(client):
     client.initialize()
-    print("MCP handshake confirms exact RC2 server version", flush=True)
+    print("MCP handshake confirms the expected server version", flush=True)
     fast, images = client.call("task.create", {"prompt": FAST})
     assert len(fast["taskIds"]) == 1, fast
     assert fast["task"]["id"] == fast["taskIds"][0] and fast["task"]["status"] == "done", fast
