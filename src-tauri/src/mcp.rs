@@ -1558,7 +1558,11 @@ mod tests {
             )
             .unwrap();
         let task = json!({"id":"task-1","status":"done","outputImages":["image-1","missing"]});
-        let rendered = serde_json::to_value(task_result(&storage, &task, task.clone(), true)).unwrap();
+        let CallToolResponse::Complete(result) = task_result(&storage, &task, task.clone(), true)
+        else {
+            panic!("expected a completed MCP response");
+        };
+        let rendered = serde_json::to_value(result).unwrap();
         assert_eq!(rendered["content"][1]["type"], "image");
         assert_eq!(rendered["content"][1]["mimeType"], "image/png");
         assert_eq!(rendered["content"][1]["data"], png);
@@ -1567,9 +1571,12 @@ mod tests {
         assert_eq!(metadata["id"], "task-1");
         assert_eq!(metadata["unavailableImageIds"], json!(["missing"]));
 
-        let metadata_only =
-            serde_json::to_value(task_result(&storage, &task, task.clone(), false)).unwrap();
-        assert_eq!(metadata_only["content"].as_array().unwrap().len(), 1);
+        let CallToolResponse::Complete(metadata_only) =
+            task_result(&storage, &task, task.clone(), false)
+        else {
+            panic!("expected a completed metadata-only MCP response");
+        };
+        assert_eq!(metadata_only.content.len(), 1);
     }
 
     #[tokio::test]
