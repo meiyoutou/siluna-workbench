@@ -1,0 +1,34 @@
+name: Smoke-test the packaged Windows MCP candidate
+
+on:
+  push:
+    branches: [test/windows-mcp-rc2-smoke]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  packaged-mcp:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the exact RC2 build on a clean runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $download = Join-Path $env:RUNNER_TEMP 'siluna-rc2-artifact'
+          gh run download 48584579606 -n Siluna-v1.9.7-rc.2-Windows-x64-8784969 -D $download
+          if ($LASTEXITCODE -ne 0) { throw "Artifact download failed" }
+          $installer = Join-Path $download 'Siluna-v1.9.7-rc.2-Windows-x64-8784969-setup.exe'
+          $expected = 'C2835829A2F963E386FF6DC596861E0A60CD592DF07C23E180915360CE1CC166'
+          if ((Get-FileHash $installer).Hash -ne $expected) { throw "Unexpected installer checksum" }
+          $install = Join-Path $env:RUNNER_TEMP 'siluna-rc2'
+          $process = Start-Process $installer -ArgumentList "/S /D=$install" -PassThru -Wait
+          if ($process.ExitCode -ne 0) { throw "Installer failed: $($process.ExitCode)" }
+          $exe = Join-Path $install 'gpt-image-playground.exe'
+          if (!(Test-Path $exe -PathType Leaf)) { throw "Packaged app not found: $exe" }
+          "SILUNA_SMOKE_EXE=$exe" >> $env:GITHUB_ENV
+      - name: Submit and retrieve images through MCP without interacting with the UI
+        run: python scripts\windows-mcp-smoke.py
