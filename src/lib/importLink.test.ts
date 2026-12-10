@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   describeImportLink,
   getProfileImportBaseUrl,
+  inspectGenerateDeepLink,
   normalizeDeepLinkDimension,
   normalizeDeepLinkQuality,
   parseGenerateDeepLink,
@@ -105,6 +106,22 @@ describe('parseImportLink', () => {
       prompt, images: [first, second], referenceSlots: [first, null, second], size: 'auto', auto: false,
     })
     expect(parseGenerateDeepLink('siluna://generate#prompt=hello&submit=bad')?.auto).toBe(false)
+  })
+
+  it.each([
+    '<编码后的紧凑JSON',
+    '<编码后的紧凑JSON>',
+    JSON.stringify({ natural_prompt: '<编码后的紧凑JSON>' }),
+  ])('does not import the wakeup template placeholder %s', (payload) => {
+    const link = `siluna://generate?prompt=${encodeURIComponent(payload)}&auto=1`
+    expect(inspectGenerateDeepLink(link)).toEqual({ kind: 'placeholder' })
+    expect(parseGenerateDeepLink(link)).toBeNull()
+  })
+
+  it('does not reject a real prompt that happens to mention the placeholder', () => {
+    const prompt = '海报标题：编码后的紧凑JSON'
+    const link = `siluna://generate?prompt=${encodeURIComponent(prompt)}&auto=0`
+    expect(parseGenerateDeepLink(link)).toEqual({ prompt, auto: false })
   })
 
   it('keeps repeated legacy hash references in order and preserves the unspecified mode', () => {

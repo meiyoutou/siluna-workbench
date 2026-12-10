@@ -107,6 +107,8 @@ export function parseWakeupUrl(
     }
   }
 
+  if (/^<?\s*编码后的紧凑\s*JSON\s*>?$/i.test(prompt.trim())) return null
+
   const size = searchParams.get('size') || searchParams.get('ratio') || undefined
   const rawDpi = searchParams.get('dpi')
   const dpi =

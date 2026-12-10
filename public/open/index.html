@@ -280,6 +280,7 @@
       var ua = navigator.userAgent || '';
       var isAndroid = /Android/i.test(ua);
       var isIOS = /iPhone|iPad|iPod/i.test(ua);
+      var isWindows = /Windows NT/i.test(ua);
       var isInAppWebView =
         /; wv\)/i.test(ua) ||
         /\bVersion\/\d+\.\d+\s+Chrome\//i.test(ua) ||
@@ -302,12 +303,14 @@
 
       var defaultUrls = buildUrls(false);
       var autoUrls = buildUrls(true);
+      var launchUrl = buildUrls(defaultAuto).deepLink;
       var webUrl = buildUrls(defaultAuto).webWorkbenchUrl;
       var launchTimer;
       var tooLong = window.location.href.length > 262144 || displayPrompt.length > 32000 ||
         autoUrls.deepLink.length > 262144 || new URL(webUrl, window.location.href).href.length > 262144;
-      if (!prompt || tooLong) {
-        promptBox.textContent = displayPrompt || '（未检测到 prompt 参数，请检查链接）';
+      var placeholder = /^<?\s*编码后的紧凑\s*JSON\s*>?$/i.test(displayPrompt.trim());
+      if (!prompt || tooLong || placeholder) {
+        promptBox.textContent = placeholder ? '链接未包含真实提示词，请让发送方重新生成。' : (displayPrompt || '（未检测到 prompt 参数，请检查链接）');
         subtitle.textContent = tooLong ? '指令超过长度上限，请复制下方提示词，手动填入月帛。' : '缺少有效的提示词';
         [openBtn, openAutoBtn, openWebBtn, copyBtn].forEach(function (el) { el.hidden = true; el.style.display = 'none'; });
         return;
@@ -315,6 +318,14 @@
       openBtn.setAttribute('href', defaultUrls.deepLink);
       openAutoBtn.setAttribute('href', autoUrls.deepLink);
       openWebBtn.setAttribute('href', webUrl);
+      // Windows opens the protocol URL as a command-line argument.
+      var needsClipboard = isWindows && autoUrls.deepLink.length > 30000;
+      if (needsClipboard) {
+        openBtn.hidden = true;
+        openBtn.style.display = 'none';
+        openAutoBtn.hidden = true;
+        openAutoBtn.style.display = 'none';
+      }
 
       promptBox.textContent = displayPrompt || '（未检测到 prompt 参数，请检查链接）';
 
@@ -381,22 +392,18 @@
         } catch (e) {}
       };
 
-      var launchApp = function (forceAuto) {
+      var onOpenApp = function (event, deepLinkUrl, copy) {
         clearTimeout(launchTimer);
-        var urls = buildUrls(forceAuto);
-        if (forceAuto === false) copyDeepLink();
         subtitle.textContent = '正在唤起月帛…';
-        tryHiddenIframeLaunch(urls.deepLink);
-        if (!isAndroid && !isInAppWebView) {
-          try {
-            window.location.href = urls.deepLink;
-          } catch (e) {}
+        if (copy) copyDeepLink();
+        if (isAndroid || isInAppWebView) {
+          event.preventDefault();
+          tryHiddenIframeLaunch(deepLinkUrl);
         }
       };
 
       openBtn.addEventListener('click', function (e) {
-        e.preventDefault();
-        launchApp(false);
+        onOpenApp(e, defaultUrls.deepLink, true);
       });
 
       openWebBtn.addEventListener('click', function (e) {
@@ -406,8 +413,7 @@
       });
 
       openAutoBtn.addEventListener('click', function (e) {
-        e.preventDefault();
-        launchApp(true);
+        onOpenApp(e, autoUrls.deepLink, false);
       });
 
       copyBtn.addEventListener('click', function () {
@@ -415,17 +421,20 @@
         copyDeepLink();
       });
 
-      if (prompt) {
+      if (needsClipboard) {
+        subtitle.textContent = '指令过长，Windows 无法直接传递。请复制指令后切回月帛，或直接打开网页版。';
+      } else if (isAndroid || isInAppWebView) {
         subtitle.textContent = '提示词已就绪，正在尝试唤起月帛 App…';
         launchTimer = setTimeout(function () {
-          var urls = buildUrls(defaultAuto);
-          tryHiddenIframeLaunch(urls.deepLink);
-          if (!isAndroid && !isInAppWebView) {
-            try {
-              window.location.href = urls.deepLink;
-            } catch (e) {}
-          }
+          tryHiddenIframeLaunch(launchUrl);
         }, 180);
+      } else {
+        subtitle.textContent = '正在尝试打开月帛。若浏览器拦截，请点击下方「打开月帛 App」。';
+        try {
+          window.location.assign(launchUrl);
+        } catch (e) {
+          subtitle.textContent = '无法自动打开月帛，请点击下方「打开月帛 App」。';
+        }
       }
     })();
   </script>

@@ -1680,7 +1680,7 @@ dependencies = [
 
 [[package]]
 name = "gpt-image-playground"
-version = "1.9.6"
+version = "1.9.7-rc.1"
 dependencies = [
  "axum",
  "base64 0.22.1",

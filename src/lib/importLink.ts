@@ -731,12 +731,16 @@ function extractMergedUrlParams(url: URL): URLSearchParams {
   return merged
 }
 
+type GenerateDeepLinkResult =
+  | { kind: 'valid'; payload: GenerateDeepLinkPayload }
+  | { kind: 'placeholder' }
+
 /**
  * 解析外部 AI 唤醒生图链接（如 siluna://generate?prompt=...、https://siluna.meiyoutou.top/open/?prompt=... 或 #prompt=...）。
  * 同时支持独立链接或包含在对话文本/Markdown 中的唤醒链接，无短长度截断限制。
  * 支持在链接中塞入自由 JSON 格式载荷（自动提取控制参数并将画面描述合成为输入框自然语言），以及附带参考图 URL。
  */
-export function parseGenerateDeepLink(input: string): GenerateDeepLinkPayload | null {
+export function inspectGenerateDeepLink(input: string): GenerateDeepLinkResult | null {
   const raw = input.trim()
   if (!raw || raw.length > 262144) return null
 
@@ -764,6 +768,7 @@ export function parseGenerateDeepLink(input: string): GenerateDeepLinkPayload | 
   const jsonParsed = parseFlexibleJsonPromptPayload(rawPromptOrJson)
   const prompt = jsonParsed.naturalPrompt
   if (!prompt.trim()) return null
+  if (/^<?\s*编码后的紧凑\s*JSON\s*>?$/i.test(prompt.trim())) return { kind: 'placeholder' }
 
   const size =
     (params.get('size') ?? params.get('ratio') ?? params.get('aspectRatio'))?.trim() ||
@@ -812,7 +817,7 @@ export function parseGenerateDeepLink(input: string): GenerateDeepLinkPayload | 
   const outerAuto = params.get('auto') ?? params.get('submit')
   const auto = outerAuto === null ? jsonParsed.extractedParams.auto : (parseWakeupAuto(outerAuto) ?? false)
 
-  return {
+  const payload: GenerateDeepLinkPayload = {
     prompt,
     ...(jsonParsed.rawJsonPrompt ? { rawJsonPrompt: jsonParsed.rawJsonPrompt } : {}),
     ...(size ? { size } : {}),
@@ -826,6 +831,12 @@ export function parseGenerateDeepLink(input: string): GenerateDeepLinkPayload | 
     ...(referenceSlots.length > 0 ? { referenceSlots } : {}),
     ...(auto !== undefined ? { auto } : {}),
   }
+  return { kind: 'valid', payload }
+}
+
+export function parseGenerateDeepLink(input: string): GenerateDeepLinkPayload | null {
+  const result = inspectGenerateDeepLink(input)
+  return result?.kind === 'valid' ? result.payload : null
 }
 
 /** 客户端页面地址是 http://tauri.localhost，复制的导入链接改用网页版地址；未配置网页版地址时改用 deep link，其他客户端可直接打开或复制后切回客户端导入 */

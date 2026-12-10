@@ -4,7 +4,7 @@ import { getCurrent, onOpenUrl } from '@tauri-apps/plugin-deep-link'
 import type { AppSettings } from '../types'
 import { restoreExplicitPresetConfig, useStore } from '../store'
 import { normalizeSettings } from '../lib/apiProfiles'
-import { clearGenerateDeepLinkParams, describeImportLink, handledImportLinks, looksLikeGenerateDeepLink, parseGenerateDeepLink, parseImportLink, type GenerateDeepLinkPayload } from '../lib/importLink'
+import { clearGenerateDeepLinkParams, describeImportLink, handledImportLinks, inspectGenerateDeepLink, looksLikeGenerateDeepLink, parseImportLink, type GenerateDeepLinkPayload } from '../lib/importLink'
 import { isTauri } from '../lib/platform'
 import { buildSettingsFromUrlParams, getExplicitUrlSettingsIds } from '../lib/urlSettings'
 import ImportLinkDiff from '../components/ImportLinkDiff'
@@ -28,6 +28,7 @@ let pendingGenerateLink: GenerateDeepLinkPayload | null = null
 let lastDispatchedSignature = ''
 let lastDispatchedAt = 0
 const copiedGenerateSignatures = new Set<string>()
+const placeholderLinkMessage = '链接未包含真实提示词，请让发送方重新生成。'
 
 declare global {
   interface Window {
@@ -55,9 +56,9 @@ function dispatchGenerateDeepLink(payload: GenerateDeepLinkPayload, source: 'ope
 
 export function importPastedGenerateLink(text: string): boolean {
   if (!looksLikeGenerateDeepLink(text)) return false
-  const payload = parseGenerateDeepLink(text)
-  if (payload) dispatchGenerateDeepLink({ ...payload, auto: false }, 'paste')
-  else useStore.getState().showToast('联动链接无效或过长，未导入', 'error')
+  const result = inspectGenerateDeepLink(text)
+  if (result?.kind === 'valid') dispatchGenerateDeepLink({ ...result.payload, auto: false }, 'paste')
+  else useStore.getState().showToast(result?.kind === 'placeholder' ? placeholderLinkMessage : '联动链接无效或过长，未导入', 'error')
   return true
 }
 
@@ -84,15 +85,16 @@ function waitIdle() {
 export function promptImportLink(input: string | URLSearchParams, opened = false) {
   const link = typeof input === 'string' ? input.trim() : ''
   if (typeof input === 'string' && link) {
-    const genPayload = parseGenerateDeepLink(link)
-    if (genPayload) {
+    const result = inspectGenerateDeepLink(link)
+    if (result) {
       if (!opened && handledImportLinks.has(link)) return
       handledImportLinks.add(link)
-      dispatchGenerateDeepLink(opened ? genPayload : { ...genPayload, auto: false }, opened ? 'opened' : 'clipboard')
+      if (result.kind === 'placeholder') useStore.getState().showToast(placeholderLinkMessage, 'error')
+      else dispatchGenerateDeepLink(opened ? result.payload : { ...result.payload, auto: false }, opened ? 'opened' : 'clipboard')
       return
     }
-    if (opened && looksLikeGenerateDeepLink(link)) {
-      useStore.getState().showToast('联动链接无效或过长，未导入', 'error')
+    if (looksLikeGenerateDeepLink(link)) {
+      if (opened) useStore.getState().showToast('联动链接无效或过长，未导入', 'error')
       return
     }
   }
@@ -147,12 +149,13 @@ export function useImportLinks(ready: boolean) {
     if (!ready) return
 
     // 支持带 ?prompt=... 参数的链接直接载入提示词
-    const webGenPayload = parseGenerateDeepLink(window.location.href)
-    if (webGenPayload) {
+    const webWakeup = inspectGenerateDeepLink(window.location.href)
+    if (webWakeup) {
       const url = new URL(window.location.href)
       clearGenerateDeepLinkParams(url)
       window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`)
-      dispatchGenerateDeepLink(webGenPayload, 'opened')
+      if (webWakeup.kind === 'placeholder') useStore.getState().showToast(placeholderLinkMessage, 'error')
+      else dispatchGenerateDeepLink(webWakeup.payload, 'opened')
     }
 
     const onNativeDeepLink = (event: Event) => {
@@ -179,11 +182,7 @@ export function useImportLinks(ready: boolean) {
         .then((text) => {
           const trimmed = text?.trim() ?? ''
           if (!trimmed || handledImportLinks.has(trimmed)) return
-          if (!looksLikeGenerateDeepLink(trimmed)) return
-          const payload = parseGenerateDeepLink(trimmed)
-          if (!payload) return
-          handledImportLinks.add(trimmed)
-          dispatchGenerateDeepLink({ ...payload, auto: false }, 'clipboard')
+          if (looksLikeGenerateDeepLink(trimmed)) promptImportLink(trimmed)
         })
         .catch(() => {})
     }
