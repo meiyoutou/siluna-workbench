@@ -143,7 +143,7 @@ class McpClient:
                 return None
             if response.headers.get_content_type() == "text/event-stream":
                 for line in response:
-                    if line.startswith(b"data:"):
+                    if line.startswith(b"data:") and line[5:].strip():
                         reply = json.loads(line[5:])
                         if reply.get("id") == self.next_id:
                             break
@@ -159,7 +159,8 @@ class McpClient:
             "protocolVersion": "2025-06-18", "capabilities": {},
             "clientInfo": {"name": "siluna-packaged-smoke", "version": "1"},
         })
-        assert init["serverInfo"] == {"name": "siluna-workbench", "version": "1.9.7-rc.2"}, init["serverInfo"]
+        server = init["serverInfo"]
+        assert (server["name"], server["version"]) == ("siluna-workbench", "1.9.7-rc.2"), server
         self.headers["MCP-Protocol-Version"] = init["protocolVersion"]
         self.post("notifications/initialized", {}, notification=True)
 
