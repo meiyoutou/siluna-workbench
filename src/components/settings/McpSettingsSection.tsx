@@ -231,15 +231,21 @@ export default function McpSettingsSection() {
       </div>
 
       <div className={ROW}>
-        <span className="text-body text-gray-600 dark:text-gray-300">允许写入工具</span>
+        <div className="min-w-0">
+          <div className="text-body text-gray-600 dark:text-gray-300">允许写入工具</div>
+          <p id="mcp-write-help" className="text-body-sm text-gray-500 dark:text-gray-400">
+            开启后，持有令牌的 AI 可直接提交生图，可能产生费用。单独修改输入台参考图仍需确认。
+          </p>
+        </div>
         <button
           type="button"
           disabled={busy || !status}
           onClick={() => void configure({ writeEnabled: !status?.writeEnabled })}
-          className={`relative inline-flex h-4 w-7 items-center rounded-full transition-colors disabled:opacity-50 ${status?.writeEnabled ? 'bg-blue-500' : 'bg-gray-300 dark:bg-gray-600'}`}
+          className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 ${status?.writeEnabled ? 'bg-blue-500' : 'bg-gray-300 dark:bg-gray-600'}`}
           role="switch"
           aria-checked={Boolean(status?.writeEnabled)}
           aria-label="允许写入工具"
+          aria-describedby="mcp-write-help"
         >
           <span className={`inline-block h-3 w-3 transform rounded-full bg-white shadow transition-transform ${status?.writeEnabled ? 'translate-x-[14px]' : 'translate-x-[2px]'}`} />
         </button>

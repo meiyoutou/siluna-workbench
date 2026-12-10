@@ -1,4 +1,4 @@
-//! 本机 MCP Server：Streamable HTTP + stdio，默认关闭；只读工具直接访问存储，写入工具经主窗口确认。
+//! 本机 MCP Server：HTTP 开启写入后可直接生图；修改输入台参考图需确认。stdio 只读。
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -34,6 +34,8 @@ use crate::storage::{FileMeta, Storage, StorageState, CONVERSATIONS, SAVED_WORKF
 pub const DEFAULT_PORT: u16 = 7331;
 const MAX_REQUESTS_PER_MINUTE: usize = 60;
 const WRITE_TIMEOUT: Duration = Duration::from_secs(60);
+const DEFAULT_GENERATION_WAIT_SECONDS: u64 = 20;
+const MAX_TASK_WAIT_SECONDS: u64 = 25;
 const CONFIG_KEY: &str = "mcp-config";
 const TOKEN_KEY: &str = "mcp-token";
 const AUDIT_LIMIT: usize = 50;
@@ -171,6 +173,48 @@ impl McpServer {
         tasks.into_iter().map(sanitize_task).collect()
     }
 
+    async fn wait_for_task(&self, id: &str, wait: Duration) -> Result<Option<Value>, &'static str> {
+        let deadline = tokio::time::Instant::now() + wait;
+        loop {
+            let Some(raw) = self.storage.task_get(id).map_err(|_| "任务数据不可用")? else {
+                return Ok(None);
+            };
+            let task = sanitize_task(serde_json::from_str(&raw).map_err(|_| "任务数据无效")?);
+            let now = tokio::time::Instant::now();
+            if task["status"] != "running" || now >= deadline {
+                return Ok(Some(task));
+            }
+            tokio::time::sleep_until(deadline.min(now + Duration::from_secs(1))).await;
+        }
+    }
+
+    async fn create_task(&self, args: &JsonObject) -> CallToolResponse {
+        let wait = match task_wait(args, DEFAULT_GENERATION_WAIT_SECONDS) {
+            Ok(wait) => wait,
+            Err(message) => return error_result(message),
+        };
+        let accepted = match self.write_request("task.create", args).await {
+            Ok(value) => value,
+            Err(error) => return error_result(&error),
+        };
+        let Some(id) = accepted.pointer("/taskIds/0").and_then(Value::as_str) else {
+            return error_result("未收到任务编号；请先查询任务列表，不要直接重提");
+        };
+        match self.wait_for_task(id, wait).await {
+            Ok(Some(task)) => {
+                let mut response = json!({"taskIds": accepted["taskIds"], "task": task});
+                if task["status"] == "running" {
+                    response["nextAction"] = json!("任务仍在运行；请用 task.get 查询同一编号并设置 includeImages: true，不要重新提交");
+                }
+                task_result(&self.storage, &task, response, true)
+            }
+            _ => text_result(json!({
+                "taskIds": accepted["taskIds"],
+                "resultError": "任务已提交，但结果暂不可读；请用 task.get 查询同一编号，不要重新提交"
+            })),
+        }
+    }
+
     async fn write_request(&self, tool: &str, args: &JsonObject) -> Result<Value, String> {
         let Some(app) = self.shared.app.as_ref() else {
             return Err("stdio 不支持写入".to_string());
@@ -186,19 +230,19 @@ impl McpServer {
             .unwrap()
             .insert(id.clone(), PendingWrite { sender });
         let payload = write_request_payload(&id, tool, args);
-        if app.emit("mcp-write-request", payload).is_err() {
+        if app.emit_to("main", "mcp-write-request", payload).is_err() {
             self.shared.pending.lock().unwrap().remove(&id);
-            return Err("无法通知主窗口确认".to_string());
+            return Err("无法通知主窗口处理写入".to_string());
         }
         match tokio::time::timeout(WRITE_TIMEOUT, receiver).await {
             Ok(Ok(decision)) if decision.approved => decision
                 .result
                 .ok_or_else(|| "写入没有返回结果".to_string()),
-            Ok(Ok(decision)) => Err(decision.error.unwrap_or_else(|| "用户拒绝".to_string())),
-            Ok(Err(_)) => Err("写入确认通道已关闭".to_string()),
+            Ok(Ok(decision)) => Err(decision.error.unwrap_or_else(|| "写入请求未完成".to_string())),
+            Ok(Err(_)) => Err("写入回传通道已关闭".to_string()),
             Err(_) => {
                 self.shared.pending.lock().unwrap().remove(&id);
-                Err("写入确认超时".to_string())
+                Err("未收到写入结果，请先检查月帛中是否已执行，不要直接重试".to_string())
             }
         }
     }
@@ -485,9 +529,9 @@ fn tools() -> Vec<Tool> {
         ),
         Tool::new(
             "task.get",
-            "读取单个任务",
+            "按编号查询任务。需要查看生成图片时设 includeImages=true；可按 waitSeconds 等待任务完成，不会再次生图。",
             schema(
-                json!({"type":"object","required":["id"],"properties":{"id":{"type":"string"}}}),
+                json!({"type":"object","required":["id"],"properties":{"id":{"type":"string"},"includeImages":{"type":"boolean","default":false},"waitSeconds":{"type":"integer","minimum":0,"maximum":MAX_TASK_WAIT_SECONDS,"default":0}}}),
             ),
         ),
         Tool::new(
@@ -535,9 +579,9 @@ fn tools() -> Vec<Tool> {
         ),
         Tool::new(
             "task.create",
-            "创建生成任务（默认关闭，需 UI 确认）",
+            "开启 MCP 写入后直接提交生图，无需弹窗。默认等待 20 秒并返回已生成的图片；任务仍未完成时，使用返回的编号调用 task.get（includeImages=true），不要再次提交。",
             schema(
-                json!({"type":"object","required":["prompt"],"properties":{"prompt":{"type":"string"},"imageIds":{"type":"array","items":{"type":"string"}},"projectId":{"type":"string"},"canvasId":{"type":"string"}}}),
+                json!({"type":"object","required":["prompt"],"properties":{"prompt":{"type":"string"},"imageIds":{"type":"array","items":{"type":"string"}},"projectId":{"type":"string"},"canvasId":{"type":"string"},"waitSeconds":{"type":"integer","minimum":0,"maximum":MAX_TASK_WAIT_SECONDS,"default":DEFAULT_GENERATION_WAIT_SECONDS}}}),
             ),
         ),
         Tool::new(
@@ -561,6 +605,51 @@ fn error_result(message: &str) -> CallToolResponse {
     CallToolResult::error(vec![ContentBlock::text(message)]).into()
 }
 
+fn task_wait(args: &JsonObject, default_seconds: u64) -> Result<Duration, &'static str> {
+    let seconds = match args.get("waitSeconds") {
+        Some(value) => value
+            .as_u64()
+            .filter(|seconds| *seconds <= MAX_TASK_WAIT_SECONDS)
+            .ok_or("waitSeconds 必须是 0 到 25 之间的整数")?,
+        None => default_seconds,
+    };
+    Ok(Duration::from_secs(seconds))
+}
+
+fn task_result(
+    storage: &Storage,
+    task: &Value,
+    mut metadata: Value,
+    include_images: bool,
+) -> CallToolResponse {
+    if !include_images {
+        return text_result(metadata);
+    }
+    let mut content = Vec::new();
+    let mut unavailable = Vec::new();
+    for id in task["outputImages"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+    {
+        match storage.get_file(crate::storage::Kind::Image, id) {
+            Ok(Some((meta, bytes))) => {
+                content.push(ContentBlock::image(BASE64.encode(bytes), meta.mime));
+            }
+            Ok(None) | Err(_) => unavailable.push(id),
+        }
+    }
+    if !unavailable.is_empty() {
+        metadata["unavailableImageIds"] = json!(unavailable);
+    }
+    content.insert(
+        0,
+        ContentBlock::json(metadata).unwrap_or_else(|_| ContentBlock::text("{}")),
+    );
+    CallToolResult::success(content).into()
+}
+
 fn host_only(base_url: &str) -> String {
     url::Url::parse(base_url)
         .ok()
@@ -576,7 +665,7 @@ impl ServerHandler for McpServer {
                 env!("CARGO_PKG_VERSION"),
             ))
             .with_instructions(
-                "月帛本机 MCP；只读工具直接可用，写入工具默认关闭且必须由主窗口确认。",
+                "月帛本机 MCP。写入默认关闭；开启后可直接生图，只有修改输入台参考图需要主窗口确认。生图结果未返回图片时，按任务编号查询并打开 includeImages，不要重复提交。",
             )
     }
 
@@ -683,11 +772,22 @@ impl ServerHandler for McpServer {
                 let Some(id) = args.get("id").and_then(Value::as_str) else {
                     return Ok(error_result("缺少 id"));
                 };
-                self.tasks()
-                    .into_iter()
-                    .find(|task| task.get("id").and_then(Value::as_str) == Some(id))
-                    .map(text_result)
-                    .unwrap_or_else(|| error_result("任务不存在"))
+                let wait = match task_wait(&args, 0) {
+                    Ok(wait) => wait,
+                    Err(message) => return Ok(error_result(message)),
+                };
+                let include_images = match args.get("includeImages") {
+                    Some(value) => match value.as_bool() {
+                        Some(include_images) => include_images,
+                        None => return Ok(error_result("includeImages 必须是布尔值")),
+                    },
+                    None => false,
+                };
+                match self.wait_for_task(id, wait).await {
+                    Ok(Some(task)) => task_result(&self.storage, &task, task.clone(), include_images),
+                    Ok(None) => error_result("任务不存在"),
+                    Err(message) => error_result(message),
+                }
             }
             "image.get" => {
                 let Some(id) = args.get("id").and_then(Value::as_str) else {
@@ -933,10 +1033,7 @@ impl ServerHandler for McpServer {
                     .all(|category| category.get("exists").and_then(Value::as_bool) == Some(true));
                 text_result(json!({"ok": ok, "manifestVersion": 5, "categories": categories}))
             }
-            "task.create" => match self.write_request("task.create", &args).await {
-                Ok(value) => text_result(value),
-                Err(err) => error_result(&err),
-            },
+            "task.create" => self.create_task(&args).await,
             "image.attach" => match self.write_request("image.attach", &args).await {
                 Ok(value) => text_result(value),
                 Err(err) => error_result(&err),
@@ -1445,6 +1542,80 @@ mod tests {
     }
 
     #[test]
+    fn task_results_carry_mcp_images_and_report_missing_outputs() {
+        let dir = tempfile::tempdir().unwrap();
+        let storage = Storage::open(dir.path()).unwrap();
+        let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAQ0KG7QAAAAASUVORK5CYII=";
+        storage
+            .put_file(
+                crate::storage::Kind::Image,
+                &FileMeta {
+                    id: "image-1".into(),
+                    mime: "image/png".into(),
+                    ..FileMeta::default()
+                },
+                &BASE64.decode(png).unwrap(),
+            )
+            .unwrap();
+        let task = json!({"id":"task-1","status":"done","outputImages":["image-1","missing"]});
+        let rendered = serde_json::to_value(task_result(&storage, &task, task.clone(), true)).unwrap();
+        assert_eq!(rendered["content"][1]["type"], "image");
+        assert_eq!(rendered["content"][1]["mimeType"], "image/png");
+        assert_eq!(rendered["content"][1]["data"], png);
+        let metadata: Value =
+            serde_json::from_str(rendered["content"][0]["text"].as_str().unwrap()).unwrap();
+        assert_eq!(metadata["id"], "task-1");
+        assert_eq!(metadata["unavailableImageIds"], json!(["missing"]));
+
+        let metadata_only =
+            serde_json::to_value(task_result(&storage, &task, task.clone(), false)).unwrap();
+        assert_eq!(metadata_only["content"].as_array().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn waiting_reads_the_same_task_without_recreating_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let storage = Arc::new(Storage::open(dir.path()).unwrap());
+        let server = McpServer {
+            storage: Arc::clone(&storage),
+            shared: Arc::new(Shared {
+                token: Mutex::new(String::new()),
+                write_enabled: AtomicBool::new(false),
+                audit: Mutex::new(VecDeque::new()),
+                pending: Mutex::new(HashMap::new()),
+                rate: Mutex::new(VecDeque::new()),
+                app: None,
+            }),
+        };
+        let put_status = |status: &str| {
+            storage
+                .doc_put(
+                    TASKS,
+                    &crate::storage::Doc {
+                        id: "task-1".into(),
+                        data: json!({"id":"task-1","status":status}).to_string(),
+                    },
+                )
+                .unwrap();
+        };
+        put_status("running");
+        let running = server
+            .wait_for_task("task-1", Duration::ZERO)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(running["status"], "running");
+        let (finished, ()) = tokio::join!(
+            server.wait_for_task("task-1", Duration::from_secs(2)),
+            async {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+                put_status("done");
+            }
+        );
+        assert_eq!(finished.unwrap().unwrap()["status"], "done");
+    }
+
+    #[test]
     fn skill_list_uses_canonical_ids_and_filters_legacy_mirrors() {
         let dir = tempfile::tempdir().unwrap();
         let storage = Storage::open(dir.path()).unwrap();
@@ -1612,10 +1783,36 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn http_rejects_missing_token_wrong_token_and_external_origin() {
+    async fn http_checks_auth_and_returns_mcp_images() {
         let _ = rustls::crypto::ring::default_provider().install_default();
         let dir = tempfile::tempdir().unwrap();
         let storage = Arc::new(Storage::open(dir.path()).unwrap());
+        let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAQ0KG7QAAAAASUVORK5CYII=";
+        storage
+            .put_file(
+                crate::storage::Kind::Image,
+                &FileMeta {
+                    id: "sample-image".into(),
+                    mime: "image/png".into(),
+                    ..FileMeta::default()
+                },
+                &BASE64.decode(png).unwrap(),
+            )
+            .unwrap();
+        storage
+            .doc_put(
+                TASKS,
+                &crate::storage::Doc {
+                    id: "sample-task".into(),
+                    data: json!({
+                        "id": "sample-task",
+                        "status": "done",
+                        "outputImages": ["sample-image"],
+                    })
+                    .to_string(),
+                },
+            )
+            .unwrap();
         let shared = Arc::new(Shared {
             token: Mutex::new("test-token".to_string()),
             write_enabled: AtomicBool::new(false),
@@ -1630,7 +1827,10 @@ mod tests {
         tokio::spawn(async move {
             axum::serve(listener, router).await.unwrap();
         });
-        let client = reqwest::Client::new();
+        let client = reqwest::Client::builder()
+            .timeout(Duration::from_secs(10))
+            .build()
+            .unwrap();
         let url = format!("http://{addr}/mcp");
         let body = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}});
 
@@ -1696,7 +1896,7 @@ mod tests {
             .post(&url)
             .bearer_auth("test-token")
             .header("accept", "application/json, text/event-stream")
-            .header("mcp-session-id", session)
+            .header("mcp-session-id", &session)
             .json(&list_body)
             .send()
             .await
@@ -1705,5 +1905,36 @@ mod tests {
         let list_text = list.text().await.unwrap();
         assert!(list_text.contains("task.list"));
         assert!(!list_text.contains("sk-"));
+
+        let get = client
+            .post(&url)
+            .bearer_auth("test-token")
+            .header("accept", "application/json, text/event-stream")
+            .header("mcp-session-id", &session)
+            .json(&json!({
+                "jsonrpc": "2.0",
+                "id": 3,
+                "method": "tools/call",
+                "params": {
+                    "name": "task.get",
+                    "arguments": {"id": "sample-task", "includeImages": true},
+                },
+            }))
+            .send()
+            .await
+            .unwrap();
+        assert!(get.status().is_success());
+        let body = get.text().await.unwrap();
+        let event = body
+            .lines()
+            .filter_map(|line| line.strip_prefix("data:"))
+            .filter_map(|data| serde_json::from_str::<Value>(data.trim()).ok())
+            .find(|event| event["id"] == 3)
+            .or_else(|| serde_json::from_str(&body).ok())
+            .expect("task.get JSON-RPC response");
+        assert_eq!(
+            event["result"]["content"][1],
+            json!({"type": "image", "mimeType": "image/png", "data": png}),
+        );
     }
 }

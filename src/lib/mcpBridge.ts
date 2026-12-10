@@ -22,40 +22,13 @@ function preview(images: InputImage[]) {
   )
 }
 
-async function handleWriteRequest(request: McpWriteRequest) {
-  const { useStore, submitTask, withInputPending } = await import('../store')
-  const { ensureImageCached } = await import('./imageCache')
-  const { useWorkspaceStore } = await import('./workspaceStore')
-  const isTask = request.tool === 'task.create'
-  const imageIds = requestedImageIds(request)
-  const images: InputImage[] = []
-  for (const imageId of imageIds) {
-    const dataUrl = await ensureImageCached(imageId)
-    if (!dataUrl) {
-      await respond(request.id, false, null, `参考图不存在：${imageId}`)
-      return
-    }
-    images.push({ id: imageId, dataUrl })
-  }
-  if (isTask && !request.prompt?.trim()) {
-    await respond(request.id, false, null, '提示词为空')
-    return
-  }
-  const workspace = useWorkspaceStore.getState()
-  const project = workspace.projects.find((item) => item.id === request.projectId)
-  const canvas = workspace.canvases.find((item) => item.id === request.canvasId)
-  const detail = [
-    isTask ? `提示词：${request.prompt?.trim() || '（空）'}` : '操作：加入当前参考图',
-    isTask ? `项目：${project?.name ?? (request.projectId || '当前项目')}` : '',
-    isTask ? `画布：${canvas?.name ?? (request.canvasId || '当前画布')}` : '',
-    `参考图：${images.length} 张`,
-  ].filter(Boolean).join('\n')
-
+async function confirmImageAttach(images: InputImage[]) {
+  const { useStore } = await import('../store')
   let approved = false
   let expired = false
   const dialog = {
     title: 'MCP 写入请求',
-    message: `外部 MCP 客户端请求执行写入。\n\n${detail}`,
+    message: `外部 MCP 客户端请求执行写入。\n\n操作：加入当前参考图\n参考图：${images.length} 张`,
     content: preview(images) ?? undefined,
     confirmText: '允许',
     cancelText: '拒绝',
@@ -75,39 +48,62 @@ async function handleWriteRequest(request: McpWriteRequest) {
     })
   })
   window.clearTimeout(timer)
-  if (!approved || expired) {
-    await respond(request.id, false, null, expired ? '写入确认超时' : '用户拒绝')
-    return
-  }
-  try {
-    if (isTask) {
-      const taskIds = await submitTask({
-        input: buildTaskSubmitInput(request, images),
-        projectId: request.projectId ?? undefined,
-        canvasId: request.canvasId ?? undefined,
-      })
-      if (!taskIds.length) {
-        await respond(request.id, false, null, '提交被阻止：参考图正在加入或已从画布删除')
-        return
-      }
-      await respond(request.id, true, { taskIds })
-      return
-    }
-    await withInputPending(async () => {
-      for (const image of images) useStore.getState().addInputImage(image)
-    })
-    await respond(request.id, true, { attached: images.map((image) => image.id) })
-  } catch (err) {
-    await respond(request.id, false, null, err instanceof Error ? err.message : String(err))
-  }
+  return expired ? '写入确认超时' : approved ? null : '用户拒绝'
 }
 
-/** 主窗口全局监听 MCP 写入请求；确认框复用现有 ConfirmDialog */
-export function installMcpWriteBridge() {
-  void listen<McpWriteRequest>('mcp-write-request', (event) => {
-    void handleWriteRequest(event.payload).catch((err) => {
-      console.error('处理 MCP 写入请求失败：', err)
-      void respond(event.payload.id, false, null, '处理失败')
+async function handleWriteRequest(request: McpWriteRequest) {
+  const isTask = request.tool === 'task.create'
+  if (!isTask && request.tool !== 'image.attach') {
+    await respond(request.id, false, null, '未知写入工具')
+    return
+  }
+  if (isTask && !request.prompt?.trim()) {
+    await respond(request.id, false, null, '提示词为空')
+    return
+  }
+  const { useStore, submitTask, withInputPending } = await import('../store')
+  const { ensureImageCached } = await import('./imageCache')
+  const images: InputImage[] = []
+  for (const imageId of requestedImageIds(request)) {
+    const dataUrl = await ensureImageCached(imageId)
+    if (!dataUrl) {
+      await respond(request.id, false, null, `参考图不存在：${imageId}`)
+      return
+    }
+    images.push({ id: imageId, dataUrl })
+  }
+
+  if (isTask) {
+    const taskIds = await submitTask({
+      input: buildTaskSubmitInput(request, images),
+      projectId: request.projectId ?? undefined,
+      canvasId: request.canvasId ?? undefined,
     })
+    if (taskIds.length) await respond(request.id, true, { taskIds })
+    else await respond(request.id, false, null, '未提交任务，请检查月帛中的模型配置或提示信息')
+    return
+  }
+
+  const rejection = await confirmImageAttach(images)
+  if (rejection) {
+    await respond(request.id, false, null, rejection)
+    return
+  }
+  await withInputPending(async () => {
+    for (const image of images) useStore.getState().addInputImage(image)
+  })
+  await respond(request.id, true, { attached: images.map((image) => image.id) })
+}
+
+/** 生图直接提交；修改当前输入台的参考图仍需确认。 */
+export function installMcpWriteBridge() {
+  return listen<McpWriteRequest>('mcp-write-request', async ({ payload }) => {
+    try {
+      await handleWriteRequest(payload)
+    } catch (err) {
+      console.error('处理 MCP 写入请求失败：', err)
+      await respond(payload.id, false, null, err instanceof Error ? err.message : String(err))
+        .catch((error) => console.error('回传 MCP 写入错误失败：', error))
+    }
   })
 }

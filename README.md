@@ -33,7 +33,7 @@
 - **技能与配方 + 内置 27 条精选技能库**：三栏技能库支持分类、收藏、置顶、参数槽与负向提示词；内置电商、平面、精修、空间、UI、风格等 27 条专业技能（预编译单文件 `BUNDLE.json` 零瀑布秒开），支持外部 AI 提示词一键复制生成结构化技能并自动解析导入。
 - **外部 AI 唤醒桥接（`siluna-wakeup`）**：支持从 ChatGPT / Claude / DeepSeek / 豆包 / Kimi / 元宝等外部 AI 通过 DeepLink、HTTPS 中转页（四通道防内置 WebView `ERR_UNKNOWN_URL_SCHEME` 白屏）或剪贴板口令自动唤醒客户端并填入超长提示词。
 - **历史、收藏与账单统计**：任务卡片、九宫格历史、收藏夹、双列并排账单统计卡片与固定高度滚动流水明细。
-- **MCP 本机服务**：默认关闭，可按需开启只读查询与经确认的写入。
+- **MCP 本机服务**：默认关闭；开启写入后，获授权的 AI 可直接生图并读取结果。
 - **备份恢复与跨端更新**：ZIP v5 覆盖任务、Agent 对话、收藏夹、技能、保存的工作流和结果图；内置多镜像加速通道自动检查 GitHub Releases 更新。
 
 ## 配套 Skill 套件（`skills/` 与 `public/skill-kit/`）
@@ -70,7 +70,8 @@ MCP 默认关闭。在“偏好设置 → 通用 → MCP”中开启，设置本
 
 - 只绑定 `127.0.0.1`，需要 Bearer token。
 - 只读工具：`project.list`、`canvas.list`、`task.list`、`task.get`、`image.get`、`settings.get`、`skill.list`、`workflow.list`、`workflow.get`、`diagnostics.get`、`backup.verify`。
-- 写入工具：`task.create`、`image.attach`，默认关闭；每次写入都需要在主窗口确认。
+- 写入工具默认关闭。开启后，持有 token 的客户端可用 `task.create` 直接提交生图，无需逐次确认，调用可能产生费用。`image.attach` 单独修改输入台参考图时仍需确认。
+- `task.create` 默认等待最多 20 秒的生图结果，返回任务编号及已生成的 MCP 图片内容。若仍在运行，用同一编号调用 `task.get`（`includeImages: true`），不要重复提交；两种调用均可用 `waitSeconds`（0–25）控制等待，0 表示不等待生成完成。客户端需支持 MCP 图片内容才能直接看图。
 - `canvas.list` 只返回画布摘要与图片节点数量/ID，不返回本机路径。
 - 不要把端口或 token 暴露到公网；token 泄露后请立即在设置页轮换。
 

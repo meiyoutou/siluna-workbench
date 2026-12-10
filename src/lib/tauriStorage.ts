@@ -183,8 +183,8 @@ export async function installTauriStorageFlush() {
   await listen('tray-hide-requested', async () => {
     await flushTauriStorageBeforeExit()
   })
-  // MCP 写入确认：动态加载避免 lib 与 store 的静态循环依赖
+  // MCP 写入桥接：动态加载避免 lib 与 store 的静态循环依赖
   void import('./mcpBridge').then((mod) => mod.installMcpWriteBridge()).catch((err) => {
-    console.warn('安装 MCP 写入确认失败：', err)
+    console.warn('安装 MCP 写入桥接失败：', err)
   })
 }

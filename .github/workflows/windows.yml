@@ -62,6 +62,13 @@ jobs:
           cargo build --manifest-path src-tauri/Cargo.toml --release --bin gpt-image-playground-cli
           npx tauri build --bundles nsis --config '{"bundle":{"createUpdaterArtifacts":false}}'
 
+      - name: Verify native MCP tools and HTTP image results
+        run: cargo test --locked --release --manifest-path src-tauri/Cargo.toml --lib mcp::tests
+
+      - name: Run frontend regression gate for Windows test builds
+        if: ${{ github.ref != 'refs/heads/main' }}
+        run: npm test -- --maxWorkers=2 --testTimeout=30000
+
       - name: Package Windows Installer & Web PWA Bundle
         id: pkg_win
         shell: bash

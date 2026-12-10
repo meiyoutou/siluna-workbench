@@ -368,6 +368,13 @@ impl Storage {
         Ok(out)
     }
 
+    pub(crate) fn task_get(&self, id: &str) -> Result<Option<String>> {
+        Ok(self
+            .lock()
+            .query_row("SELECT data FROM tasks WHERE id = ?1", [id], |row| row.get(0))
+            .optional()?)
+    }
+
     pub fn doc_put(&self, table: &str, doc: &Doc) -> Result<()> {
         put_doc(&self.lock(), table, doc, now_ms())
     }
