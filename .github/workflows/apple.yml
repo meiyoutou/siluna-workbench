@@ -11,6 +11,10 @@ on:
         description: "可选：自定义软件名称（默认 Siluna）"
         required: false
         default: ""
+      skip_release:
+        description: "构建安装包，不立即发布 GitHub Release"
+        type: boolean
+        default: false
 
 concurrency:
   group: apple-${{ github.ref }}
@@ -104,7 +108,7 @@ jobs:
           if-no-files-found: error
 
       - name: Publish macOS Installers to GitHub Release
-        if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}
+        if: ${{ (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') && !inputs.skip_release }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           APP_VERSION: ${{ steps.pkg_macos.outputs.app_version }}
@@ -273,7 +277,7 @@ jobs:
           if-no-files-found: error
 
       - name: Publish iOS/iPadOS IPA to GitHub Release
-        if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}
+        if: ${{ (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') && !inputs.skip_release }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: "v${{ steps.pkg_ios.outputs.app_version }}"

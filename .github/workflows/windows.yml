@@ -69,6 +69,12 @@ jobs:
         if: ${{ github.ref != 'refs/heads/main' }}
         run: npm test -- --maxWorkers=2 --testTimeout=30000
 
+      - name: Verify the packaged web wakeup flow
+        if: ${{ github.ref != 'refs/heads/main' }}
+        env:
+          PLAYWRIGHT_PREVIEW: '1'
+        run: npx playwright test e2e/wakeup.e2e.ts
+
       - name: Package Windows Installer & Web PWA Bundle
         id: pkg_win
         shell: bash
