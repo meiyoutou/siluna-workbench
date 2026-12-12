@@ -130,7 +130,7 @@ export default function CanvasBoard({ tasks: providedTasks, allTaskCount, canvas
   imageNodesRef.current = imageNodes
   const [box, setBox] = useState<{ startX: number; startY: number; x: number; y: number } | null>(null)
   const [spaceDown, setSpaceDown] = useState(false)
-  const [handSelected, setHandSelected] = useState(false)
+  const [handSelected, setHandSelected] = useState(true)
   const handActive = handSelected && !pickMode
   const [reduceMotion, setReduceMotion] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches)
   const [showPerf, setShowPerf] = useState(import.meta.env.DEV)
@@ -139,7 +139,7 @@ export default function CanvasBoard({ tasks: providedTasks, allTaskCount, canvas
   const rootRef = useRef<HTMLDivElement>(null)
   const placeholderCanvasRef = useRef<HTMLCanvasElement>(null)
   const viewportRef = useRef(viewport)
-  const panRef = useRef<{ startX: number; startY: number; base: typeof viewport } | null>(null)
+  const panRef = useRef<{ startX: number; startY: number; base: typeof viewport; clearOnClick?: boolean } | null>(null)
   const touchPointsRef = useRef<Map<number, { x: number; y: number }>>(new Map())
   const pinchRef = useRef<{ dist: number; midX: number; midY: number } | null>(null)
   const userInteractedRef = useRef(false)
@@ -813,29 +813,28 @@ export default function CanvasBoard({ tasks: providedTasks, allTaskCount, canvas
       panRef.current = { startX: clientX, startY: clientY, base: viewport }
       if (!startedOnUnselectedNode) {
         event.currentTarget.setPointerCapture(event.pointerId)
-        if (!handActive) {
-          canvasLongPressTimerRef.current = window.setTimeout(() => {
-            canvasLongPressTimerRef.current = null
-            if (!panRef.current || touchPointsRef.current.size > 1) return
-            panRef.current = null
-            openCanvasContextMenu(clientX, clientY)
-          }, 450)
-        }
+        canvasLongPressTimerRef.current = window.setTimeout(() => {
+          canvasLongPressTimerRef.current = null
+          if (!panRef.current || touchPointsRef.current.size > 1) return
+          panRef.current = null
+          openCanvasContextMenu(clientX, clientY)
+        }, 450)
       }
       return
     }
     if (event.button !== 0 && event.button !== 1) return
-    const panWithPointer = event.button === 1 || spaceDown || handActive || isMobile
-    if (!panWithPointer && (event.target as HTMLElement).closest('[data-canvas-node],[data-canvas-image-node]')) return
-    const rect = event.currentTarget.getBoundingClientRect()
+    const forcePan = event.button === 1 || spaceDown
+    if (!forcePan && (event.target as HTMLElement).closest('[data-canvas-node],[data-canvas-image-node]')) return
+    const panWithPointer = forcePan || handActive || isMobile
     if (!panWithPointer) {
+      const rect = event.currentTarget.getBoundingClientRect()
       const x = event.clientX - rect.left
       const y = event.clientY - rect.top
       setBox({ startX: x, startY: y, x, y })
       event.currentTarget.setPointerCapture(event.pointerId)
       return
     }
-    panRef.current = { startX: event.clientX, startY: event.clientY, base: viewport }
+    panRef.current = { startX: event.clientX, startY: event.clientY, base: viewport, clearOnClick: !forcePan }
     event.currentTarget.setPointerCapture(event.pointerId)
   }
 
@@ -872,6 +871,10 @@ export default function CanvasBoard({ tasks: providedTasks, allTaskCount, canvas
     }
     const pan = panRef.current
     if (!pan) return
+    if (pan.clearOnClick) {
+      if (Math.hypot(event.clientX - pan.startX, event.clientY - pan.startY) <= 4) return
+      pan.clearOnClick = false
+    }
     if (Math.hypot(event.clientX - pan.startX, event.clientY - pan.startY) > 6) {
       clearCanvasLongPress()
       if (event.pointerType === 'touch' && !event.currentTarget.hasPointerCapture(event.pointerId)) {
@@ -1004,7 +1007,14 @@ export default function CanvasBoard({ tasks: providedTasks, allTaskCount, canvas
     useStore.getState().showToast('已对齐', 'success')
   }
 
-  const handleGroupPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+  const handlePointerDownCapture = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType !== 'touch' && (event.button === 1 || (event.button === 0 && spaceDown))
+      && (event.target as HTMLElement).closest('[data-canvas-node],[data-canvas-image-node]')) {
+      event.stopPropagation()
+      event.preventDefault()
+      handlePointerDown(event)
+      return
+    }
     if (event.button !== 0 || spaceDown || pickMode || selectionCount < 2) return
     const target = event.target as HTMLElement
     if (target.closest('button, input, textarea, select, [data-no-group-drag]')) return
@@ -1091,9 +1101,11 @@ export default function CanvasBoard({ tasks: providedTasks, allTaskCount, canvas
       setBox(null)
       return
     }
-    if (!panRef.current) return
+    const pan = panRef.current
+    if (!pan) return
     panRef.current = null
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
+    if (pan.clearOnClick && event.type === 'pointerup') clearAllSelection()
   }
 
   const focusNode = (node: { x: number; y: number; width: number; height: number }) => {
@@ -1189,16 +1201,12 @@ export default function CanvasBoard({ tasks: providedTasks, allTaskCount, canvas
       data-canvas-root
       className={`relative h-full w-full overflow-hidden bg-[#fbfcfd] dark:bg-[#0c0e14] ${spaceDown || handActive ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'}`}
       style={{ touchAction: 'none' }}
-      onPointerDownCapture={handleGroupPointerDown}
+      onPointerDownCapture={handlePointerDownCapture}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
       onContextMenu={(event) => {
-        if (handActive) {
-          event.preventDefault()
-          return
-        }
         if ((event.target as HTMLElement).closest('[data-canvas-node],[data-canvas-image-node]')) return
         event.preventDefault()
         clearCanvasLongPress()
@@ -1269,8 +1277,9 @@ export default function CanvasBoard({ tasks: providedTasks, allTaskCount, canvas
       {lowZoom && (
         <canvas
           ref={placeholderCanvasRef}
-          className={`absolute inset-0 h-full w-full ${handActive ? 'pointer-events-none' : ''}`}
+          className="absolute inset-0 h-full w-full"
           onPointerDown={(event) => {
+            if (event.button !== 0 || spaceDown) return
             const rect = event.currentTarget.getBoundingClientRect()
             const point = screenToWorld(event.clientX, event.clientY, rect, viewport)
             const hit = nodes.find((node) =>
@@ -1287,7 +1296,6 @@ export default function CanvasBoard({ tasks: providedTasks, allTaskCount, canvas
       {!lowZoom && (
         <div
           className="absolute left-0 top-0 origin-top-left"
-          inert={handActive}
           style={{
             transform: `translate3d(${viewport.x}px, ${viewport.y}px, 0) scale(${viewport.k})`,
             willChange: 'transform',
@@ -1309,7 +1317,7 @@ export default function CanvasBoard({ tasks: providedTasks, allTaskCount, canvas
                 key={node.id}
                 data-canvas-image-node
                 data-image-node-id={node.id}
-                className={`group absolute select-none overflow-visible rounded-lg border ${imageNodeSurfaceClass} ${selected ? 'z-20 border-black/30 ring-2 ring-black dark:border-white/40 dark:ring-white' : transparentBackdrop === 'transparent' ? 'border-dashed border-black/15 dark:border-white/20' : 'border-black/10 dark:border-white/10'}`}
+                className={`group absolute cursor-default select-none overflow-visible rounded-lg border ${imageNodeSurfaceClass} ${selected ? 'z-20 border-black/30 ring-2 ring-black dark:border-white/40 dark:ring-white' : transparentBackdrop === 'transparent' ? 'border-dashed border-black/15 dark:border-white/20' : 'border-black/10 dark:border-white/10'}`}
                 style={{ left: view.x + (selected && groupDrag ? groupDrag.dx : 0), top: view.y + (selected && groupDrag ? groupDrag.dy : 0), width: view.w, height: view.h }}
                 onPointerDown={(event) => {
                   if (event.button !== 0) return
@@ -1673,7 +1681,7 @@ export default function CanvasBoard({ tasks: providedTasks, allTaskCount, canvas
           }}
           aria-pressed={handActive}
           aria-label="抓手工具"
-          title={handActive ? '退出抓手，返回选择' : '抓手：拖动画布'}
+          title={handActive ? '空白处平移 · 点击切换为框选' : '空白处框选 · 点击切换为平移'}
           disabled={pickMode}
           className={`flex h-6 w-6 items-center justify-center rounded-full transition disabled:opacity-35 ${handActive
             ? 'bg-black text-white dark:bg-white dark:text-black'
