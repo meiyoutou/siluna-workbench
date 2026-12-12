@@ -11,7 +11,7 @@ import { REPO_ISSUES_URL } from '../../lib/repoLinks'
 import { useStore } from '../../store'
 import { MAX_INPUT_IMAGES } from '../../types'
 import { trapTabKey } from '../../ui/overlay'
-import { STRUCTURED_PROMPT_DESCRIPTION, STRUCTURED_PROMPT_LABEL } from '../promptGuideCopy'
+import { IMAGE_QUALITY_TARGET, STRUCTURED_PROMPT_DESCRIPTION, STRUCTURED_PROMPT_LABEL } from '../promptGuideCopy'
 
 export const BEGINNER_GUIDE_DISMISSED_KEY = 'siluna_beginner_guide_dismissed_v1'
 const GUIDE_PROGRESS_KEY = 'siluna_beginner_guide_reviewed_v1'
@@ -58,6 +58,7 @@ type GuideSection = 'quickstart' | 'manual'
 
 interface BeginnerGuideModalProps {
   isOpen: boolean
+  firstRun: boolean
   onClose: () => void
   onSelectHighlightSkillEntry?: () => void
   initialSection?: GuideSection
@@ -96,6 +97,7 @@ function GuideAction({ children, onClick, secondary = false, ...attributes }: {
 
 export function BeginnerGuideModal({
   isOpen,
+  firstRun,
   onClose,
   onSelectHighlightSkillEntry,
   initialSection = 'quickstart',
@@ -130,16 +132,16 @@ export function BeginnerGuideModal({
   }, [isOpen, initialSection])
 
   useEffect(() => {
-    if (!isOpen) return
+    if (!isOpen || !firstRun) return
     try {
       if (localStorage.getItem(GUIDE_PROGRESS_KEY) === null) localStorage.setItem(GUIDE_PROGRESS_KEY, '[]')
     } catch {
       // Progress remains available for this session.
     }
-  }, [isOpen])
+  }, [isOpen, firstRun])
 
   const markReviewed = (id: string) => {
-    if (reviewed.has(id)) return
+    if (!firstRun || reviewed.has(id)) return
     const next = new Set(reviewed).add(id)
     setReviewed(next)
     try {
@@ -147,6 +149,10 @@ export function BeginnerGuideModal({
     } catch {
       // Progress remains available for this session.
     }
+  }
+  const withReview = (id: string, action: () => void) => () => {
+    markReviewed(id)
+    action()
   }
   const switchSection = (next: GuideSection) => {
     setSection(next)
@@ -187,21 +193,21 @@ export function BeginnerGuideModal({
         <p>打开「设置 → API 配置」：① 填入服务商的接口地址；② 粘贴 API Key，再点「测试连接并获取模型」；③ 选生图模型，点「保存」。只测试不保存，配置不会生效。</p>
         <p>遇到 401 先检查 Key；403 检查权限和额度；404 核对地址和模型；429 可等限流解除，或调低「连续提交并发数」。请求格式以服务商文档为准。</p>
       </>,
-      actions: <GuideAction data-guide-action-model={quickstart || undefined} data-manual-goto-model={!quickstart || undefined} onClick={gotoModel}>去高亮分步配置 <ArrowRight className="h-3.5 w-3.5 shrink-0" /></GuideAction>,
+      actions: <GuideAction data-guide-action-model={quickstart || undefined} data-manual-goto-model={!quickstart || undefined} onClick={withReview('1', gotoModel)}>去高亮分步配置 <ArrowRight className="h-3.5 w-3.5 shrink-0" /></GuideAction>,
     },
     {
       id: '2', title: '[AI] 一键优化', icon: Sparkles,
       summary: <>
         <p>输入「{AI_DEMO_PROMPT}」→ 点 <strong>[AI]</strong> → 智能匹配或手选技能。点「还原」回到原文。</p>
-        <p className="font-semibold">出图质量评测目标：达标率相对提升 20%（待实测）。</p>
+        <p className="font-semibold">{IMAGE_QUALITY_TARGET}</p>
       </>,
       details: <>
         <p>「智能匹配技能一键优化」会按输入挑选技能；也可以搜索并直接指定技能。优化后先检查画面要求与限制，再决定是否发送。想退回时，点输入框旁的「还原」。</p>
-        <p>达标图应符合主要指令、保留指定的参考图特征，且没有明显瑕疵。20% 是优化前后对照的目标，不是已测结果。</p>
+        <p>达标图应符合主要指令、保留指定的参考图特征，且没有明显瑕疵。</p>
       </>,
       actions: <>
-        <GuideAction data-guide-action-skill onClick={() => gotoAi()}>高亮 [AI] 优化入口 <ArrowRight className="h-3.5 w-3.5 shrink-0" /></GuideAction>
-        <GuideAction data-beginner-fill-demo secondary onClick={() => gotoAi(true)}>填入示例词</GuideAction>
+        <GuideAction data-guide-action-skill onClick={withReview('2', gotoAi)}>高亮 [AI] 优化入口 <ArrowRight className="h-3.5 w-3.5 shrink-0" /></GuideAction>
+        <GuideAction data-beginner-fill-demo secondary onClick={withReview('2', () => gotoAi(true))}>填入示例词</GuideAction>
       </>,
     },
     {
@@ -214,7 +220,7 @@ export function BeginnerGuideModal({
         </dl>
       </>,
       details: <p>在「设置 → 通用」切换「{STRUCTURED_PROMPT_LABEL}」。关闭后按自然语言发送；你无需手写 JSON。分段批量发送是另一项功能。</p>,
-      actions: <GuideAction data-guide-action-json onClick={() => gotoSettingsSection('structured-prompt')}>去设置 JSON 发送 <ArrowRight className="h-3.5 w-3.5 shrink-0" /></GuideAction>,
+      actions: <GuideAction data-guide-action-json onClick={withReview('json', () => gotoSettingsSection('structured-prompt'))}>去设置 JSON 发送 <ArrowRight className="h-3.5 w-3.5 shrink-0" /></GuideAction>,
     },
     {
       id: 'concurrency', title: '多参考图与并发', icon: Layers,
@@ -226,55 +232,56 @@ export function BeginnerGuideModal({
         <p>最多添加 {MAX_INPUT_IMAGES} 张。手机上长按缩略图再拖动排序；写清每张图的用途，例如「保留 @图1 的结构，参考 @图2 的材质」。不再需要本轮输入时，可用「清空」。</p>
         <p>「默认子任务」为分别修图拆成独立请求，每个请求只带对应图，减少模型误做拼图的机会。「单纯多生成多张」则复用同一段提示词和参考图生成多个版本。输出数量不等于后台同时允许的请求数；其余任务会排队。</p>
       </>,
-      actions: <GuideAction data-guide-action-concurrency={quickstart || undefined} data-manual-goto-concurrency={!quickstart || undefined} onClick={gotoConcurrency}>去高亮选择并发模式 <ArrowRight className="h-3.5 w-3.5 shrink-0" /></GuideAction>,
+      actions: <GuideAction data-guide-action-concurrency={quickstart || undefined} data-manual-goto-concurrency={!quickstart || undefined} onClick={withReview('concurrency', gotoConcurrency)}>去高亮选择并发模式 <ArrowRight className="h-3.5 w-3.5 shrink-0" /></GuideAction>,
     },
     {
       id: '4', title: 'AI 唤醒 · 链接导入', icon: Link2, badge: '默认仅填入',
       summary: <p>把唤醒词发给外部 AI。打开链接后，先核对导入的提示词、参考图顺序和参数，再手动发送。</p>,
       details: <p>新链接只有在你明确选择时才自动生图。参考图须另行同意才能随链接分享；需手动添加的图不会随链接导入。图未齐或草稿有冲突时，先核对，不要直接提交。</p>,
-      actions: <GuideAction data-guide-copy-ai-wakeup onClick={() => void copyWakeup()}>
+      actions: <GuideAction data-guide-copy-ai-wakeup onClick={withReview('4', () => void copyWakeup())}>
         {wakeupCopied ? <Check className="h-3.5 w-3.5 shrink-0" /> : <Copy className="h-3.5 w-3.5 shrink-0" />}
         {wakeupCopied ? '已复制唤醒词' : '复制唤醒词'}
       </GuideAction>,
     },
     {
       id: 'mcp', title: 'AI 唤醒 · MCP 调用', icon: Plug, badge: 'Windows / macOS',
-      summary: <p>在 Windows 或 macOS 安装版的「设置 → 通用 → AI 工具集成」启用 MCP，再开启「允许本机 MCP 启动月帛」。把「本机启动 JSON」复制到同一台电脑的 AI 客户端。第一次调用工具会打开月帛。</p>,
+      summary: <p>在 Windows 或 macOS 安装版的「设置 → 通用 → AI 工具集成」启用 MCP。把「本机启动 JSON」复制到同一台电脑的 AI 客户端。第一次调用工具会打开月帛。</p>,
       details: <>
         <p>读取任务不需要开启写入。需要 AI 直接生图时，再开启「允许写入工具」；<code>task.create</code> 会提交真实任务，可能产生费用。若仍在生成，让 AI 用同一任务编号调用 <code>task.get</code>（<code>includeImages: true</code>）接图，不要重新提交。</p>
         <p>仅支持 HTTP 的客户端请用「复制 HTTP JSON」，并保持月帛运行。AI 可以读取任务、接图、优化提示词，以及在授权后新建画布和保存工作流。令牌只填在客户端配置，不要发进对话。手机和网页不运行本机 MCP 服务。</p>
       </>,
-      actions: <GuideAction data-guide-goto-mcp onClick={() => gotoSettingsSection('ai-integration')}>去 AI 工具集成 <ArrowRight className="h-3.5 w-3.5 shrink-0" /></GuideAction>,
+      actions: <GuideAction data-guide-goto-mcp onClick={withReview('mcp', () => gotoSettingsSection('ai-integration'))}>去 AI 工具集成 <ArrowRight className="h-3.5 w-3.5 shrink-0" /></GuideAction>,
     },
     {
       id: 'canvas', title: '拖动画布', icon: Hand,
-      summary: <p>在工作区的画布缩放栏点「抓手」，按住并拖动即可移动视图，不会移动图片。再点一次恢复选择。</p>,
-      details: <p>桌面也可以按住空格后拖动，或直接按鼠标中键拖动。手机可用单指平移、双指缩放。</p>,
+      summary: <p>默认拖动空白处平移画布；鼠标移到图片或任务卡上，仍可直接点选、移动或调整大小。</p>,
+      details: <p>关闭缩放栏的「抓手」可在空白处框选。按住空格或鼠标中键可在节点上拖动画布。手机可在空白处单指平移、双指缩放。</p>,
     },
     {
       id: '3', title: '超时接图与账单', icon: Wallet,
       summary: <p>网关超时不等于任务失败。卡片仍显示「后台仍可接图」时先等，别重复提交；需核对额度或扣费时，到「账单 → 查远端」。</p>,
       details: <p>若后台收到图片，任务卡会更新。如果已不再接图、结果仍缺失或账单有疑问，先「查远端」同步余额和用量，再查看服务商的订单或扣费明细，确认后决定是否重试。不同服务商的退费规则可能不同。</p>,
-      actions: <GuideAction data-guide-action-billing={quickstart || undefined} data-manual-goto-billing={!quickstart || undefined} onClick={gotoBilling}>去账单 · 查远端 <ArrowRight className="h-3.5 w-3.5 shrink-0" /></GuideAction>,
+      actions: <GuideAction data-guide-action-billing={quickstart || undefined} data-manual-goto-billing={!quickstart || undefined} onClick={withReview('3', gotoBilling)}>去账单 · 查远端 <ArrowRight className="h-3.5 w-3.5 shrink-0" /></GuideAction>,
     },
   ]
   const title = `${topics.length} 项快速上手`
   const reviewedCount = topics.filter(({ id }) => reviewed.has(id)).length
   const allReviewed = reviewedCount === topics.length
+  const canDismiss = !firstRun || allReviewed
   const dismiss = () => {
-    if (!allReviewed) return
+    if (!canDismiss) return
     scrollTop.current = 0
-    markBeginnerGuideDismissed()
+    if (firstRun) markBeginnerGuideDismissed()
     onClose()
   }
-  useCloseOnEscape(visible && allReviewed, dismiss)
+  useCloseOnEscape(visible && canDismiss, dismiss)
 
   if (!isOpen || settingsOpen) return null
   if (tryingSkill) {
     return (
       <button type="button" onClick={() => setTryingSkill(false)}
         className="fixed left-1/2 top-[calc(var(--safe-area-top,0px)+3.5rem)] z-[85] flex min-h-9 -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full bg-black px-3 text-caption font-semibold text-white shadow-lg dark:bg-white dark:text-black">
-        <BookOpen className="h-3.5 w-3.5" /> 返回指南 · {reviewedCount}/{topics.length} 项已读
+        <BookOpen className="h-3.5 w-3.5" /> 返回指南{firstRun && ` · ${reviewedCount}/${topics.length} 项已读`}
       </button>
     )
   }
@@ -297,7 +304,7 @@ export function BeginnerGuideModal({
             </span>
             <h2 className="text-body font-bold text-slate-900 dark:text-white">新手指南 · {title}</h2>
           </div>
-          <button type="button" data-beginner-guide-close aria-label="关闭新手指南" onClick={dismiss} disabled={!allReviewed}
+          <button type="button" data-beginner-guide-close aria-label="关闭新手指南" onClick={dismiss} disabled={!canDismiss}
             className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-500 hover:bg-black/[0.05] disabled:cursor-not-allowed disabled:opacity-40 dark:hover:bg-white/[0.08]">
             <X className="h-4 w-4" />
           </button>
@@ -329,7 +336,7 @@ export function BeginnerGuideModal({
           {!isModelConfigured && (
             <div data-unconfigured-model-reminder className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-500/60 bg-amber-500/10 p-3 text-caption text-amber-950 dark:text-amber-200">
               <p className="flex min-w-0 items-center gap-1.5 font-semibold"><AlertCircle className="h-4 w-4 shrink-0" /> 还未配置生图模型。</p>
-              <button type="button" data-goto-model-config onClick={gotoModel}
+              <button type="button" data-goto-model-config onClick={withReview('1', gotoModel)}
                 className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-full bg-amber-700 px-3 font-semibold text-white dark:bg-amber-400 dark:text-slate-950">
                 一键去配置 <ArrowRight className="h-3.5 w-3.5 shrink-0" />
               </button>
@@ -349,12 +356,12 @@ export function BeginnerGuideModal({
                 <div className={`space-y-1.5 ${BODY_COPY}`}>{summary}{!quickstart && details}</div>
                 <div className="mt-auto grid min-w-0 gap-1.5">
                   {actions}
-                  <button type="button" data-guide-review onClick={() => markReviewed(id)} aria-disabled={reviewed.has(id)}
+                  {firstRun && <button type="button" data-guide-review onClick={() => markReviewed(id)} aria-disabled={reviewed.has(id)}
                     aria-label={`${reviewed.has(id) ? '已读' : '标为已读'}：${topicTitle}`}
                     className="flex min-h-9 items-center justify-center gap-1 rounded-xl border border-black/[0.08] px-2 text-caption font-semibold text-slate-700 hover:bg-black/[0.05] aria-disabled:text-emerald-800 dark:border-white/[0.1] dark:text-slate-200 dark:hover:bg-white/[0.06] dark:aria-disabled:text-emerald-300">
                     {reviewed.has(id) && <Check className="h-3.5 w-3.5 shrink-0" />}
                     {reviewed.has(id) ? '已读' : '标为已读'}
-                  </button>
+                  </button>}
                 </div>
               </article>
             ))}
@@ -372,16 +379,16 @@ export function BeginnerGuideModal({
           )}
         </div>
         <div className="flex w-full shrink-0 flex-wrap items-center justify-between gap-2 border-t border-black/[0.06] bg-[#f8f9fc] px-4 py-2.5 dark:border-white/[0.07] dark:bg-[#10121a]">
-          <p role="status" className={`w-full ${BODY_COPY}`}>
-            已读 {reviewedCount}/{topics.length} 项。{allReviewed ? '现在可以关闭指南。' : '每项点「标为已读」后才能关闭，无需实际调用服务。'}
-          </p>
+          {firstRun && <p role="status" className={`w-full ${BODY_COPY}`}>
+            已读 {reviewedCount}/{topics.length} 项。{allReviewed ? '现在可以关闭指南。' : '点击每项的操作入口或「标为已读」后即可关闭，无需实际调用服务。'}
+          </p>}
           <a href={REPO_ISSUES_URL} target="_blank" rel="noopener noreferrer" data-guide-footer-issues onClick={issueLink}
             className="inline-flex items-center gap-1 text-caption text-slate-600 dark:text-slate-300">反馈问题 <ExternalLink className="h-3 w-3" /></a>
           <button type="button" onClick={() => switchSection(quickstart ? 'manual' : 'quickstart')}
             className="ml-auto min-h-8 cursor-pointer rounded-xl bg-black/[0.06] px-2.5 text-caption font-semibold text-slate-700 dark:bg-white/[0.08] dark:text-slate-200">
             {quickstart ? '查看详细使用说明' : `返回 ${title}`}
           </button>
-          <button type="button" onClick={dismiss} disabled={!allReviewed}
+          <button type="button" onClick={dismiss} disabled={!canDismiss}
             className="min-h-8 cursor-pointer rounded-xl bg-black px-3 text-caption font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40 dark:bg-white dark:text-black">
             关闭指南
           </button>
