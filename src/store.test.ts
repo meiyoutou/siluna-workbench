@@ -6646,7 +6646,7 @@ describe('agent batch reference resolution', () => {
 })
 
 describe('onboarding guide highlights', () => {
-  it('opens settings on general tab with concurrencyGuideHighlight enabled and resets on close', () => {
+  it('opens highlighted concurrency settings without dismissing the guide', () => {
     useStore.setState({
       showSettings: false,
       settingsTabRequest: null,
@@ -6664,12 +6664,13 @@ describe('onboarding guide highlights', () => {
     expect(opened.concurrencyGuideHighlight).toBe(true)
     expect(opened.modelConfigGuideHighlight).toBe(false)
     expect(opened.billingGuideHighlight).toBe(false)
-    expect(opened.beginnerGuideModalOpen).toBe(false)
+    expect(opened.beginnerGuideModalOpen).toBe(true)
 
     useStore.getState().setShowSettings(false)
     const closed = useStore.getState()
     expect(closed.showSettings).toBe(false)
     expect(closed.concurrencyGuideHighlight).toBe(false)
+    expect(closed.beginnerGuideModalOpen).toBe(true)
   })
 })
 
