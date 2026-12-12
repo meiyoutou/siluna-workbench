@@ -4,8 +4,9 @@
 //! 防止别的用户抢先创建同名管道骗取提示词和 API Key
 use std::ffi::c_void;
 use std::io::{self, ErrorKind};
-use std::os::windows::ffi::OsStrExt;
+use std::os::windows::ffi::{OsStrExt, OsStringExt};
 use std::os::windows::io::AsRawHandle;
+use std::path::{Path, PathBuf};
 use std::ptr::null_mut;
 use std::time::{Duration, Instant};
 
@@ -23,7 +24,8 @@ use windows_sys::Win32::Security::{
 };
 use windows_sys::Win32::System::Pipes::GetNamedPipeServerProcessId;
 use windows_sys::Win32::System::Threading::{
-    GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION,
+    GetCurrentProcess, OpenProcess, OpenProcessToken, QueryFullProcessImageNameW,
+    PROCESS_QUERY_LIMITED_INFORMATION,
 };
 
 /// 进程令牌中的 TOKEN_USER；process 由调用方负责关闭
@@ -170,6 +172,14 @@ impl Listener {
 
 /// 命令行侧：打开管道并核对服务端进程属于当前用户；应用没有运行时返回 `NotFound`，所有实例都忙时短暂重试
 pub async fn open() -> io::Result<NamedPipeClient> {
+    open_inner(None).await
+}
+
+pub async fn open_verified(executable: &Path) -> io::Result<NamedPipeClient> {
+    open_inner(Some(executable)).await
+}
+
+async fn open_inner(executable: Option<&Path>) -> io::Result<NamedPipeClient> {
     let name = name()?;
     let start = Instant::now();
     let pipe = loop {
@@ -192,6 +202,7 @@ pub async fn open() -> io::Result<NamedPipeClient> {
         return Err(io::Error::last_os_error());
     }
     let server = token_user(process);
+    let image = executable.map(|_| process_image(process));
     // SAFETY: process 是上面打开的有效句柄，之后不再使用
     unsafe { CloseHandle(process) };
     let (server, me) = (server?, current_user()?);
@@ -202,5 +213,25 @@ pub async fn open() -> io::Result<NamedPipeClient> {
             "管道的服务端不属于当前用户",
         ));
     }
+    if let (Some(expected), Some(image)) = (executable, image) {
+        if std::fs::canonicalize(expected)? != std::fs::canonicalize(image?)? {
+            return Err(io::Error::new(
+                ErrorKind::PermissionDenied,
+                "正在运行的月帛不是此启动器配套的安装版本",
+            ));
+        }
+    }
     Ok(pipe)
+}
+
+fn process_image(process: HANDLE) -> io::Result<PathBuf> {
+    let mut path = vec![0u16; 32_768];
+    let mut len = path.len() as u32;
+    // SAFETY: process 是尚未关闭的查询句柄，path 可写且容量等于 len。
+    if unsafe { QueryFullProcessImageNameW(process, 0, path.as_mut_ptr(), &mut len) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(PathBuf::from(std::ffi::OsString::from_wide(
+        &path[..len as usize],
+    )))
 }

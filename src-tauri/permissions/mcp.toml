@@ -7,4 +7,5 @@ commands.allow = [
   "mcp_rotate_token",
   "mcp_recent_calls",
   "mcp_write_response",
+  "mcp_write_ready",
 ]

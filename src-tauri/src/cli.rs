@@ -8,7 +8,7 @@
 //! - 只在 Windows 上提供。
 pub mod command;
 #[cfg(windows)]
-mod pipe;
+pub(crate) mod pipe;
 pub mod skill;
 
 use std::collections::HashMap;
@@ -91,6 +91,9 @@ async fn serve(app: AppHandle, conn: tokio::net::windows::named_pipe::NamedPipeS
     let (tx, mut rx) = mpsc::unbounded_channel();
     let reply = async {
         match serde_json::from_slice::<Value>(&line) {
+            Ok(request) if request.get("mcp").is_some() => {
+                crate::mcp::launcher::serve_pipe(&app, request["mcp"].clone()).await
+            }
             Ok(request) => call(&app, request, tx).await,
             Err(err) => json!({ "error": format!("无法识别的请求：{err}") }),
         }
