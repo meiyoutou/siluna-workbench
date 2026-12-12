@@ -9,7 +9,7 @@ import { useCloseOnEscape } from '../hooks/useCloseOnEscape'
 import { useViewportLayout } from '../hooks/useViewportLayout'
 import { isMobile, isTauri, isTouchDevice } from '../lib/platform'
 import { getAndroidSavedAppIcon, getAppIconPreset, normalizeAppIconId, renderAppIconDesktopPayload, syncAndroidTaskIcon } from '../lib/appIcons'
-import { getActiveApiProfile, resolveApiProfileModel, splitModelList } from '../lib/apiProfiles'
+import { getActiveApiProfile, isImageModelConfigured, resolveApiProfileModel, splitModelList } from '../lib/apiProfiles'
 import { ensureImageCached } from '../lib/imageCache'
 import { formatCompactSizeLabel } from '../lib/size'
 import { addInputImageFile, ensureInputImageOnCanvas } from '../lib/canvasImageInput'
@@ -39,7 +39,7 @@ import type { ActiveActivity } from './types'
 import type { ProjectFolder, ProjectScheme } from './types'
 import { AppLogo } from './components/AppLogo'
 import { AppSidebar } from './components/AppSidebar'
-import { BeginnerGuideModal } from './components/BeginnerGuideModal'
+import { BeginnerGuideModal, hasBegunReadingGuide, isBeginnerGuideDismissed } from './components/BeginnerGuideModal'
 import { BillingEntry } from './components/BillingEntry'
 import { UpdateEntry } from './components/UpdateEntry'
 import { BottomPromptBar } from './components/BottomPromptBar'
@@ -199,6 +199,12 @@ export default function StudioShell() {
   const [batchDownloadProgress, setBatchDownloadProgress] = useState<{ done: number; total: number } | null>(null)
   const beginnerGuideModalOpen = useStore((s) => s.beginnerGuideModalOpen)
   const setBeginnerGuideModalOpen = useStore((s) => s.setBeginnerGuideModalOpen)
+  useEffect(() => {
+    if (!isBeginnerGuideDismissed() && (hasBegunReadingGuide()
+      || (activeActivity === 'home' && !isImageModelConfigured(useStore.getState().settings)))) {
+      setBeginnerGuideModalOpen(true)
+    }
+  }, [activeActivity, setBeginnerGuideModalOpen])
   const clearSkillChip = useStore((s) => s.clearSkillChip)
   const mineCapabilitySkills = useCapabilitySkillStore((s) => s.mine)
   const promptSkills = useSkillStore((s) => s.skills)
@@ -2247,14 +2253,14 @@ export default function StudioShell() {
 
       <DragUploadOverlay visible={isDraggingFiles} atImageLimit={inputImages.length >= MAX_INPUT_IMAGES} maxImages={MAX_INPUT_IMAGES} />
 
-      {activeActivity !== 'home' && (
-        <BeginnerGuideModal
-          isOpen={beginnerGuideModalOpen}
-          onClose={() => setBeginnerGuideModalOpen(false)}
-          onSelectHighlightSkillEntry={() => setActiveActivity('projects')}
-          initialSection="manual"
-        />
-      )}
+      <BeginnerGuideModal
+        isOpen={beginnerGuideModalOpen}
+        onClose={() => setBeginnerGuideModalOpen(false)}
+        onSelectHighlightSkillEntry={() => {
+          if (activeActivity !== 'home') setActiveActivity('projects')
+        }}
+        initialSection={activeActivity === 'home' ? 'quickstart' : 'manual'}
+      />
     </div>
   )
 }
