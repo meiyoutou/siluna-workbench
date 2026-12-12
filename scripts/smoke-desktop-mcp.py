@@ -22,7 +22,7 @@ def app_pids(app):
         """
         pids = subprocess.check_output(
             ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", command],
-            env=dict(os.environ, SILUNA_TEST_APP=str(app)), text=True,
+            env=dict(os.environ, SILUNA_TEST_APP=str(app)), text=True, timeout=15,
         )
         return {int(pid) for pid in pids.split()}
     processes = subprocess.check_output(["ps", "-ww", "-axo", "pid=,command="], text=True)
@@ -40,54 +40,52 @@ def client(launcher, data_dir, token):
     env.pop("SILUNA_DATA_DIR", None)
     if data_dir is not None:
         env["SILUNA_DATA_DIR"] = str(data_dir)
-    with subprocess.Popen(
+    proc = subprocess.Popen(
         [str(launcher), "--mcp-local"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env,
-    ) as proc:
+    )
+    reader = None
+
+    def send(method, params=None, request_id=None):
+        nonlocal reader
+        request = {"jsonrpc": "2.0", "method": method}
+        if params is not None:
+            request["params"] = params
+        if request_id is not None:
+            request["id"] = request_id
+        proc.stdin.write(json.dumps(request).encode() + b"\n")
+        proc.stdin.flush()
+        if request_id is None:
+            return None
         output = queue.SimpleQueue()
-
-        def capture():
-            for line in proc.stdout:
-                output.put(line)
-            output.put(None)
-
-        reader = threading.Thread(target=capture, daemon=True)
+        reader = threading.Thread(target=lambda: output.put(proc.stdout.readline()), daemon=True)
         reader.start()
-
-        def send(method, params=None, request_id=None):
-            request = {"jsonrpc": "2.0", "method": method}
-            if params is not None:
-                request["params"] = params
-            if request_id is not None:
-                request["id"] = request_id
-            proc.stdin.write(json.dumps(request).encode() + b"\n")
-            proc.stdin.flush()
-            if request_id is None:
-                return None
-            try:
-                raw = output.get(timeout=45)
-            except queue.Empty as error:
-                raise TimeoutError(f"MCP {method} timed out") from error
-            assert raw is not None, f"Launcher exited before answering {method}"
-            response = json.loads(raw)
-            assert response.get("id") == request_id and "result" in response, response
-            return response["result"]
-
         try:
-            send("initialize", {
-                "protocolVersion": "2025-03-26",
-                "capabilities": {},
-                "clientInfo": {"name": "desktop-packaging-smoke", "version": "1"},
-            }, 1)
-            send("notifications/initialized")
-            yield send
-        finally:
-            proc.stdin.close()
-            try:
-                proc.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                proc.wait()
-            reader.join(timeout=5)
+            raw = output.get(timeout=45)
+        except queue.Empty as error:
+            raise TimeoutError(f"MCP {method} timed out") from error
+        reader.join()
+        assert raw, f"Launcher exited before answering {method}"
+        response = json.loads(raw)
+        assert response.get("id") == request_id and "result" in response, response
+        return response["result"]
+
+    try:
+        send("initialize", {
+            "protocolVersion": "2025-03-26",
+            "capabilities": {},
+            "clientInfo": {"name": "desktop-packaging-smoke", "version": "1"},
+        }, 1)
+        send("notifications/initialized")
+        yield send
+    finally:
+        proc.stdin.close()
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait(timeout=5)
+        if reader is None or not reader.is_alive():
+            proc.stdout.close()
 
 
 def protect_token(token):
@@ -102,7 +100,7 @@ def protect_token(token):
     """
     encrypted = subprocess.check_output(
         ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", command],
-        env=dict(os.environ, SILUNA_TEST_TOKEN=token), text=True,
+        env=dict(os.environ, SILUNA_TEST_TOKEN=token), text=True, timeout=15,
     ).strip()
     assert encrypted, "Could not protect the isolated MCP token"
     return encrypted
@@ -145,6 +143,7 @@ def main(package, version):
                 return send("tools/call", {"name": name, "arguments": {}}, request_id)
 
             try:
+                print("Calling diagnostics.get with the valid token while the app is closed", flush=True)
                 with client(launcher, client_override, token) as send:
                     tools = send("tools/list", {}, 2)["tools"]
                     assert {"app.launch", "diagnostics.get"} <= {tool["name"] for tool in tools}
@@ -168,11 +167,13 @@ def main(package, version):
                     details = json.loads(diagnostics["content"][0]["text"])
                     assert details["platform"] == ("windows" if windows else "macos"), details
                     assert details["appVersion"] == version and details["storageOk"], details
+                    print("PASS: cold diagnostics returned the upgraded app version and storage", flush=True)
                     started = app_pids(app)
                     assert len(started) == 1, started
                     launched = call(send, "app.launch", 3)
                     assert json.loads(launched["content"][0]["text"]) == {"ready": True}
                     assert app_pids(app) == started, "warm call started another app"
+                    print("PASS: warm call reused the same process", flush=True)
 
                 assert app_pids(app) == started, "closing the launcher stopped the app"
                 if not windows:
