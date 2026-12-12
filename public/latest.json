@@ -1,34 +1,34 @@
 {
-  "version": "1.9.7",
-  "notes": "MCP 写入开启后可免逐单确认生图并返回图片；修复外部 AI 唤醒链接丢失提示词及导入旧占位文本。",
-  "pub_date": "2026-12-10T17:02:52Z",
+  "version": "1.9.8",
+  "notes": "- **桌面 MCP**：Windows 与 macOS 安装版可授权同一台电脑上的 AI 客户端按需启动月帛。新增新建画布、优化提示词、查询预设和保存工作流；跨设备调用和执行工作流仍不开放。\n- **画布**：新增抓手模式，拖动节点区域也可平移画布，不改变节点位置。\n- **新手指南**：链接唤醒和 MCP 分开教学，八项全部标为已读后才能关闭。出图达标率相对提升 20% 为待实测的评测目标。",
+  "pub_date": "2026-12-12T14:07:33.918127+00:00",
   "platforms": {
-    "android-aarch64": {
-      "url": "https://ghfast.top/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.7/Siluna-v1.9.7-Android-arm64.apk",
-      "fallback_urls": [
-        "https://gh-proxy.com/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.7/Siluna-v1.9.7-Android-arm64.apk",
-        "https://ghproxy.net/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.7/Siluna-v1.9.7-Android-arm64.apk",
-        "https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.7/Siluna-v1.9.7-Android-arm64.apk"
-      ],
-      "sha256": "8120de8924c09b2d94de20fcce03a0a124e45a3908244500e4adc19717643a12"
-    },
     "windows-x86_64": {
-      "url": "https://ghfast.top/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.7/Siluna-v1.9.7-Windows-x64-setup.exe",
+      "url": "https://ghfast.top/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.8/Siluna-v1.9.8-Windows-x64-setup.exe",
       "fallback_urls": [
-        "https://gh-proxy.com/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.7/Siluna-v1.9.7-Windows-x64-setup.exe",
-        "https://ghproxy.net/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.7/Siluna-v1.9.7-Windows-x64-setup.exe",
-        "https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.7/Siluna-v1.9.7-Windows-x64-setup.exe"
+        "https://gh-proxy.com/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.8/Siluna-v1.9.8-Windows-x64-setup.exe",
+        "https://ghproxy.net/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.8/Siluna-v1.9.8-Windows-x64-setup.exe",
+        "https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.8/Siluna-v1.9.8-Windows-x64-setup.exe"
       ],
-      "sha256": "f0ca065a71b78e6deeaa44b5b472db5eebb1b20a233dae51a28ab6d605a8d8f0"
+      "sha256": "e4640bed83a7ce0f107b24bd64ef4e687e7fcb178aa06ac2733d1ab3771eba39"
     },
     "darwin-universal": {
-      "url": "https://ghfast.top/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.7/Siluna-v1.9.7-macOS-Universal.dmg",
+      "url": "https://ghfast.top/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.8/Siluna-v1.9.8-macOS-Universal.dmg",
       "fallback_urls": [
-        "https://gh-proxy.com/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.7/Siluna-v1.9.7-macOS-Universal.dmg",
-        "https://ghproxy.net/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.7/Siluna-v1.9.7-macOS-Universal.dmg",
-        "https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.7/Siluna-v1.9.7-macOS-Universal.dmg"
+        "https://gh-proxy.com/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.8/Siluna-v1.9.8-macOS-Universal.dmg",
+        "https://ghproxy.net/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.8/Siluna-v1.9.8-macOS-Universal.dmg",
+        "https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.8/Siluna-v1.9.8-macOS-Universal.dmg"
       ],
-      "sha256": "69097dd37ed84e9eeeb534b832d06c61e242d649617f2a9e9fa8ce4b6663761b"
+      "sha256": "0c386236c33058686192eda57aaa80b7245aefcfc81869e48b08bb6a7e749953"
+    },
+    "android-aarch64": {
+      "url": "https://ghfast.top/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.8/Siluna-v1.9.8-Android-arm64.apk",
+      "fallback_urls": [
+        "https://gh-proxy.com/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.8/Siluna-v1.9.8-Android-arm64.apk",
+        "https://ghproxy.net/https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.8/Siluna-v1.9.8-Android-arm64.apk",
+        "https://github.com/meiyoutou/siluna-workbench/releases/download/v1.9.8/Siluna-v1.9.8-Android-arm64.apk"
+      ],
+      "sha256": "108db333000be4e3b6d29c791573a66611c99d1fc7a9b56a028d8d6fcf24aba1"
     }
   }
 }
