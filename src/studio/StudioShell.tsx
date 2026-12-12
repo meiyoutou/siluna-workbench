@@ -198,11 +198,13 @@ export default function StudioShell() {
   const [canvasPickMode, setCanvasPickMode] = useState(false)
   const [batchDownloadProgress, setBatchDownloadProgress] = useState<{ done: number; total: number } | null>(null)
   const beginnerGuideModalOpen = useStore((s) => s.beginnerGuideModalOpen)
+  const beginnerGuideFirstRun = useStore((s) => s.beginnerGuideFirstRun)
   const setBeginnerGuideModalOpen = useStore((s) => s.setBeginnerGuideModalOpen)
   useEffect(() => {
-    if (!isBeginnerGuideDismissed() && (hasBegunReadingGuide()
-      || (activeActivity === 'home' && !isImageModelConfigured(useStore.getState().settings)))) {
-      setBeginnerGuideModalOpen(true)
+    const state = useStore.getState()
+    if (!state.beginnerGuideModalOpen && !isBeginnerGuideDismissed() && (hasBegunReadingGuide()
+      || (activeActivity === 'home' && !isImageModelConfigured(state.settings)))) {
+      setBeginnerGuideModalOpen(true, true)
     }
   }, [activeActivity, setBeginnerGuideModalOpen])
   const clearSkillChip = useStore((s) => s.clearSkillChip)
@@ -2255,6 +2257,7 @@ export default function StudioShell() {
 
       <BeginnerGuideModal
         isOpen={beginnerGuideModalOpen}
+        firstRun={beginnerGuideFirstRun}
         onClose={() => setBeginnerGuideModalOpen(false)}
         onSelectHighlightSkillEntry={() => {
           if (activeActivity !== 'home') setActiveActivity('projects')
