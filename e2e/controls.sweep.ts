@@ -14,6 +14,10 @@ const PAGES = [
 
 type Row = { page: string; label: string; result: 'PASS' | 'FAIL' | 'SKIP'; reason: string }
 
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('siluna_beginner_guide_dismissed_v1', '1'))
+})
+
 async function openPage(page: Page, rail: string) {
   await page.goto('/')
   await page.waitForTimeout(350)

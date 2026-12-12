@@ -66,11 +66,15 @@
 
 ## MCP（本机）
 
-MCP 默认关闭。在“偏好设置 → 通用 → MCP”中开启，设置本机端口并生成/复制 token。
+MCP 默认关闭。在「设置 → 通用 → AI 工具集成」开启后，同一台电脑上的 AI 客户端可选一种连接方式：
 
-- 只绑定 `127.0.0.1`，需要 Bearer token。
-- 只读工具：`project.list`、`canvas.list`、`task.list`、`task.get`、`image.get`、`settings.get`、`skill.list`、`workflow.list`、`workflow.get`、`diagnostics.get`、`backup.verify`。
-- 写入工具默认关闭。开启后，持有 token 的客户端可用 `task.create` 直接提交生图，无需逐次确认，调用可能产生费用。`image.attach` 单独修改输入台参考图时仍需确认。
+- **Windows / macOS 安装版、stdio 客户端**：开启「允许本机 MCP 启动月帛」，复制「本机启动 JSON」。`app.launch` 或首次调用业务工具才打开月帛并等待就绪，已运行则复用；仅枚举工具不会启动它。macOS 先把 `.app` 放进「应用程序」，移动后需重新复制配置。
+- **仅支持 HTTP 的本机客户端**：复制 HTTP JSON。服务只绑定 `127.0.0.1`，需要 Bearer token，月帛退出后不可用。
+
+独立的 GUI 二进制 `--mcp-stdio` 入口仍只读现有数据、不启动应用。移动端和网页不提供本机服务，不支持跨设备调用。
+
+- 只读或不持久化的工具还包括 `skill.optimize` 和 `workflow.presets`；它们需要月帛运行。
+- 写入工具默认关闭。开启后可用 `task.create` 提交生图（可能产生费用）、`canvas.create` 新建画布、`workflow.create` 保存工作流预设（不执行）。`image.attach` 单独修改输入台参考图时仍需确认。
 - `task.create` 默认等待最多 20 秒的生图结果，返回任务编号及已生成的 MCP 图片内容。若仍在运行，用同一编号调用 `task.get`（`includeImages: true`），不要重复提交；两种调用均可用 `waitSeconds`（0–25）控制等待，0 表示不等待生成完成。客户端需支持 MCP 图片内容才能直接看图。
 - `canvas.list` 只返回画布摘要与图片节点数量/ID，不返回本机路径。
 - 不要把端口或 token 暴露到公网；token 泄露后请立即在设置页轮换。
