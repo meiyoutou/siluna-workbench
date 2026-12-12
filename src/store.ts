@@ -746,12 +746,13 @@ export interface AppState {
   skillEntryGuideHighlight: boolean
   /** 新手指南与使用说明弹窗开关 */
   beginnerGuideModalOpen: boolean
+  beginnerGuideFirstRun: boolean
   setShowSettings: (v: boolean, tab?: SettingsTab, section?: NonNullable<AppState['settingsSectionRequest']>) => void
   openModelConfigWithHighlight: () => void
   openBillingWithHighlight: () => void
   openConcurrencyGuideWithHighlight: () => void
   setSkillEntryGuideHighlight: (v: boolean) => void
-  setBeginnerGuideModalOpen: (v: boolean) => void
+  setBeginnerGuideModalOpen: (v: boolean, firstRun?: boolean) => void
   supportPromptOpen: boolean
   supportPromptDismissed: boolean
   supportPromptSkippedForImportedData: boolean
@@ -1438,6 +1439,7 @@ export const useStore = create<AppState>()(
       concurrencyGuideHighlight: false,
       skillEntryGuideHighlight: false,
       beginnerGuideModalOpen: false,
+      beginnerGuideFirstRun: false,
       setShowSettings: (showSettings, settingsTabRequest, section) => {
         if (showSettings) dismissAllTooltips()
         set({
@@ -1485,9 +1487,12 @@ export const useStore = create<AppState>()(
       },
       setSkillEntryGuideHighlight: (skillEntryGuideHighlight) =>
         set({ skillEntryGuideHighlight }),
-      setBeginnerGuideModalOpen: (beginnerGuideModalOpen) => {
+      setBeginnerGuideModalOpen: (beginnerGuideModalOpen, firstRun = false) => {
         if (beginnerGuideModalOpen) dismissAllTooltips()
-        set({ beginnerGuideModalOpen })
+        set((state) => ({
+          beginnerGuideModalOpen,
+          beginnerGuideFirstRun: beginnerGuideModalOpen && (firstRun || state.beginnerGuideFirstRun),
+        }))
       },
       supportPromptOpen: false,
       supportPromptDismissed: false,
