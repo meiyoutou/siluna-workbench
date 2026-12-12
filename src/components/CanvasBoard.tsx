@@ -10,6 +10,7 @@ import {
   AlignVerticalSpaceAround,
   Columns3,
   Grid2X2,
+  Hand,
   Rows3,
   Undo2,
 } from 'lucide-react'
@@ -129,6 +130,8 @@ export default function CanvasBoard({ tasks: providedTasks, allTaskCount, canvas
   imageNodesRef.current = imageNodes
   const [box, setBox] = useState<{ startX: number; startY: number; x: number; y: number } | null>(null)
   const [spaceDown, setSpaceDown] = useState(false)
+  const [handSelected, setHandSelected] = useState(false)
+  const handActive = handSelected && !pickMode
   const [reduceMotion, setReduceMotion] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches)
   const [showPerf, setShowPerf] = useState(import.meta.env.DEV)
   const [fps, setFps] = useState(0)
@@ -810,17 +813,19 @@ export default function CanvasBoard({ tasks: providedTasks, allTaskCount, canvas
       panRef.current = { startX: clientX, startY: clientY, base: viewport }
       if (!startedOnUnselectedNode) {
         event.currentTarget.setPointerCapture(event.pointerId)
-        canvasLongPressTimerRef.current = window.setTimeout(() => {
-          canvasLongPressTimerRef.current = null
-          if (!panRef.current || touchPointsRef.current.size > 1) return
-          panRef.current = null
-          openCanvasContextMenu(clientX, clientY)
-        }, 450)
+        if (!handActive) {
+          canvasLongPressTimerRef.current = window.setTimeout(() => {
+            canvasLongPressTimerRef.current = null
+            if (!panRef.current || touchPointsRef.current.size > 1) return
+            panRef.current = null
+            openCanvasContextMenu(clientX, clientY)
+          }, 450)
+        }
       }
       return
     }
     if (event.button !== 0 && event.button !== 1) return
-    const panWithPointer = event.button === 1 || spaceDown || isMobile
+    const panWithPointer = event.button === 1 || spaceDown || handActive || isMobile
     if (!panWithPointer && (event.target as HTMLElement).closest('[data-canvas-node],[data-canvas-image-node]')) return
     const rect = event.currentTarget.getBoundingClientRect()
     if (!panWithPointer) {
@@ -1182,7 +1187,7 @@ export default function CanvasBoard({ tasks: providedTasks, allTaskCount, canvas
     <div
       ref={rootRef}
       data-canvas-root
-      className={`relative h-full w-full overflow-hidden bg-[#fbfcfd] dark:bg-[#0c0e14] ${spaceDown ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'}`}
+      className={`relative h-full w-full overflow-hidden bg-[#fbfcfd] dark:bg-[#0c0e14] ${spaceDown || handActive ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'}`}
       style={{ touchAction: 'none' }}
       onPointerDownCapture={handleGroupPointerDown}
       onPointerDown={handlePointerDown}
@@ -1190,6 +1195,10 @@ export default function CanvasBoard({ tasks: providedTasks, allTaskCount, canvas
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
       onContextMenu={(event) => {
+        if (handActive) {
+          event.preventDefault()
+          return
+        }
         if ((event.target as HTMLElement).closest('[data-canvas-node],[data-canvas-image-node]')) return
         event.preventDefault()
         clearCanvasLongPress()
@@ -1260,7 +1269,7 @@ export default function CanvasBoard({ tasks: providedTasks, allTaskCount, canvas
       {lowZoom && (
         <canvas
           ref={placeholderCanvasRef}
-          className="absolute inset-0 h-full w-full"
+          className={`absolute inset-0 h-full w-full ${handActive ? 'pointer-events-none' : ''}`}
           onPointerDown={(event) => {
             const rect = event.currentTarget.getBoundingClientRect()
             const point = screenToWorld(event.clientX, event.clientY, rect, viewport)
@@ -1278,6 +1287,7 @@ export default function CanvasBoard({ tasks: providedTasks, allTaskCount, canvas
       {!lowZoom && (
         <div
           className="absolute left-0 top-0 origin-top-left"
+          inert={handActive}
           style={{
             transform: `translate3d(${viewport.x}px, ${viewport.y}px, 0) scale(${viewport.k})`,
             willChange: 'transform',
@@ -1655,6 +1665,22 @@ export default function CanvasBoard({ tasks: providedTasks, allTaskCount, canvas
             <span className="mx-0.5 h-3.5 w-px bg-black/10 dark:bg-white/10" />
           </>
         )}
+        <button
+          type="button"
+          onClick={() => setHandSelected((value) => !value)}
+          onKeyDown={(event) => {
+            if (event.code === 'Space') event.stopPropagation()
+          }}
+          aria-pressed={handActive}
+          aria-label="抓手工具"
+          title={handActive ? '退出抓手，返回选择' : '抓手：拖动画布'}
+          disabled={pickMode}
+          className={`flex h-6 w-6 items-center justify-center rounded-full transition disabled:opacity-35 ${handActive
+            ? 'bg-black text-white dark:bg-white dark:text-black'
+            : 'hover:bg-black/[0.06] dark:hover:bg-white/[0.1]'}`}
+        >
+          <Hand size={13} aria-hidden="true" />
+        </button>
         <button
           type="button"
           onClick={undoPositions}
