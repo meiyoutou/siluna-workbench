@@ -78,6 +78,15 @@ fn notice(
 
 /// 发布版为 exe 所在目录（macOS 为 ~/Library/Application Support/com.siluna.workbench）；debug 构建（含 tauri dev）为 src-tauri/
 pub fn base_dir() -> io::Result<PathBuf> {
+    let base = base_dir_with(std::env::current_exe)?;
+    #[cfg(all(target_os = "macos", not(debug_assertions)))]
+    if std::env::var_os("HOME").is_some() {
+        let _ = fs::create_dir_all(&base);
+    }
+    Ok(base)
+}
+
+fn base_dir_with(_executable: impl FnOnce() -> io::Result<PathBuf>) -> io::Result<PathBuf> {
     #[cfg(mobile)]
     {
         return Ok(PathBuf::from("/data/data/com.siluna.workbench/files"));
@@ -93,10 +102,9 @@ pub fn base_dir() -> io::Result<PathBuf> {
                 .join("Library")
                 .join("Application Support")
                 .join("com.siluna.workbench");
-            let _ = fs::create_dir_all(&dir);
             return Ok(dir);
         }
-        let exe = std::env::current_exe()?;
+        let exe = _executable()?;
         exe.parent()
             .map(Path::to_path_buf)
             .ok_or_else(|| io::Error::other("无法确定程序所在目录"))
@@ -1080,6 +1088,15 @@ pub struct Startup {
 /// 启动时确定数据目录的提示，只返回一次
 /// 只读进程（MCP stdio）使用：读取数据目录指针但不创建、不迁移、不写盘
 pub fn current_for_read() -> io::Result<PathBuf> {
+    current_for_read_with(base_dir)
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+pub fn current_for_read_from_app(app: &Path) -> io::Result<PathBuf> {
+    current_for_read_with(|| base_dir_with(|| Ok(app.to_path_buf())))
+}
+
+fn current_for_read_with(base: impl FnOnce() -> io::Result<PathBuf>) -> io::Result<PathBuf> {
     if let Some(dir) = CURRENT.get() {
         return Ok(dir.clone());
     }
@@ -1089,7 +1106,7 @@ pub fn current_for_read() -> io::Result<PathBuf> {
             return Ok(path);
         }
     }
-    let base = base_dir()?;
+    let base = base()?;
     match resolve(&base, &SystemDirs::default()) {
         Ok(dir) => Ok(dir),
         Err(_) => Ok(default_dir(&base)),
