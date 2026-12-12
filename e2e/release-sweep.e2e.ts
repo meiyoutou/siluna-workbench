@@ -3,6 +3,10 @@
 const RAIL = (name: string) => `button[aria-label="${name}"], button[title="${name}"]`
 
 test.describe('发布前旅程与控件巡检', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('siluna_beginner_guide_dismissed_v1', '1'))
+  })
+
   test('设置：齿轮打开 → 五页签 → 关闭', async ({ page }) => {
     await page.goto('/')
     await page.getByRole('button', { name: '设置' }).click()

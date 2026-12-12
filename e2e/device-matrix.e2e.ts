@@ -285,10 +285,11 @@ for (const device of DEVICE_PROFILES) {
       await page.goto('/')
       await expect(page.getByRole('heading', { name: /让每一个画面构想/ })).toBeVisible({ timeout: 30_000 })
 
-      // 0. 断言未配置新用户首次进入自动弹出新手指南弹窗（含并发模式选型引导、URL 与 MCP 指南），关闭后首页不显示任何常驻新手指南条
+      // 0. 首次进入弹出指南；体验设置后返回指南，逐项确认才允许关闭。
       await expect(page.locator('[data-beginner-guide-modal]')).toBeVisible()
       await expect(page.locator('[data-beginner-guide-modal] [data-guide-card="concurrency"]')).toBeVisible()
       await expect(page.locator('[data-beginner-guide-modal] [data-guide-card="4"]')).toBeVisible()
+      await expect(page.locator('[data-beginner-guide-modal] [data-guide-card="mcp"]')).toBeVisible()
       await expect(page.locator('[data-beginner-guide-bar]')).toHaveCount(0)
       const unconfiguredReminder = page.locator('[data-beginner-guide-modal] [data-unconfigured-model-reminder]').first()
       await expect(unconfiguredReminder).toBeVisible()
@@ -307,6 +308,11 @@ for (const device of DEVICE_PROFILES) {
       await assertOutsideSafeArea(closeHighlightedSettingsBtn, device, '高亮设置弹窗关闭按钮', page)
       await interact(closeHighlightedSettingsBtn, device.hasTouch)
       await expect(highlightedSettingsDialog).toBeHidden()
+      const guide = page.locator('[data-beginner-guide-modal]')
+      await expect(guide).toBeVisible()
+      const reviewButtons = await guide.locator('[data-guide-review]').all()
+      for (const button of reviewButtons) await interact(button, device.hasTouch)
+      await interact(guide.getByRole('button', { name: '关闭指南', exact: true }), device.hasTouch)
       await expect(page.locator('[data-beginner-guide]')).toHaveCount(0)
 
       // 断言首页零横向溢出，校验根级安全区变量未被 0px 覆盖，且 macOS 专属沉浸顶栏为红黄绿灯留足 76px
@@ -590,6 +596,7 @@ for (const device of DEVICE_PROFILES) {
 test.describe('6 端同屏实时预览台 (device-preview.html) 拟真外壳、真机平台分支与镜像同步验证', () => {
   test('拟真硬件外壳、?device 早绑定平台特征、跨端镜像点击输入与一键软键盘同步全部生效', async ({ page }) => {
     test.setTimeout(90_000)
+    await page.addInitScript(() => localStorage.setItem('siluna_beginner_guide_dismissed_v1', '1'))
     await page.setViewportSize({ width: 1600, height: 1000 })
     await page.goto('/device-preview.html')
 

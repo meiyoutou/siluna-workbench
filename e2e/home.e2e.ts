@@ -29,6 +29,7 @@ async function seedWorkspace(page: Page) {
     localStorage.setItem('siluna-workspace-v1', JSON.stringify({ state: workspace, version: 1 }))
     localStorage.setItem('siluna-view-mode', 'canvas')
     localStorage.setItem('color-mode', 'light')
+    localStorage.setItem('siluna_beginner_guide_dismissed_v1', '1')
     localStorage.removeItem('siluna-start-activity')
   }, WORKSPACE)
 }
