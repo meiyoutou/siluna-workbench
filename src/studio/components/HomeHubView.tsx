@@ -53,12 +53,6 @@ import { useWorkspaceStore } from '../../lib/workspaceStore'
 import { STUDIO_FORMATS } from '../constants'
 import { PromptMentionOverlay } from './PromptMentionOverlay'
 import { SkillPickerModal } from './SkillPickerModal'
-import {
-  BeginnerGuideModal,
-  isBeginnerGuideDismissed,
-  markBeginnerGuideDismissed,
-} from './BeginnerGuideModal'
-
 interface HomeHubViewProps {
   modelOptions: Array<{ id: string; label: string }>
   params: GenerationParams
@@ -403,19 +397,8 @@ export function HomeHubView({
   const openModelConfigWithHighlight = useStore((s) => s.openModelConfigWithHighlight)
   const skillEntryGuideHighlight = useStore((s) => s.skillEntryGuideHighlight)
   const setSkillEntryGuideHighlight = useStore((s) => s.setSkillEntryGuideHighlight)
-  const beginnerGuideModalOpen = useStore((s) => s.beginnerGuideModalOpen)
-  const setBeginnerGuideModalOpen = useStore((s) => s.setBeginnerGuideModalOpen)
   const isModelConfigured = isImageModelConfigured(settings)
   const skillEntryBtnRef = useRef<HTMLButtonElement>(null)
-  const [autoGuideOpen, setAutoGuideOpen] = useState<boolean>(
-    () => !isImageModelConfigured(useStore.getState().settings) && !isBeginnerGuideDismissed(),
-  )
-  const isGuideModalVisible = beginnerGuideModalOpen || (!isModelConfigured && autoGuideOpen)
-  const closeGuideModal = () => {
-    markBeginnerGuideDismissed()
-    setAutoGuideOpen(false)
-    setBeginnerGuideModalOpen(false)
-  }
   useEffect(() => {
     if (!skillEntryGuideHighlight) return
     const timer = window.setTimeout(() => {
@@ -2406,12 +2389,6 @@ export function HomeHubView({
           )}
         </div>
       </div>
-
-      <BeginnerGuideModal
-        isOpen={isGuideModalVisible}
-        onClose={closeGuideModal}
-        onFillDemoPrompt={() => textareaRef.current?.focus()}
-      />
 
       {showSizePicker && (
         <SizePickerModal
