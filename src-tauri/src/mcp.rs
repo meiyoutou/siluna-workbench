@@ -1,4 +1,7 @@
-//! 本机 MCP Server：HTTP 开启写入后可直接生图；修改输入台参考图需确认。stdio 只读。
+//! 本机 MCP：HTTP、桌面本地启动器，以及独立只读 stdio。
+#[cfg(any(windows, target_os = "macos"))]
+pub(crate) mod launcher;
+
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -49,6 +52,8 @@ pub struct McpConfig {
     pub port: u16,
     #[serde(default)]
     pub write_enabled: bool,
+    #[serde(default)]
+    pub local_launch_enabled: bool,
 }
 
 fn default_port() -> u16 {
@@ -61,6 +66,7 @@ impl Default for McpConfig {
             enabled: false,
             port: DEFAULT_PORT,
             write_enabled: false,
+            local_launch_enabled: false,
         }
     }
 }
@@ -82,6 +88,8 @@ pub struct McpStatus {
     pub running: bool,
     pub port: u16,
     pub write_enabled: bool,
+    pub local_launch_enabled: bool,
+    pub launcher_command: Option<String>,
     pub token: String,
     pub error: Option<String>,
 }
@@ -99,6 +107,7 @@ struct WriteDecision {
 struct Shared {
     token: Mutex<String>,
     write_enabled: AtomicBool,
+    frontend_ready: AtomicBool,
     audit: Mutex<VecDeque<McpAuditEntry>>,
     pending: Mutex<HashMap<String, PendingWrite>>,
     rate: Mutex<VecDeque<Instant>>,
@@ -106,6 +115,22 @@ struct Shared {
 }
 
 impl Shared {
+    fn take_rate_slot(&self) -> bool {
+        let mut rate = self.rate.lock().unwrap();
+        let now = Instant::now();
+        while rate
+            .front()
+            .is_some_and(|entry| now.duration_since(*entry) > Duration::from_secs(60))
+        {
+            rate.pop_front();
+        }
+        if rate.len() >= MAX_REQUESTS_PER_MINUTE {
+            return false;
+        }
+        rate.push_back(now);
+        true
+    }
+
     fn push_audit(&self, tool: &str, at: i64, started: Instant, ok: bool, detail: &str) {
         let entry = McpAuditEntry {
             tool: tool.to_string(),
@@ -134,10 +159,28 @@ pub struct McpRuntimeState {
     storage: Option<Arc<Storage>>,
 }
 
+impl McpRuntimeState {
+    pub fn reset_frontend(&self) {
+        self.shared.frontend_ready.store(false, Ordering::Release);
+        self.shared.pending.lock().unwrap().clear();
+    }
+}
+
 #[derive(Clone)]
 struct McpServer {
     storage: Arc<Storage>,
     shared: Arc<Shared>,
+}
+
+fn is_write_tool(tool: &str) -> bool {
+    matches!(
+        tool,
+        "task.create" | "image.attach" | "canvas.create" | "workflow.create"
+    )
+}
+
+fn needs_frontend(tool: &str) -> bool {
+    is_write_tool(tool) || matches!(tool, "skill.optimize" | "workflow.presets")
 }
 
 impl McpServer {
@@ -217,12 +260,20 @@ impl McpServer {
 
     async fn write_request(&self, tool: &str, args: &JsonObject) -> Result<Value, String> {
         let Some(app) = self.shared.app.as_ref() else {
-            return Err("stdio 不支持写入".to_string());
+            return Err(if is_write_tool(tool) {
+                "stdio 不支持写入"
+            } else {
+                "此工具需要运行中的月帛"
+            }
+            .to_string());
         };
-        if !self.shared.write_enabled.load(Ordering::Relaxed) {
+        if is_write_tool(tool) && !self.shared.write_enabled.load(Ordering::Relaxed) {
             return Err("写入工具未开启".to_string());
         }
-        let id = random_id();
+        if !self.shared.frontend_ready.load(Ordering::Acquire) {
+            return Err("月帛尚未就绪，未提交写入操作".to_string());
+        }
+        let id = random_id()?;
         let (sender, receiver) = oneshot::channel();
         self.shared
             .pending
@@ -248,12 +299,10 @@ impl McpServer {
     }
 }
 
-fn random_id() -> String {
+fn random_id() -> Result<String, String> {
     let mut bytes = [0u8; 16];
-    if getrandom::fill(&mut bytes).is_err() {
-        bytes = [0u8; 16];
-    }
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+    getrandom::fill(&mut bytes).map_err(|_| "无法生成 MCP 请求编号")?;
+    Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
 fn write_request_payload(id: &str, tool: &str, args: &JsonObject) -> Value {
@@ -264,6 +313,7 @@ fn write_request_payload(id: &str, tool: &str, args: &JsonObject) -> Value {
         "imageIds": args.get("imageIds").cloned().unwrap_or(Value::Array(vec![])),
         "canvasId": args.get("canvasId").and_then(Value::as_str),
         "projectId": args.get("projectId").and_then(Value::as_str),
+        "arguments": args,
     })
 }
 
@@ -590,6 +640,26 @@ fn tools() -> Vec<Tool> {
             schema(
                 json!({"type":"object","required":["imageIds"],"properties":{"imageIds":{"type":"array","items":{"type":"string"}}}}),
             ),
+            Tool::new(
+                "canvas.create",
+                "在指定项目中新建画布，不切换当前画布。需要写入权限。",
+                schema(json!({"type":"object","required":["projectId"],"properties":{"projectId":{"type":"string","maxLength":256},"name":{"type":"string","maxLength":120}},"additionalProperties":false})),
+            ),
+            Tool::new(
+                "skill.optimize",
+                "使用月帛的一键优化生成提示词，不修改草稿或发起生图。可用 skill.list 提供的 ID 指定技能。",
+                schema(json!({"type":"object","required":["prompt"],"properties":{"prompt":{"type":"string","maxLength":32000},"skillId":{"type":"string","maxLength":256}},"additionalProperties":false})),
+            ),
+            Tool::new(
+                "workflow.presets",
+                "列出应用工作流预设及其可配置参数，不运行工作流。",
+                schema(json!({"type":"object","properties":{},"additionalProperties":false})),
+            ),
+            Tool::new(
+                "workflow.create",
+                "从已有预设新建保存的工作流，不执行或覆盖已有工作流。需要写入权限。",
+                schema(json!({"type":"object","required":["presetId"],"properties":{"presetId":{"type":"string","maxLength":120},"name":{"type":"string","maxLength":120},"projectId":{"type":"string","maxLength":256},"values":{"type":"object","additionalProperties":{"type":["string","number","boolean"]}}},"additionalProperties":false})),
+            ),
         ),
     ]
 }
@@ -665,7 +735,7 @@ impl ServerHandler for McpServer {
                 env!("CARGO_PKG_VERSION"),
             ))
             .with_instructions(
-                "月帛本机 MCP。写入默认关闭；开启后可直接生图，只有修改输入台参考图需要主窗口确认。生图结果未返回图片时，按任务编号查询并打开 includeImages，不要重复提交。",
+                "月帛本机 MCP。写入默认关闭；开启后可提交生图、新建画布或保存工作流。修改输入台参考图需要主窗口确认。生图未返回图片时，按同一编号查询并打开 includeImages，不要重复提交。",
             )
     }
 
@@ -676,9 +746,7 @@ impl ServerHandler for McpServer {
     ) -> Result<ListToolsResult, McpError> {
         let mut list = tools();
         if self.shared.app.is_none() {
-            list.retain(|tool| {
-                tool.name.as_ref() != "task.create" && tool.name.as_ref() != "image.attach"
-            });
+            list.retain(|tool| !needs_frontend(&tool.name));
         }
         Ok(ListToolsResult::with_all_items(list))
     }
@@ -688,6 +756,12 @@ impl ServerHandler for McpServer {
         request: CallToolRequestParams,
         _context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, McpError> {
+        self.dispatch(request).await
+    }
+}
+
+impl McpServer {
+    async fn dispatch(&self, request: CallToolRequestParams) -> Result<CallToolResponse, McpError> {
         let started = Instant::now();
         let at = crate::storage::now_ms();
         let name = request.name.to_string();
@@ -1034,7 +1108,8 @@ impl ServerHandler for McpServer {
                 text_result(json!({"ok": ok, "manifestVersion": 5, "categories": categories}))
             }
             "task.create" => self.create_task(&args).await,
-            "image.attach" => match self.write_request("image.attach", &args).await {
+            "image.attach" | "canvas.create" | "skill.optimize" | "workflow.presets"
+            | "workflow.create" => match self.write_request(&name, &args).await {
                 Ok(value) => text_result(value),
                 Err(err) => error_result(&err),
             },
@@ -1076,19 +1151,8 @@ fn guard_error(status: StatusCode, code: &str) -> Response {
 }
 
 async fn guard(State(shared): State<Arc<Shared>>, request: Request, next: Next) -> Response {
-    {
-        let mut rate = shared.rate.lock().unwrap();
-        let now = Instant::now();
-        while rate
-            .front()
-            .is_some_and(|entry| now.duration_since(*entry) > Duration::from_secs(60))
-        {
-            rate.pop_front();
-        }
-        if rate.len() >= MAX_REQUESTS_PER_MINUTE {
-            return guard_error(StatusCode::TOO_MANY_REQUESTS, "rate_limited");
-        }
-        rate.push_back(now);
+    if !shared.take_rate_slot() {
+        return guard_error(StatusCode::TOO_MANY_REQUESTS, "rate_limited");
     }
     let headers: &HeaderMap = request.headers();
     if !headers
@@ -1175,6 +1239,7 @@ pub fn init(app: AppHandle, storage: Option<Arc<Storage>>) -> McpRuntimeState {
     let shared = Arc::new(Shared {
         token: Mutex::new(token),
         write_enabled: AtomicBool::new(config.write_enabled),
+        frontend_ready: AtomicBool::new(false),
         audit: Mutex::new(VecDeque::new()),
         pending: Mutex::new(HashMap::new()),
         rate: Mutex::new(VecDeque::new()),
@@ -1272,6 +1337,10 @@ pub async fn apply_config(
     state: &McpRuntimeState,
     config: McpConfig,
 ) -> Result<McpStatus, String> {
+    let Some(storage) = state.storage.clone() else {
+        return Err("存储未就绪".to_string());
+    };
+    save_config(&storage, &config)?;
     {
         let mut current = state.config.lock().unwrap();
         *current = config.clone();
@@ -1280,10 +1349,6 @@ pub async fn apply_config(
         .shared
         .write_enabled
         .store(config.write_enabled, Ordering::Relaxed);
-    let Some(storage) = state.storage.clone() else {
-        return Err("存储未就绪".to_string());
-    };
-    save_config(&storage, &config)?;
     let had_token = !state.shared.token.lock().unwrap().is_empty();
     stop(state).await;
     if !config.enabled && had_token {
@@ -1313,6 +1378,8 @@ pub async fn apply_config(
         running,
         port: config.port,
         write_enabled: config.write_enabled,
+        local_launch_enabled: config.local_launch_enabled,
+        launcher_command: launcher_command(),
         token: state.shared.token.lock().unwrap().clone(),
         error,
     })
@@ -1330,6 +1397,8 @@ fn status_of(state: &McpRuntimeState) -> McpStatus {
         running: port.is_some(),
         port: config.port,
         write_enabled: config.write_enabled,
+        local_launch_enabled: config.local_launch_enabled,
+        launcher_command: launcher_command(),
         token: state.shared.token.lock().unwrap().clone(),
         error: state
             .running
@@ -1351,6 +1420,7 @@ pub async fn mcp_configure(
     enabled: bool,
     port: u16,
     write_enabled: bool,
+    local_launch_enabled: bool,
 ) -> Result<McpStatus, String> {
     apply_config(
         &app,
@@ -1359,9 +1429,26 @@ pub async fn mcp_configure(
             enabled,
             port,
             write_enabled,
+            local_launch_enabled: enabled
+                && local_launch_enabled
+                && launcher_command().is_some(),
         },
     )
     .await
+}
+
+fn launcher_command() -> Option<String> {
+    #[cfg(any(windows, target_os = "macos"))]
+    {
+        return launcher::installed_launcher().map(|path| path.to_string_lossy().into_owned());
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    None
+}
+
+#[tauri::command]
+pub fn mcp_write_ready(state: tauri::State<'_, McpRuntimeState>) {
+    state.shared.frontend_ready.store(true, Ordering::Release);
 }
 
 #[tauri::command]
@@ -1436,6 +1523,7 @@ pub fn run_stdio() -> std::process::ExitCode {
         let shared = Arc::new(Shared {
             token: Mutex::new(String::new()),
             write_enabled: AtomicBool::new(false),
+            frontend_ready: AtomicBool::new(false),
             audit: Mutex::new(VecDeque::new()),
             pending: Mutex::new(HashMap::new()),
             rate: Mutex::new(VecDeque::new()),
@@ -1588,6 +1676,7 @@ mod tests {
             shared: Arc::new(Shared {
                 token: Mutex::new(String::new()),
                 write_enabled: AtomicBool::new(false),
+                frontend_ready: AtomicBool::new(false),
                 audit: Mutex::new(VecDeque::new()),
                 pending: Mutex::new(HashMap::new()),
                 rate: Mutex::new(VecDeque::new()),
@@ -1823,6 +1912,7 @@ mod tests {
         let shared = Arc::new(Shared {
             token: Mutex::new("test-token".to_string()),
             write_enabled: AtomicBool::new(false),
+            frontend_ready: AtomicBool::new(false),
             audit: Mutex::new(VecDeque::new()),
             pending: Mutex::new(HashMap::new()),
             rate: Mutex::new(VecDeque::new()),
