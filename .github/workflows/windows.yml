@@ -1,183 +1,45 @@
-name: Build Windows & Web Installers
+name: Stage accepted Siluna v1.9.8 packages
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
-    inputs:
-      app_name:
-        description: "可选：自定义软件名称（默认 月帛 / Siluna）"
-        required: false
-        default: ""
 
 permissions:
+  actions: read
   contents: write
 
-concurrency:
-  group: windows-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  build-windows:
-    runs-on: windows-latest
+  stage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Rust Cache
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: "./src-tauri -> target"
-
-      - name: Install npm dependencies
-        run: npm ci
-
-      - name: Apply custom app name (optional)
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.app_name != '' }}
-        shell: bash
-        env:
-          CUSTOM_APP_NAME: ${{ inputs.app_name }}
-        run: |
-          node -e "
-            const fs = require('fs');
-            const p = 'src-tauri/tauri.conf.json';
-            const cfg = JSON.parse(fs.readFileSync(p, 'utf8'));
-            cfg.productName = process.env.CUSTOM_APP_NAME;
-            if (cfg.app?.windows?.[0]) cfg.app.windows[0].title = process.env.CUSTOM_APP_NAME;
-            fs.writeFileSync(p, JSON.stringify(cfg, null, 2) + '\n');
-          "
-
-      - name: Build Windows CLI & NSIS Installer
+      - name: Upload only accepted packages to the existing draft
         shell: bash
         run: |
-          cargo build --manifest-path src-tauri/Cargo.toml --release --bin gpt-image-playground-cli
-          npx tauri build --bundles nsis --config '{"bundle":{"createUpdaterArtifacts":false}}'
-
-      - name: Verify native MCP tools and HTTP image results
-        run: cargo test --locked --release --manifest-path src-tauri/Cargo.toml --lib "mcp::"
-
-      - name: Verify packaged Windows MCP launcher
-        timeout-minutes: 6
-        run: |
-          $installer = @(Get-ChildItem src-tauri\target\release\bundle\nsis\*.exe)
-          if ($installer.Count -ne 1) { throw 'Expected one NSIS installer' }
-          $install = Join-Path $env:RUNNER_TEMP 'siluna-mcp-smoke'
-          $oldPackage = 'Siluna-v1.9.7-Windows-x64-setup.exe'
-          $oldInstaller = Join-Path $env:RUNNER_TEMP $oldPackage
-          Write-Host 'Downloading the v1.9.7 baseline'
-          curl.exe --fail --location --silent --show-error --retry 2 --max-time 45 --output $oldInstaller "https://github.com/$env:GITHUB_REPOSITORY/releases/download/v1.9.7/$oldPackage"
-          if ($LASTEXITCODE -ne 0) { throw 'Cannot obtain the installed production baseline' }
-          if ((Get-FileHash $oldInstaller).Hash -ne 'f0ca065a71b78e6deeaa44b5b472db5eebb1b20a233dae51a28ab6d605a8d8f0') {
-            throw 'Unexpected checksum for the v1.9.7 upgrade baseline'
+          set -euo pipefail
+          test "$GH_REPO" = meiyoutou/siluna-workbench
+          gh release view v1.9.8 --json isDraft,targetCommitish,assets > draft.json
+          jq -e '.isDraft and .targetCommitish == "9dcad639684d0137223f62c9c67d8df57271d70e"' draft.json
+          jq -e 'any(.assets[]; .name == "latest.json" and .state == "uploaded" and .digest == "sha256:9857d7f5bc9389de20f599ed0ae1a9f30cbccb5f90591a7427d5b7da447a1113")' draft.json
+          mkdir windows macos android assets
+          gh run download 48982385418 --name Siluna-v1.9.8-Windows-x64-9dcad63 --dir windows
+          gh run download 48980721684 --name Siluna-v1.9.8-macOS-Universal-f8a5f09 --dir macos
+          gh run download 48978926938 --name Siluna-v1.9.8-Android-arm64-2bba985 --dir android
+          move_asset() {
+            local source="$1" name="$2" hash="$3"
+            echo "$hash  $source" | sha256sum --check
+            cp "$source" "assets/$name"
+            if jq -e --arg name "$name" 'any(.assets[]; .name == $name)' draft.json >/dev/null; then
+              jq -e --arg name "$name" --arg hash "sha256:$hash" \
+                'any(.assets[]; .name == $name and .state == "uploaded" and .digest == $hash)' draft.json
+            else
+              gh release upload v1.9.8 "assets/$name"
+            fi
           }
-          function Install-Candidate($file, $flags) {
-            Write-Host "Running $(Split-Path -Leaf $file)"
-            $proc = Start-Process $file -ArgumentList "$flags /D=$install" -PassThru
-            if (!$proc.WaitForExit(90000)) {
-              Stop-Process -Id $proc.Id
-              throw "Installer timed out: $file"
-            }
-            if ($proc.ExitCode -ne 0) { throw "Installer failed: $($proc.ExitCode)" }
-          }
-          Install-Candidate $oldInstaller '/S'
-          $app = Join-Path $install 'gpt-image-playground.exe'
-          if ((Get-Item $app).VersionInfo.ProductVersion -ne '1.9.7') { throw 'Expected v1.9.7 before upgrading' }
-          New-Item -ItemType Directory -Path (Join-Path $install 'data') -Force | Out-Null
-          $db = Join-Path $install 'data\data.db'
-          python -c "import sqlite3, sys; db=sqlite3.connect(sys.argv[1]); db.execute('CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)'); db.execute('INSERT INTO meta VALUES (?, ?)', ('upgrade-fixture','keep-across-upgrade')); db.commit()" $db
-          if ($LASTEXITCODE -ne 0) { throw 'Could not seed the isolated baseline database' }
-          Install-Candidate $installer[0].FullName '/S /UPDATE'
-          Write-Host 'Checking the upgraded database and MCP protocol'
-          $version = node -p "require('./package.json').version"
-          python scripts\smoke-desktop-mcp.py $install $version
-          exit $LASTEXITCODE
-
-      - name: Run frontend regression gate for Windows test builds
-        if: ${{ github.ref != 'refs/heads/main' }}
-        run: npm test -- --maxWorkers=2 --testTimeout=30000
-
-      - name: Verify the packaged web wakeup, guide and canvas
-        if: ${{ github.ref != 'refs/heads/main' }}
-        env:
-          PLAYWRIGHT_PREVIEW: '1'
-        run: npx playwright test --timeout=60000 e2e/wakeup.e2e.ts e2e/beginner-guide.e2e.ts e2e/canvas-interactions.e2e.ts
-
-      - name: Package Windows Installer & Web PWA Bundle
-        id: pkg_win
-        shell: bash
-        run: |
-          mkdir -p dist-win release-win
-          APP_VERSION=$(node -p "require('./package.json').version")
-          SHORT_SHA="${GITHUB_SHA::7}"
-          BASE_NAME="Siluna-v${APP_VERSION}-Windows-x64-${SHORT_SHA}"
-
-          NSIS_SRC=$(find src-tauri/target/release/bundle/nsis -maxdepth 1 -name "*.exe" | head -n 1)
-          if [ -z "$NSIS_SRC" ]; then
-            echo "ERROR: NSIS installer .exe not found"
-            exit 1
-          fi
-          cp "$NSIS_SRC" "dist-win/${BASE_NAME}-setup.exe"
-          cp "$NSIS_SRC" "release-win/Siluna-v${APP_VERSION}-Windows-x64-setup.exe"
-
-          if [ -d "dist" ]; then
-            7z a -tzip "dist-win/Siluna-v${APP_VERSION}-Web-PWA-${SHORT_SHA}.zip" ./dist/* >/dev/null
-            cp "dist-win/Siluna-v${APP_VERSION}-Web-PWA-${SHORT_SHA}.zip" "release-win/Siluna-v${APP_VERSION}-Web-PWA.zip"
-          fi
-
-          echo "artifact_name=${BASE_NAME}" >> "$GITHUB_OUTPUT"
-          echo "app_version=${APP_VERSION}" >> "$GITHUB_OUTPUT"
-          ls -lh dist-win/ release-win/
-
-      - name: Upload Windows & Web PWA Artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ steps.pkg_win.outputs.artifact_name }}
-          path: dist-win/*
-          if-no-files-found: error
-
-      - name: Publish to GitHub Release
-        if: ${{ github.ref == 'refs/heads/main' }}
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          APP_VERSION: ${{ steps.pkg_win.outputs.app_version }}
-          TAG: "v${{ steps.pkg_win.outputs.app_version }}"
-        run: |
-          if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" \
-              --title "月帛 Siluna ${TAG}（六端全平台安装包）" \
-              --notes "月帛 (Siluna) ${TAG} 跨端 AI 视觉创作与生图画布工作台（Windows / macOS / Android 手机&平板 / iOS&iPadOS / Web PWA）。" || true
-          fi
-          EXE_FILE="release-win/Siluna-v${APP_VERSION}-Windows-x64-setup.exe"
-          export EXE_SHA256=$(sha256sum "$EXE_FILE" | awk '{print $1}')
-          gh release download "$TAG" -p "latest.json" -D release-win --clobber || cp public/latest.json release-win/latest.json
-          node -e '
-            const fs = require("fs");
-            const ver = process.env.APP_VERSION;
-            const sha = process.env.EXE_SHA256;
-            const p = "release-win/latest.json";
-            const manifest = JSON.parse(fs.readFileSync(p, "utf8"));
-            manifest.version = ver;
-            manifest.pub_date = new Date().toISOString();
-            manifest.platforms = manifest.platforms || {};
-            manifest.platforms["windows-x86_64"] = {
-              url: `https://ghfast.top/https://github.com/meiyoutou/siluna-workbench/releases/download/v${ver}/Siluna-v${ver}-Windows-x64-setup.exe`,
-              fallback_urls: [
-                `https://gh-proxy.com/https://github.com/meiyoutou/siluna-workbench/releases/download/v${ver}/Siluna-v${ver}-Windows-x64-setup.exe`,
-                `https://ghproxy.net/https://github.com/meiyoutou/siluna-workbench/releases/download/v${ver}/Siluna-v${ver}-Windows-x64-setup.exe`,
-                `https://github.com/meiyoutou/siluna-workbench/releases/download/v${ver}/Siluna-v${ver}-Windows-x64-setup.exe`
-              ],
-              sha256: sha
-            };
-            fs.writeFileSync(p, JSON.stringify(manifest, null, 2) + "\n");
-          '
-          gh release upload "$TAG" release-win/* --clobber
+          move_asset windows/Siluna-v1.9.8-Windows-x64-9dcad63-setup.exe Siluna-v1.9.8-Windows-x64-setup.exe e4640bed83a7ce0f107b24bd64ef4e687e7fcb178aa06ac2733d1ab3771eba39
+          move_asset windows/Siluna-v1.9.8-Web-PWA-9dcad63.zip Siluna-v1.9.8-Web-PWA.zip b97e99df218764fae59cc95a1ab5a89c8e3db3ee9e71bc0d3cc3c3ae4a847a6c
+          move_asset macos/Siluna-v1.9.8-macOS-Universal*.dmg Siluna-v1.9.8-macOS-Universal.dmg 0c386236c33058686192eda57aaa80b7245aefcfc81869e48b08bb6a7e749953
+          move_asset macos/Siluna-v1.9.8-macOS-Universal*.app.zip Siluna-v1.9.8-macOS-Universal.app.zip 636706d08b88f44653d472d8d17ca325370812343842d85b042afd8eb0f40f35
+          move_asset android/Siluna-v1.9.8-Android-arm64-2bba985.apk Siluna-v1.9.8-Android-arm64.apk 108db333000be4e3b6d29c791573a66611c99d1fc7a9b56a028d8d6fcf24aba1
