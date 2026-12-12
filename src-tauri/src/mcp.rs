@@ -640,26 +640,26 @@ fn tools() -> Vec<Tool> {
             schema(
                 json!({"type":"object","required":["imageIds"],"properties":{"imageIds":{"type":"array","items":{"type":"string"}}}}),
             ),
-            Tool::new(
-                "canvas.create",
-                "在指定项目中新建画布，不切换当前画布。需要写入权限。",
-                schema(json!({"type":"object","required":["projectId"],"properties":{"projectId":{"type":"string","maxLength":256},"name":{"type":"string","maxLength":120}},"additionalProperties":false})),
-            ),
-            Tool::new(
-                "skill.optimize",
-                "使用月帛的一键优化生成提示词，不修改草稿或发起生图。可用 skill.list 提供的 ID 指定技能。",
-                schema(json!({"type":"object","required":["prompt"],"properties":{"prompt":{"type":"string","maxLength":32000},"skillId":{"type":"string","maxLength":256}},"additionalProperties":false})),
-            ),
-            Tool::new(
-                "workflow.presets",
-                "列出应用工作流预设及其可配置参数，不运行工作流。",
-                schema(json!({"type":"object","properties":{},"additionalProperties":false})),
-            ),
-            Tool::new(
-                "workflow.create",
-                "从已有预设新建保存的工作流，不执行或覆盖已有工作流。需要写入权限。",
-                schema(json!({"type":"object","required":["presetId"],"properties":{"presetId":{"type":"string","maxLength":120},"name":{"type":"string","maxLength":120},"projectId":{"type":"string","maxLength":256},"values":{"type":"object","additionalProperties":{"type":["string","number","boolean"]}}},"additionalProperties":false})),
-            ),
+        ),
+        Tool::new(
+            "canvas.create",
+            "在指定项目中新建画布，不切换当前画布。需要写入权限。",
+            schema(json!({"type":"object","required":["projectId"],"properties":{"projectId":{"type":"string","maxLength":256},"name":{"type":"string","maxLength":120}},"additionalProperties":false})),
+        ),
+        Tool::new(
+            "skill.optimize",
+            "使用月帛的一键优化生成提示词，不修改草稿或发起生图。可用 skill.list 提供的 ID 指定技能。",
+            schema(json!({"type":"object","required":["prompt"],"properties":{"prompt":{"type":"string","maxLength":32000},"skillId":{"type":"string","maxLength":256}},"additionalProperties":false})),
+        ),
+        Tool::new(
+            "workflow.presets",
+            "列出应用工作流预设及其可配置参数，不运行工作流。",
+            schema(json!({"type":"object","properties":{},"additionalProperties":false})),
+        ),
+        Tool::new(
+            "workflow.create",
+            "从已有预设新建保存的工作流，不执行或覆盖已有工作流。需要写入权限。",
+            schema(json!({"type":"object","required":["presetId"],"properties":{"presetId":{"type":"string","maxLength":120},"name":{"type":"string","maxLength":120},"projectId":{"type":"string","maxLength":256},"values":{"type":"object","additionalProperties":{"type":["string","number","boolean"]}}},"additionalProperties":false})),
         ),
     ]
 }
@@ -1611,6 +1611,10 @@ mod tests {
             "workflow.get",
             "diagnostics.get",
             "backup.verify",
+            "canvas.create",
+            "skill.optimize",
+            "workflow.presets",
+            "workflow.create",
         ] {
             assert!(names.iter().any(|name| name == required));
         }
