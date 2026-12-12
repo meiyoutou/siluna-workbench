@@ -1452,11 +1452,6 @@ export const useStore = create<AppState>()(
       },
       openModelConfigWithHighlight: () => {
         dismissAllTooltips()
-        try {
-          localStorage.setItem('siluna_beginner_guide_dismissed_v1', '1')
-        } catch {
-          // ignore
-        }
         set({
           showSettings: true,
           settingsTabRequest: 'api',
@@ -1464,16 +1459,10 @@ export const useStore = create<AppState>()(
           modelConfigGuideHighlight: true,
           billingGuideHighlight: false,
           concurrencyGuideHighlight: false,
-          beginnerGuideModalOpen: false,
         })
       },
       openBillingWithHighlight: () => {
         dismissAllTooltips()
-        try {
-          localStorage.setItem('siluna_beginner_guide_dismissed_v1', '1')
-        } catch {
-          // ignore
-        }
         set({
           showSettings: true,
           settingsTabRequest: 'billing',
@@ -1481,16 +1470,10 @@ export const useStore = create<AppState>()(
           modelConfigGuideHighlight: false,
           billingGuideHighlight: true,
           concurrencyGuideHighlight: false,
-          beginnerGuideModalOpen: false,
         })
       },
       openConcurrencyGuideWithHighlight: () => {
         dismissAllTooltips()
-        try {
-          localStorage.setItem('siluna_beginner_guide_dismissed_v1', '1')
-        } catch {
-          // ignore
-        }
         set({
           showSettings: true,
           settingsTabRequest: 'general',
@@ -1498,14 +1481,10 @@ export const useStore = create<AppState>()(
           modelConfigGuideHighlight: false,
           billingGuideHighlight: false,
           concurrencyGuideHighlight: true,
-          beginnerGuideModalOpen: false,
         })
       },
       setSkillEntryGuideHighlight: (skillEntryGuideHighlight) =>
-        set({
-          skillEntryGuideHighlight,
-          ...(skillEntryGuideHighlight ? { beginnerGuideModalOpen: false } : {}),
-        }),
+        set({ skillEntryGuideHighlight }),
       setBeginnerGuideModalOpen: (beginnerGuideModalOpen) => {
         if (beginnerGuideModalOpen) dismissAllTooltips()
         set({ beginnerGuideModalOpen })
