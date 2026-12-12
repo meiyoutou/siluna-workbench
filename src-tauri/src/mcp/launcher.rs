@@ -86,8 +86,8 @@ struct PipeRequest {
 }
 
 fn verify_grant(config: &McpConfig, expected: &str, token: &str) -> Result<(), &'static str> {
-    if !config.enabled || !config.local_launch_enabled {
-        return Err("请先在月帛的 AI 工具集成中开启「允许本机 MCP 启动月帛」");
+    if !config.enabled {
+        return Err("请先在月帛的 AI 工具集成中启用 MCP 服务");
     }
     if expected.is_empty() || !token_matches(expected, token) {
         return Err("MCP 令牌无效，请在月帛中重新复制启动配置");
@@ -345,13 +345,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn launch_grant_requires_opt_in_and_a_nonempty_matching_token() {
-        let mut config = McpConfig {
-            enabled: true,
-            ..Default::default()
-        };
-        assert!(verify_grant(&config, "test-token", "test-token").is_err());
-        config.local_launch_enabled = true;
+    fn launch_grant_requires_the_service_and_a_nonempty_matching_token() {
+        let mut config: McpConfig = serde_json::from_value(json!({
+            "enabled": true,
+            "localLaunchEnabled": false,
+        }))
+        .unwrap();
+        assert!(!config.write_enabled);
         assert!(verify_grant(&config, "", "").is_err());
         assert!(verify_grant(&config, "test-token", "old-token").is_err());
         assert!(verify_grant(&config, "test-token", "test-token").is_ok());
