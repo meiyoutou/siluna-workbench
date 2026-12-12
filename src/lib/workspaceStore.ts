@@ -11,7 +11,7 @@ interface WorkspaceActions {
   createProject: (name?: string) => { projectId: string; canvasId: string }
   renameProject: (projectId: string, name: string) => void
   removeProject: (projectId: string) => void
-  createCanvas: (projectId: string, name?: string) => string
+  createCanvas: (projectId: string, name?: string, activate?: boolean) => string
   duplicateCanvas: (canvasId: string) => string | null
   renameCanvas: (canvasId: string, name: string) => void
   removeCanvas: (canvasId: string) => void
@@ -78,15 +78,14 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
           : state.activeCanvasId
         return { projects, canvases, activeProjectId, activeCanvasId }
       }),
-      createCanvas: (projectId, name) => {
+      createCanvas: (projectId, name, activate = true) => {
         const state = get()
         const now = Date.now()
         const canvasId = crypto.randomUUID()
         const order = Math.max(-1, ...state.canvases.filter((canvas) => canvas.projectId === projectId).map((canvas) => canvas.order)) + 1
         set({
           canvases: [...state.canvases, { id: canvasId, projectId, name: name?.trim() || `画布 ${order + 1}`, order, createdAt: now, updatedAt: now }],
-          activeProjectId: projectId,
-          activeCanvasId: canvasId,
+          ...(activate ? { activeProjectId: projectId, activeCanvasId: canvasId } : {}),
         })
         return canvasId
       },

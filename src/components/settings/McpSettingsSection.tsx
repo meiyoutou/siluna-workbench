@@ -17,6 +17,8 @@ interface McpStatus {
   running: boolean
   port: number
   writeEnabled: boolean
+  localLaunchEnabled: boolean
+  launcherCommand: string | null
   token: string
   error: string | null
 }
@@ -78,7 +80,7 @@ export default function McpSettingsSection() {
     }
   }, [])
 
-  const configure = async (patch: Partial<Pick<McpStatus, 'enabled' | 'writeEnabled'>> & { port?: number }) => {
+  const configure = async (patch: Partial<Pick<McpStatus, 'enabled' | 'writeEnabled' | 'localLaunchEnabled' | 'port'>>) => {
     if (!status || busy) return
     setBusy(true)
     try {
@@ -86,6 +88,7 @@ export default function McpSettingsSection() {
         enabled: patch.enabled ?? status.enabled,
         port: patch.port ?? status.port,
         writeEnabled: patch.writeEnabled ?? status.writeEnabled,
+        localLaunchEnabled: patch.localLaunchEnabled ?? status.localLaunchEnabled,
       })
       setStatus(next)
       setPort(String(next.port))
@@ -122,6 +125,26 @@ export default function McpSettingsSection() {
       },
     },
   }, null, 2)
+  const localConfig = status?.localLaunchEnabled && status.launcherCommand && token
+    ? JSON.stringify({
+      mcpServers: {
+        'siluna-workbench': {
+          type: 'stdio',
+          command: status.launcherCommand,
+          args: ['--mcp-local'],
+          env: { SILUNA_MCP_TOKEN: token },
+        },
+      },
+    }, null, 2)
+    : null
+  const copyClientConfig = async (config: string) => {
+    try {
+      await navigator.clipboard.writeText(config)
+      showToast('客户端配置已复制', 'success')
+    } catch {
+      showToast('客户端配置复制失败，请重试', 'error')
+    }
+  }
 
   return (
     <section className="space-y-4">
@@ -180,6 +203,9 @@ export default function McpSettingsSection() {
         <>
           <div className="border-t border-black/[0.05] pt-3 dark:border-white/[0.06]">
             <h4 className="text-body font-bold text-gray-800 dark:text-gray-100">本机 MCP</h4>
+            <p className="mt-1 text-body-sm leading-relaxed text-gray-600 dark:text-gray-400">
+              在同一台电脑的 AI 客户端中添加 MCP 服务。Windows 和 macOS 安装版可额外开启本机启动；HTTP 方式仅在月帛运行时可用。令牌只填在客户端配置，不要发进对话。
+            </p>
             {status?.running && (
               <div className="mt-1 text-body-sm leading-relaxed text-gray-500 dark:text-gray-500">
                 {`运行中：http://127.0.0.1:${status.port}/mcp`}
@@ -201,6 +227,29 @@ export default function McpSettingsSection() {
           <span className={`inline-block h-3 w-3 transform rounded-full bg-white shadow transition-transform ${status?.enabled ? 'translate-x-[14px]' : 'translate-x-[2px]'}`} />
         </button>
       </div>
+
+      {status?.launcherCommand && (
+        <div className={ROW}>
+          <div className="min-w-0">
+            <div className="text-body text-gray-600 dark:text-gray-300">允许本机 MCP 启动月帛</div>
+            <p id="mcp-launch-help" className="text-body-sm text-gray-500 dark:text-gray-400">
+              开启后复制「本机启动 JSON」。AI 第一次调用工具时才会启动月帛；枚举工具不会启动它。
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={busy || !status.enabled}
+            onClick={() => void configure({ localLaunchEnabled: !status.localLaunchEnabled })}
+            className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 ${status.localLaunchEnabled ? 'bg-blue-500' : 'bg-gray-300 dark:bg-gray-600'}`}
+            role="switch"
+            aria-checked={status.localLaunchEnabled}
+            aria-label="允许本机 MCP 启动月帛"
+            aria-describedby="mcp-launch-help"
+          >
+            <span className={`inline-block h-3 w-3 transform rounded-full bg-white shadow transition-transform ${status.localLaunchEnabled ? 'translate-x-[14px]' : 'translate-x-[2px]'}`} />
+          </button>
+        </div>
+      )}
 
       <div className={ROW}>
         <span className="text-body text-gray-600 dark:text-gray-300">端口</span>
@@ -234,7 +283,7 @@ export default function McpSettingsSection() {
         <div className="min-w-0">
           <div className="text-body text-gray-600 dark:text-gray-300">允许写入工具</div>
           <p id="mcp-write-help" className="text-body-sm text-gray-500 dark:text-gray-400">
-            开启后，持有令牌的 AI 可直接提交生图，可能产生费用。单独修改输入台参考图仍需确认。
+            开启后，持有令牌的 AI 可直接提交生图（可能产生费用）、新建画布或保存工作流。单独修改输入台参考图仍需确认。
           </p>
         </div>
         <button
@@ -280,16 +329,27 @@ export default function McpSettingsSection() {
 
       {status?.error && <div className="rounded-lg bg-red-500/[0.08] px-3 py-2 text-body-sm text-red-600 dark:text-red-400">{status.error}</div>}
 
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-body-sm font-medium text-gray-600 dark:text-gray-300">客户端配置</span>
-        <button
-          type="button"
-          disabled={!token}
-          onClick={() => void navigator.clipboard.writeText(clientConfig).then(() => showToast('客户端配置已复制', 'success'))}
-          className="rounded-lg bg-black/[0.06] px-2 py-1 text-body-sm text-gray-700 dark:bg-white/[0.08] dark:text-gray-200"
-        >
-          复制 JSON
-        </button>
+        <div className="flex flex-wrap gap-2">
+          {localConfig && (
+            <button
+              type="button"
+              onClick={() => void copyClientConfig(localConfig)}
+              className="rounded-lg bg-black/[0.06] px-2 py-1 text-body-sm text-gray-700 dark:bg-white/[0.08] dark:text-gray-200"
+            >
+              复制本机启动 JSON
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={!token || !status?.running}
+            onClick={() => void copyClientConfig(clientConfig)}
+            className="rounded-lg bg-black/[0.06] px-2 py-1 text-body-sm text-gray-700 dark:bg-white/[0.08] dark:text-gray-200"
+          >
+            复制 HTTP JSON
+          </button>
+        </div>
       </div>
 
       <div>

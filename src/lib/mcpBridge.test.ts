@@ -35,6 +35,17 @@ describe('MCP write bridge', () => {
     mocks.listen.mockResolvedValue(() => {})
   })
 
+  it('reports readiness only after registering the request listener', async () => {
+    const unlisten = vi.fn()
+    let finishListening = (_unlisten: () => void) => {}
+    mocks.listen.mockReturnValue(new Promise((resolve) => { finishListening = resolve }))
+    const installing = installMcpWriteBridge({ reportReady: true })
+    expect(mocks.invoke).not.toHaveBeenCalled()
+    finishListening(unlisten)
+    await expect(installing).resolves.toBe(unlisten)
+    expect(mocks.invoke).toHaveBeenCalledExactlyOnceWith('mcp_write_ready')
+  })
+
   it('submits requests directly with their own references and acknowledges the task IDs', async () => {
     mocks.submitTask.mockResolvedValueOnce(['task-a']).mockResolvedValueOnce(['task-b'])
     mocks.ensureImageCached.mockResolvedValue('data:image/png;base64,a')

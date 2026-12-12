@@ -52,6 +52,13 @@ async function confirmImageAttach(images: InputImage[]) {
 }
 
 async function handleWriteRequest(request: McpWriteRequest) {
+  if (request.tool === 'canvas.create' || request.tool === 'skill.optimize' ||
+      request.tool === 'workflow.presets' || request.tool === 'workflow.create') {
+    const { runMcpWorkbenchTool } = await import('./mcpWorkbenchTools')
+    const result = await runMcpWorkbenchTool(request.tool, request.arguments ?? {})
+    await respond(request.id, true, result)
+    return
+  }
   const isTask = request.tool === 'task.create'
   if (!isTask && request.tool !== 'image.attach') {
     await respond(request.id, false, null, '未知写入工具')
@@ -96,8 +103,8 @@ async function handleWriteRequest(request: McpWriteRequest) {
 }
 
 /** 生图直接提交；修改当前输入台的参考图仍需确认。 */
-export function installMcpWriteBridge() {
-  return listen<McpWriteRequest>('mcp-write-request', async ({ payload }) => {
+export async function installMcpWriteBridge({ reportReady = false } = {}) {
+  const unlisten = await listen<McpWriteRequest>('mcp-write-request', async ({ payload }) => {
     try {
       await handleWriteRequest(payload)
     } catch (err) {
@@ -106,4 +113,13 @@ export function installMcpWriteBridge() {
         .catch((error) => console.error('回传 MCP 写入错误失败：', error))
     }
   })
+  if (reportReady) {
+    try {
+      await invoke('mcp_write_ready')
+    } catch (error) {
+      unlisten()
+      throw error
+    }
+  }
+  return unlisten
 }

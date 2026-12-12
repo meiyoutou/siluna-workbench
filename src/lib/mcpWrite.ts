@@ -7,6 +7,7 @@ export interface McpWriteRequest {
   imageIds?: string[]
   canvasId?: string | null
   projectId?: string | null
+  arguments?: Record<string, unknown>
 }
 
 /** 只使用 MCP 请求显式给出的参考图，不读取当前输入台 */

@@ -112,6 +112,10 @@ const BENCHMARK_CASES = [
 describe('skillPromptOptimizer & JSON semantic decomposition benchmark', () => {
   it('achieves 100% auto-match, 100% slot extraction, 0% default contradiction, and 100% idempotency across 12 domain cases', async () => {
     useCapabilitySkillStore.setState({ mine: builtinSkills })
+    const separatesConstraints = (prompt: string) =>
+      /^【锁定约束】$/m.test(prompt) && /^【负向约束（避免出现）】$/m.test(prompt)
+    expect(BENCHMARK_CASES).toHaveLength(12)
+    expect(BENCHMARK_CASES.filter(({ raw }) => separatesConstraints(raw))).toHaveLength(0)
 
     for (const c of BENCHMARK_CASES) {
       const autoRes = await optimizePromptWithSkill({
@@ -131,9 +135,7 @@ describe('skillPromptOptimizer & JSON semantic decomposition benchmark', () => {
         expect(mainBody, `${c.id} slot token ${tok}`).toContain(tok)
       }
 
-      // Hard locks from BUNDLE.json are preserved
-      expect(autoRes.optimizedPrompt, `${c.id} includes 【锁定约束】`).toContain('【锁定约束】')
-      expect(autoRes.optimizedPrompt, `${c.id} includes 【负向约束（避免出现）】`).toContain('【负向约束（避免出现）】')
+      expect(separatesConstraints(autoRes.optimizedPrompt), `${c.id} separates lock and negative constraints`).toBe(true)
 
       // Idempotency when clicking [AI] a second time
       const secondRes = await optimizePromptWithSkill({
