@@ -71,13 +71,13 @@ jobs:
           $installer = @(Get-ChildItem src-tauri\target\release\bundle\nsis\*.exe)
           if ($installer.Count -ne 1) { throw 'Expected one NSIS installer' }
           $install = Join-Path $env:RUNNER_TEMP 'siluna-mcp-smoke'
-          $oldPackage = 'Siluna-v1.9.7-Windows-x64-setup.exe'
+          $oldPackage = 'Siluna-v1.9.8-Windows-x64-setup.exe'
           $oldInstaller = Join-Path $env:RUNNER_TEMP $oldPackage
-          Write-Host 'Downloading the v1.9.7 baseline'
-          curl.exe --fail --location --silent --show-error --retry 2 --max-time 45 --output $oldInstaller "https://github.com/$env:GITHUB_REPOSITORY/releases/download/v1.9.7/$oldPackage"
+          Write-Host 'Downloading the v1.9.8 baseline'
+          curl.exe --fail --location --silent --show-error --retry 2 --max-time 45 --output $oldInstaller "https://github.com/$env:GITHUB_REPOSITORY/releases/download/v1.9.8/$oldPackage"
           if ($LASTEXITCODE -ne 0) { throw 'Cannot obtain the installed production baseline' }
-          if ((Get-FileHash $oldInstaller).Hash -ne 'f0ca065a71b78e6deeaa44b5b472db5eebb1b20a233dae51a28ab6d605a8d8f0') {
-            throw 'Unexpected checksum for the v1.9.7 upgrade baseline'
+          if ((Get-FileHash $oldInstaller).Hash -ne 'e4640bed83a7ce0f107b24bd64ef4e687e7fcb178aa06ac2733d1ab3771eba39') {
+            throw 'Unexpected checksum for the v1.9.8 upgrade baseline'
           }
           function Install-Candidate($file, $flags) {
             Write-Host "Running $(Split-Path -Leaf $file)"
@@ -90,7 +90,7 @@ jobs:
           }
           Install-Candidate $oldInstaller '/S'
           $app = Join-Path $install 'gpt-image-playground.exe'
-          if ((Get-Item $app).VersionInfo.ProductVersion -ne '1.9.7') { throw 'Expected v1.9.7 before upgrading' }
+          if ((Get-Item $app).VersionInfo.ProductVersion -ne '1.9.8') { throw 'Expected v1.9.8 before upgrading' }
           New-Item -ItemType Directory -Path (Join-Path $install 'data') -Force | Out-Null
           $db = Join-Path $install 'data\data.db'
           python -c "import sqlite3, sys; db=sqlite3.connect(sys.argv[1]); db.execute('CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)'); db.execute('INSERT INTO meta VALUES (?, ?)', ('upgrade-fixture','keep-across-upgrade')); db.commit()" $db

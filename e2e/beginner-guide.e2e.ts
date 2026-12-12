@@ -38,7 +38,10 @@ test('phone quickstart and manual cover the same eight topics without squeezing 
   await expect(guide.getByRole('heading', { name: '新手指南 · 8 项快速上手' })).toBeVisible()
   const cards = guide.locator('[data-guide-card]')
   await expect(cards.getByRole('heading')).toHaveText(cardTitles)
-  await expect(cards.nth(1)).toContainText('出图质量评测目标：达标率相对提升 20%（待实测）。')
+  for (const card of [cards.nth(1), cards.nth(2)]) {
+    await expect(card).toContainText('出图质量目标：达标率相对提升 20%。')
+    await expect(card).not.toContainText('待实测')
+  }
   await expect(cards.nth(1)).not.toContainText('100%')
   const json = JSON.parse((await guide.locator('[data-guide-json-example]').textContent()) ?? '{}')
   expect(json.prompt).toBe('把墙面换成暖白，保留窗框。')
@@ -78,7 +81,8 @@ test('each topic must be acknowledged before closing and progress survives a rel
   await page.keyboard.press('Escape')
   await page.touchscreen.tap(2, 2)
   await expect(guide).toBeVisible()
-  await guide.locator('[data-guide-card="mcp"] [data-guide-review]').tap()
+  await guide.locator('[data-guide-goto-mcp]').tap()
+  await page.getByRole('dialog', { name: '设置' }).getByRole('button', { name: '关闭设置' }).tap()
   await expect(guide.getByRole('status')).toContainText('已读 1/8 项')
   await page.reload()
   await expect(guide.locator('[data-guide-card="mcp"] [data-guide-review]')).toBeDisabled()
@@ -100,6 +104,24 @@ test('each topic must be acknowledged before closing and progress survives a rel
   await expect(guide).toBeHidden()
 })
 
+test('opening the manual from About requires no acknowledgements', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('siluna_beginner_guide_dismissed_v1', '1')
+    localStorage.removeItem('siluna_beginner_guide_reviewed_v1')
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name: '设置', exact: true }).tap()
+  const settings = page.getByRole('dialog', { name: '设置' })
+  await settings.getByRole('button', { name: '关于', exact: true }).tap()
+  await settings.locator('[data-open-usage-manual]').tap()
+  const guide = page.getByRole('dialog', { name: '新手指南弹窗' })
+  await expect(guide).toBeVisible()
+  await expect(guide.locator('[data-guide-review]')).toHaveCount(0)
+  await expect(guide.getByRole('button', { name: '关闭新手指南' })).toBeEnabled()
+  await page.keyboard.press('Escape')
+  await expect(guide).toBeHidden()
+})
+
 test('phone guide reaches model steps, JSON toggle, concurrency and remote billing', async ({ page }) => {
   test.setTimeout(60000)
   const settings = page.getByRole('dialog', { name: '设置' })
@@ -118,6 +140,7 @@ test('phone guide reaches model steps, JSON toggle, concurrency and remote billi
   const section = settings.locator('[data-settings-structured-prompt]')
   await expect(section).toBeInViewport()
   await expect(section).toBeFocused()
+  await expect(section).toContainText('达标率相对提升 20%')
   const jsonSwitch = section.getByRole('switch')
   const oldValue = await jsonSwitch.getAttribute('aria-checked')
   await jsonSwitch.tap()
