@@ -162,8 +162,10 @@ export default function App() {
       ? Promise.resolve().then(() => loadEmbeddedDefaultConfig())
       : loadCustomProviderSettingsFromUrl(customProviderConfigUrl)
 
+    let dataReady = false
     void initStore()
       .then(async () => {
+        dataReady = true
         const importedSettings = embeddedDefaultConfig || customProviderConfigUrl
           ? await loadDefaultConfig()
           : hasDefaultPresetConfig()
@@ -215,6 +217,11 @@ export default function App() {
         setPresetConfig(null)
       })
       .finally(() => {
+        if (dataReady && isTauri && !isMobile) {
+          void import('./lib/mcpBridge')
+            .then(({ installMcpWriteBridge }) => installMcpWriteBridge({ reportReady: true }))
+            .catch((err) => console.error('安装 MCP 写入桥接失败：', err))
+        }
         // 不等待用户确认，客户端的剪贴板和 deep link 监听依赖它
         setStartupImportDone(true)
         // 预置配置写入后再提示，确认框按导入前的实际设置描述变化
