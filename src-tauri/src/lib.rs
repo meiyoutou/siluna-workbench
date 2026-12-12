@@ -194,6 +194,13 @@ Start-Process -FilePath 'ie4uinit.exe' -ArgumentList '-show' -WindowStyle Hidden
 
 /// 命令行程序的入口（`src/bin/cli.rs`），见 `cli::command`
 pub fn run_cli() -> std::process::ExitCode {
+    #[cfg(any(windows, target_os = "macos"))]
+    if std::env::args_os()
+        .skip(1)
+        .eq(["--mcp-local"].map(std::ffi::OsString::from))
+    {
+        return mcp::launcher::run();
+    }
     cli::command::run()
 }
 
@@ -319,6 +326,7 @@ pub fn run() {
             mcp::mcp_rotate_token,
             mcp::mcp_recent_calls,
             mcp::mcp_write_response,
+            mcp::mcp_write_ready,
             cli::cli_ready,
             cli::cli_progress,
             cli::cli_respond,
@@ -355,6 +363,9 @@ pub fn run() {
                 webview.state::<http::Requests>().clear();
                 webview.state::<files::Writes>().clear();
                 webview.state::<cli::Cli>().reset();
+                if webview.label() == "main" {
+                    webview.state::<mcp::McpRuntimeState>().reset_frontend();
+                }
             }
         })
         .setup(|app| {
@@ -440,6 +451,8 @@ pub fn run() {
             app.manage(proxy::Proxy::load(&state));
             app.manage(state);
             cli::start(app.handle());
+            #[cfg(target_os = "macos")]
+            mcp::launcher::start_macos_ipc(app.handle().clone());
             let info = app.package_info().clone();
             tauri::async_runtime::spawn_blocking(move || {
                 update::cleanup(&info.name, &info.version)
