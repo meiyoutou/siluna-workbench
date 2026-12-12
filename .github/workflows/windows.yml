@@ -74,22 +74,31 @@ jobs:
           if ($installer.Count -ne 1) { throw 'Expected one NSIS installer' }
           $install = Join-Path $env:RUNNER_TEMP 'siluna-mcp-smoke'
           $oldPackage = 'Siluna-v1.9.7-Windows-x64-setup.exe'
-          gh release download v1.9.7 --pattern $oldPackage --dir $env:RUNNER_TEMP
-          if ($LASTEXITCODE -ne 0) { throw 'Cannot obtain the installed production baseline' }
           $oldInstaller = Join-Path $env:RUNNER_TEMP $oldPackage
+          Write-Host 'Downloading the v1.9.7 baseline'
+          curl.exe --fail --location --silent --show-error --retry 2 --max-time 45 --output $oldInstaller "https://github.com/$env:GITHUB_REPOSITORY/releases/download/v1.9.7/$oldPackage"
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot obtain the installed production baseline' }
           if ((Get-FileHash $oldInstaller).Hash -ne 'f0ca065a71b78e6deeaa44b5b472db5eebb1b20a233dae51a28ab6d605a8d8f0') {
             throw 'Unexpected checksum for the v1.9.7 upgrade baseline'
           }
-          $process = Start-Process $oldInstaller -ArgumentList "/S /D=$install" -PassThru -Wait
-          if ($process.ExitCode -ne 0) { throw "Baseline install failed: $($process.ExitCode)" }
+          function Install-Candidate($file, $flags) {
+            Write-Host "Running $(Split-Path -Leaf $file)"
+            $proc = Start-Process $file -ArgumentList "$flags /D=$install" -PassThru
+            if (!$proc.WaitForExit(90000)) {
+              Stop-Process -Id $proc.Id
+              throw "Installer timed out: $file"
+            }
+            if ($proc.ExitCode -ne 0) { throw "Installer failed: $($proc.ExitCode)" }
+          }
+          Install-Candidate $oldInstaller '/S'
           $app = Join-Path $install 'gpt-image-playground.exe'
           if ((Get-Item $app).VersionInfo.ProductVersion -ne '1.9.7') { throw 'Expected v1.9.7 before upgrading' }
           New-Item -ItemType Directory -Path (Join-Path $install 'data') -Force | Out-Null
-          $marker = Join-Path $install 'data\upgrade-fixture.txt'
-          Set-Content -LiteralPath $marker -Value 'keep-across-upgrade'
-          $process = Start-Process $installer[0].FullName -ArgumentList "/S /UPDATE /D=$install" -PassThru -Wait
-          if ($process.ExitCode -ne 0) { throw "Installer failed: $($process.ExitCode)" }
-          if ((Get-Content -LiteralPath $marker) -ne 'keep-across-upgrade') { throw 'Upgrade did not preserve existing local data' }
+          $db = Join-Path $install 'data\data.db'
+          python -c "import sqlite3, sys; db=sqlite3.connect(sys.argv[1]); db.execute('CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)'); db.execute('INSERT INTO meta VALUES (?, ?)', ('upgrade-fixture','keep-across-upgrade')); db.commit()" $db
+          if ($LASTEXITCODE -ne 0) { throw 'Could not seed the isolated baseline database' }
+          Install-Candidate $installer[0].FullName '/S /UPDATE'
+          Write-Host 'Checking the upgraded database and MCP protocol'
           $version = node -p "require('./package.json').version"
           python scripts\smoke-desktop-mcp.py $install $version
           exit $LASTEXITCODE

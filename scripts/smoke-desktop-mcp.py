@@ -131,6 +131,9 @@ def main(package, version):
         client_override = None if windows else data
         token = os.urandom(32).hex()
         with closing(sqlite3.connect(data / "data.db")) as db:
+            if windows:
+                assert db.execute("PRAGMA quick_check").fetchone() == ("ok",)
+                assert db.execute("SELECT value FROM meta WHERE key = 'upgrade-fixture'").fetchone() == ("keep-across-upgrade",)
             db.execute("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
             db.execute("INSERT INTO meta VALUES (?, ?)", ("mcp-config", '{"enabled":true}'))
             db.execute("INSERT INTO meta VALUES (?, ?)", (
@@ -148,6 +151,7 @@ def main(package, version):
                     assert not app_pids(app), "enumeration started the app"
                     assert call(send, "app.launch", 3)["isError"]
                     assert not app_pids(app), "disabled launch started the app"
+                print("PASS: tool discovery and disabled launch leave the app closed", flush=True)
 
                 db.execute("UPDATE meta SET value = ? WHERE key = 'mcp-config'", (
                     '{"enabled":true,"localLaunchEnabled":true}',
@@ -156,6 +160,7 @@ def main(package, version):
                 with client(launcher, client_override, "incorrect") as send:
                     assert call(send, "app.launch", 2)["isError"]
                     assert not app_pids(app), "invalid token started the app"
+                print("PASS: invalid cold token leaves the app closed", flush=True)
 
                 with client(launcher, client_override, token) as send:
                     diagnostics = call(send, "diagnostics.get", 2)
@@ -177,6 +182,7 @@ def main(package, version):
                 with client(launcher, client_override, "incorrect") as send:
                     assert call(send, "diagnostics.get", 2)["isError"]
                     assert app_pids(app) == started, "invalid token disturbed the running app"
+                print("PASS: first call launched the app; warm call reused it; invalid token was refused", flush=True)
             finally:
                 for pid in app_pids(app):
                     os.kill(pid, signal.SIGTERM)
