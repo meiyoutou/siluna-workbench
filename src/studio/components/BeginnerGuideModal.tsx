@@ -1,17 +1,20 @@
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
-import { AlertCircle, ArrowRight, BookOpen, Braces, Check, Copy, ExternalLink, HelpCircle, KeyRound, Layers, Link2, MessageSquare, Sparkles, Wallet, X, type LucideIcon } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { AlertCircle, ArrowRight, BookOpen, Braces, Check, Copy, ExternalLink, Hand, HelpCircle, KeyRound, Layers, Link2, MessageSquare, Plug, Sparkles, Wallet, X, type LucideIcon } from 'lucide-react'
 import { buildAiLinkPrompt } from '../../components/settings/McpSettingsSection'
 import { useCloseOnEscape } from '../../hooks/useCloseOnEscape'
 import { useGooeyTabIndicator } from '../../hooks/useMotionEffects'
+import { usePreventBackgroundScroll } from '../../hooks/usePreventBackgroundScroll'
 import { isImageModelConfigured } from '../../lib/apiProfiles'
 import { formatPromptAsStructuredJson } from '../../lib/importLink'
 import { openExternal } from '../../lib/platform'
 import { REPO_ISSUES_URL } from '../../lib/repoLinks'
 import { useStore } from '../../store'
 import { MAX_INPUT_IMAGES } from '../../types'
-import { SKILL_MATCH_BENCHMARK_LABEL, STRUCTURED_PROMPT_DESCRIPTION, STRUCTURED_PROMPT_LABEL } from '../promptGuideCopy'
+import { trapTabKey } from '../../ui/overlay'
+import { STRUCTURED_PROMPT_DESCRIPTION, STRUCTURED_PROMPT_LABEL } from '../promptGuideCopy'
 
 export const BEGINNER_GUIDE_DISMISSED_KEY = 'siluna_beginner_guide_dismissed_v1'
+const GUIDE_PROGRESS_KEY = 'siluna_beginner_guide_reviewed_v1'
 
 export function isBeginnerGuideDismissed(): boolean {
   try {
@@ -21,11 +24,28 @@ export function isBeginnerGuideDismissed(): boolean {
   }
 }
 
-export function markBeginnerGuideDismissed(): void {
+export function hasBegunReadingGuide(): boolean {
+  try {
+    return localStorage.getItem(GUIDE_PROGRESS_KEY) !== null
+  } catch {
+    return false
+  }
+}
+
+function markBeginnerGuideDismissed(): void {
   try {
     localStorage.setItem(BEGINNER_GUIDE_DISMISSED_KEY, '1')
   } catch {
     // Storage may be unavailable in private browsing.
+  }
+}
+
+function readReviewedTopics(): Set<string> {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(GUIDE_PROGRESS_KEY) ?? '[]')
+    return new Set(Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [])
+  } catch {
+    return new Set()
   }
 }
 
@@ -40,7 +60,6 @@ interface BeginnerGuideModalProps {
   isOpen: boolean
   onClose: () => void
   onSelectHighlightSkillEntry?: () => void
-  onFillDemoPrompt?: () => void
   initialSection?: GuideSection
 }
 
@@ -51,7 +70,7 @@ interface GuideTopic {
   badge?: string
   summary: ReactNode
   details: ReactNode
-  actions: ReactNode
+  actions?: ReactNode
 }
 
 function GuideAction({ children, onClick, secondary = false, ...attributes }: {
@@ -79,11 +98,14 @@ export function BeginnerGuideModal({
   isOpen,
   onClose,
   onSelectHighlightSkillEntry,
-  onFillDemoPrompt,
   initialSection = 'quickstart',
 }: BeginnerGuideModalProps) {
   const [section, setSection] = useState<GuideSection>(initialSection)
-  const sectionGooey = useGooeyTabIndicator<HTMLDivElement>(`${section}:${isOpen}`, {
+  const [reviewed, setReviewed] = useState(readReviewedTopics)
+  const [tryingSkill, setTryingSkill] = useState(false)
+  const settingsOpen = useStore((s) => s.showSettings)
+  const visible = isOpen && !settingsOpen && !tryingSkill
+  const sectionGooey = useGooeyTabIndicator<HTMLDivElement>(`${section}:${visible}`, {
     activeSelector: '[data-active="true"]',
     size: 'sm',
     variant: 'solid',
@@ -91,51 +113,59 @@ export function BeginnerGuideModal({
   const [wakeupCopied, setWakeupCopied] = useState(false)
   const cardRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
+  const scrollTop = useRef(0)
   const settings = useStore((s) => s.settings)
   const isModelConfigured = isImageModelConfigured(settings)
+  usePreventBackgroundScroll(visible, scrollRef)
 
-  const dismiss = () => {
-    markBeginnerGuideDismissed()
-    onClose()
-  }
+  useLayoutEffect(() => {
+    if (!visible) return
+    if (scrollRef.current) scrollRef.current.scrollTop = scrollTop.current
+    cardRef.current?.focus({ preventScroll: true })
+  }, [visible])
+
+  useEffect(() => {
+    if (isOpen) setSection(initialSection)
+    else setTryingSkill(false)
+  }, [isOpen, initialSection])
 
   useEffect(() => {
     if (!isOpen) return
-    const onPointerDownOutside = (event: PointerEvent) => {
-      const target = event.target
-      if (!(target instanceof Element) || cardRef.current?.contains(target)) return
-      if (target.closest('[data-open-beginner-guide-btn], [data-open-usage-manual]')) return
-      markBeginnerGuideDismissed()
-      onClose()
+    try {
+      if (localStorage.getItem(GUIDE_PROGRESS_KEY) === null) localStorage.setItem(GUIDE_PROGRESS_KEY, '[]')
+    } catch {
+      // Progress remains available for this session.
     }
-    document.addEventListener('pointerdown', onPointerDownOutside, true)
-    return () => document.removeEventListener('pointerdown', onPointerDownOutside, true)
-  }, [isOpen, onClose])
+  }, [isOpen])
 
-  useCloseOnEscape(isOpen, dismiss)
-
-  if (!isOpen) return null
-
-  const go = (action: () => void) => {
-    dismiss()
-    action()
+  const markReviewed = (id: string) => {
+    if (reviewed.has(id)) return
+    const next = new Set(reviewed).add(id)
+    setReviewed(next)
+    try {
+      localStorage.setItem(GUIDE_PROGRESS_KEY, JSON.stringify([...next]))
+    } catch {
+      // Progress remains available for this session.
+    }
   }
   const switchSection = (next: GuideSection) => {
     setSection(next)
+    scrollTop.current = 0
     if (scrollRef.current) scrollRef.current.scrollTop = 0
   }
-  const gotoModel = () => go(useStore.getState().openModelConfigWithHighlight)
-  const gotoConcurrency = () => go(useStore.getState().openConcurrencyGuideWithHighlight)
-  const gotoBilling = () => go(useStore.getState().openBillingWithHighlight)
+  const gotoModel = useStore.getState().openModelConfigWithHighlight
+  const gotoConcurrency = useStore.getState().openConcurrencyGuideWithHighlight
+  const gotoBilling = useStore.getState().openBillingWithHighlight
   const gotoSettingsSection = (target: 'structured-prompt' | 'ai-integration') =>
-    go(() => useStore.getState().setShowSettings(true, 'general', target))
-  const gotoAi = (fillDemo = false) => go(() => {
+    useStore.getState().setShowSettings(true, 'general', target)
+  const gotoAi = (fillDemo = false) => {
     const state = useStore.getState()
     if (fillDemo) state.setPrompt(AI_DEMO_PROMPT)
     state.setSkillEntryGuideHighlight(true)
+    setTryingSkill(true)
     onSelectHighlightSkillEntry?.()
-    if (fillDemo) onFillDemoPrompt?.()
-  })
+    if (fillDemo) document.querySelector<HTMLTextAreaElement>('[data-input-card] textarea, [data-input-bar] textarea')?.focus()
+  }
   const copyWakeup = async () => {
     const { showToast } = useStore.getState()
     try {
@@ -161,11 +191,13 @@ export function BeginnerGuideModal({
     },
     {
       id: '2', title: '[AI] 一键优化', icon: Sparkles,
-      badge: SKILL_MATCH_BENCHMARK_LABEL,
-      summary: <p>输入「{AI_DEMO_PROMPT}」→ 点 <strong>[AI]</strong> → 智能匹配或手选技能。点「还原」回到原文。</p>,
+      summary: <>
+        <p>输入「{AI_DEMO_PROMPT}」→ 点 <strong>[AI]</strong> → 智能匹配或手选技能。点「还原」回到原文。</p>
+        <p className="font-semibold">出图质量评测目标：达标率相对提升 20%（待实测）。</p>
+      </>,
       details: <>
         <p>「智能匹配技能一键优化」会按输入挑选技能；也可以搜索并直接指定技能。优化后先检查画面要求与限制，再决定是否发送。想退回时，点输入框旁的「还原」。</p>
-        <p>12 条预设任务的文本回归样例均命中预期技能；这不是任意提示词的成功率，也不衡量实际出图质量。</p>
+        <p>达标图应符合主要指令、保留指定的参考图特征，且没有明显瑕疵。20% 是优化前后对照的目标，不是已测结果。</p>
       </>,
       actions: <>
         <GuideAction data-guide-action-skill onClick={() => gotoAi()}>高亮 [AI] 优化入口 <ArrowRight className="h-3.5 w-3.5 shrink-0" /></GuideAction>
@@ -197,13 +229,27 @@ export function BeginnerGuideModal({
       actions: <GuideAction data-guide-action-concurrency={quickstart || undefined} data-manual-goto-concurrency={!quickstart || undefined} onClick={gotoConcurrency}>去高亮选择并发模式 <ArrowRight className="h-3.5 w-3.5 shrink-0" /></GuideAction>,
     },
     {
-      id: '4', title: '外部 AI 唤醒', icon: Link2, badge: '默认仅填入',
+      id: '4', title: 'AI 唤醒 · 链接导入', icon: Link2, badge: '默认仅填入',
       summary: <p>把唤醒词发给外部 AI。打开链接后，先核对导入的提示词、参考图顺序和参数，再手动发送。</p>,
       details: <p>新链接只有在你明确选择时才自动生图。参考图须另行同意才能随链接分享；需手动添加的图不会随链接导入。图未齐或草稿有冲突时，先核对，不要直接提交。</p>,
       actions: <GuideAction data-guide-copy-ai-wakeup onClick={() => void copyWakeup()}>
         {wakeupCopied ? <Check className="h-3.5 w-3.5 shrink-0" /> : <Copy className="h-3.5 w-3.5 shrink-0" />}
         {wakeupCopied ? '已复制唤醒词' : '复制唤醒词'}
       </GuideAction>,
+    },
+    {
+      id: 'mcp', title: 'AI 唤醒 · MCP 调用', icon: Plug, badge: 'Windows / macOS',
+      summary: <p>在 Windows 或 macOS 安装版的「设置 → 通用 → AI 工具集成」启用 MCP，再开启「允许本机 MCP 启动月帛」。把「本机启动 JSON」复制到同一台电脑的 AI 客户端。第一次调用工具会打开月帛。</p>,
+      details: <>
+        <p>读取任务不需要开启写入。需要 AI 直接生图时，再开启「允许写入工具」；<code>task.create</code> 会提交真实任务，可能产生费用。若仍在生成，让 AI 用同一任务编号调用 <code>task.get</code>（<code>includeImages: true</code>）接图，不要重新提交。</p>
+        <p>仅支持 HTTP 的客户端请用「复制 HTTP JSON」，并保持月帛运行。AI 可以读取任务、接图、优化提示词，以及在授权后新建画布和保存工作流。令牌只填在客户端配置，不要发进对话。手机和网页不运行本机 MCP 服务。</p>
+      </>,
+      actions: <GuideAction data-guide-goto-mcp onClick={() => gotoSettingsSection('ai-integration')}>去 AI 工具集成 <ArrowRight className="h-3.5 w-3.5 shrink-0" /></GuideAction>,
+    },
+    {
+      id: 'canvas', title: '拖动画布', icon: Hand,
+      summary: <p>在工作区的画布缩放栏点「抓手」，按住并拖动即可移动视图，不会移动图片。再点一次恢复选择。</p>,
+      details: <p>桌面也可以按住空格后拖动，或直接按鼠标中键拖动。手机可用单指平移、双指缩放。</p>,
     },
     {
       id: '3', title: '超时接图与账单', icon: Wallet,
@@ -213,16 +259,37 @@ export function BeginnerGuideModal({
     },
   ]
   const title = `${topics.length} 项快速上手`
+  const reviewedCount = topics.filter(({ id }) => reviewed.has(id)).length
+  const allReviewed = reviewedCount === topics.length
+  const dismiss = () => {
+    if (!allReviewed) return
+    scrollTop.current = 0
+    markBeginnerGuideDismissed()
+    onClose()
+  }
+  useCloseOnEscape(visible && allReviewed, dismiss)
+
+  if (!isOpen || settingsOpen) return null
+  if (tryingSkill) {
+    return (
+      <button type="button" onClick={() => setTryingSkill(false)}
+        className="fixed left-1/2 top-[calc(var(--safe-area-top,0px)+3.5rem)] z-[85] flex min-h-9 -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full bg-black px-3 text-caption font-semibold text-white shadow-lg dark:bg-white dark:text-black">
+        <BookOpen className="h-3.5 w-3.5" /> 返回指南 · {reviewedCount}/{topics.length} 项已读
+      </button>
+    )
+  }
   const issueLink = (event: MouseEvent<HTMLAnchorElement>) => {
     event.preventDefault()
     void openExternal(REPO_ISSUES_URL)
   }
 
   return (
-    <div data-beginner-guide data-beginner-guide-modal role="region" aria-label="新手指南弹窗"
-      className="fixed inset-0 z-[85] flex items-center justify-center bg-black/40 backdrop-blur-[2px] px-3.5 py-4 sm:p-6 pointer-events-none"
+    <div data-beginner-guide data-beginner-guide-modal
+      className="fixed inset-0 z-[85] flex items-center justify-center bg-black/40 backdrop-blur-[2px] px-3.5 py-4 sm:p-6"
       style={{ paddingTop: 'max(16px, calc(var(--safe-area-top, 0px) + 8px))', paddingBottom: 'max(16px, calc(var(--safe-area-bottom, 0px) + 8px))' }}>
-      <div ref={cardRef} className="siluna-modal-spring pointer-events-auto flex w-full max-w-[680px] max-h-[82dvh] flex-col overflow-hidden rounded-3xl border border-black/[0.08] bg-white shadow-[0_24px_70px_rgba(15,23,42,0.35)] dark:border-white/[0.12] dark:bg-[#141620]">
+      <div ref={cardRef} role="dialog" aria-modal="true" aria-label="新手指南弹窗" tabIndex={-1}
+        onKeyDown={(event) => trapTabKey(event.nativeEvent, cardRef.current)}
+        className="siluna-modal-spring flex w-full max-w-[680px] max-h-[82dvh] flex-col overflow-hidden rounded-3xl border border-black/[0.08] bg-white shadow-[0_24px_70px_rgba(15,23,42,0.35)] outline-none dark:border-white/[0.12] dark:bg-[#141620]">
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-black/[0.06] px-4 py-3 dark:border-white/[0.07] sm:px-5">
           <div className="flex min-w-0 items-center gap-2.5">
             <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-black text-white dark:bg-white dark:text-black">
@@ -230,8 +297,8 @@ export function BeginnerGuideModal({
             </span>
             <h2 className="text-body font-bold text-slate-900 dark:text-white">新手指南 · {title}</h2>
           </div>
-          <button type="button" data-beginner-guide-close aria-label="关闭新手指南" onClick={dismiss}
-            className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-500 hover:bg-black/[0.05] dark:hover:bg-white/[0.08]">
+          <button type="button" data-beginner-guide-close aria-label="关闭新手指南" onClick={dismiss} disabled={!allReviewed}
+            className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-500 hover:bg-black/[0.05] disabled:cursor-not-allowed disabled:opacity-40 dark:hover:bg-white/[0.08]">
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -257,7 +324,8 @@ export function BeginnerGuideModal({
             <MessageSquare className="h-3 w-3" /> 反馈问题 <ExternalLink className="h-3 w-3" />
           </a>
         </div>
-        <div ref={scrollRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4 sm:p-5">
+        <div ref={scrollRef} onScroll={(event) => { scrollTop.current = event.currentTarget.scrollTop }}
+          className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4 sm:p-5">
           {!isModelConfigured && (
             <div data-unconfigured-model-reminder className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-500/60 bg-amber-500/10 p-3 text-caption text-amber-950 dark:text-amber-200">
               <p className="flex min-w-0 items-center gap-1.5 font-semibold"><AlertCircle className="h-4 w-4 shrink-0" /> 还未配置生图模型。</p>
@@ -279,7 +347,15 @@ export function BeginnerGuideModal({
                   {badge && <span data-guide-badge className="max-w-full rounded-lg bg-emerald-500/15 px-2 py-0.5 text-micro font-semibold text-emerald-800 dark:text-emerald-200">{badge}</span>}
                 </div>
                 <div className={`space-y-1.5 ${BODY_COPY}`}>{summary}{!quickstart && details}</div>
-                <div className="mt-auto grid min-w-0 gap-1.5">{actions}</div>
+                <div className="mt-auto grid min-w-0 gap-1.5">
+                  {actions}
+                  <button type="button" data-guide-review onClick={() => markReviewed(id)} aria-disabled={reviewed.has(id)}
+                    aria-label={`${reviewed.has(id) ? '已读' : '标为已读'}：${topicTitle}`}
+                    className="flex min-h-9 items-center justify-center gap-1 rounded-xl border border-black/[0.08] px-2 text-caption font-semibold text-slate-700 hover:bg-black/[0.05] aria-disabled:text-emerald-800 dark:border-white/[0.1] dark:text-slate-200 dark:hover:bg-white/[0.06] dark:aria-disabled:text-emerald-300">
+                    {reviewed.has(id) && <Check className="h-3.5 w-3.5 shrink-0" />}
+                    {reviewed.has(id) ? '已读' : '标为已读'}
+                  </button>
+                </div>
               </article>
             ))}
           </div>
@@ -291,20 +367,22 @@ export function BeginnerGuideModal({
                 <p><strong>工作区长按：</strong>在手机长按工作区切换入口（桌面可右键），打开工作区管理。</p>
                 <p><strong>外观：</strong>在背景入口连续添加壁纸，长按管理；可选顶底栏透明。在「设置 → 外观与质感」管理应用图标。</p>
                 <p><strong>下载与技能库：</strong>Android 原图可保存到系统相册；下载命名在「设置 → 通用」调整。技能库支持选择模板或导入自定义技能。</p>
-                <p><strong>桌面 MCP：</strong>在「设置 → 通用 → AI 工具集成」开启本机服务，再把生成的配置复制到支持 MCP 的客户端。手机不提供本机 MCP 服务。</p>
-                <GuideAction data-guide-goto-mcp secondary onClick={() => gotoSettingsSection('ai-integration')}>去 AI 工具集成</GuideAction>
               </div>
             </details>
           )}
         </div>
         <div className="flex w-full shrink-0 flex-wrap items-center justify-between gap-2 border-t border-black/[0.06] bg-[#f8f9fc] px-4 py-2.5 dark:border-white/[0.07] dark:bg-[#10121a]">
+          <p role="status" className={`w-full ${BODY_COPY}`}>
+            已读 {reviewedCount}/{topics.length} 项。{allReviewed ? '现在可以关闭指南。' : '每项点「标为已读」后才能关闭，无需实际调用服务。'}
+          </p>
           <a href={REPO_ISSUES_URL} target="_blank" rel="noopener noreferrer" data-guide-footer-issues onClick={issueLink}
             className="inline-flex items-center gap-1 text-caption text-slate-600 dark:text-slate-300">反馈问题 <ExternalLink className="h-3 w-3" /></a>
           <button type="button" onClick={() => switchSection(quickstart ? 'manual' : 'quickstart')}
             className="ml-auto min-h-8 cursor-pointer rounded-xl bg-black/[0.06] px-2.5 text-caption font-semibold text-slate-700 dark:bg-white/[0.08] dark:text-slate-200">
             {quickstart ? '查看详细使用说明' : `返回 ${title}`}
           </button>
-          <button type="button" onClick={dismiss} className="min-h-8 cursor-pointer rounded-xl bg-black px-3 text-caption font-semibold text-white dark:bg-white dark:text-black">
+          <button type="button" onClick={dismiss} disabled={!allReviewed}
+            className="min-h-8 cursor-pointer rounded-xl bg-black px-3 text-caption font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40 dark:bg-white dark:text-black">
             关闭指南
           </button>
         </div>
