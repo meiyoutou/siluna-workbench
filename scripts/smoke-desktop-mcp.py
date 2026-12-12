@@ -133,7 +133,7 @@ def main(package, version):
                 assert db.execute("PRAGMA quick_check").fetchone() == ("ok",)
                 assert db.execute("SELECT value FROM meta WHERE key = 'upgrade-fixture'").fetchone() == ("keep-across-upgrade",)
             db.execute("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
-            db.execute("INSERT INTO meta VALUES (?, ?)", ("mcp-config", '{"enabled":true}'))
+            db.execute("INSERT INTO meta VALUES (?, ?)", ("mcp-config", '{"enabled":false}'))
             db.execute("INSERT INTO meta VALUES (?, ?)", (
                 "mcp-token", "dpapi:v1:" + protect_token(token),
             ))
@@ -153,7 +153,7 @@ def main(package, version):
                 print("PASS: tool discovery and disabled launch leave the app closed", flush=True)
 
                 db.execute("UPDATE meta SET value = ? WHERE key = 'mcp-config'", (
-                    '{"enabled":true,"localLaunchEnabled":true}',
+                    '{"enabled":true}',
                 ))
                 db.commit()
                 with client(launcher, client_override, "incorrect") as send:
