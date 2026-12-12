@@ -52,8 +52,6 @@ pub struct McpConfig {
     pub port: u16,
     #[serde(default)]
     pub write_enabled: bool,
-    #[serde(default)]
-    pub local_launch_enabled: bool,
 }
 
 fn default_port() -> u16 {
@@ -66,7 +64,6 @@ impl Default for McpConfig {
             enabled: false,
             port: DEFAULT_PORT,
             write_enabled: false,
-            local_launch_enabled: false,
         }
     }
 }
@@ -88,7 +85,6 @@ pub struct McpStatus {
     pub running: bool,
     pub port: u16,
     pub write_enabled: bool,
-    pub local_launch_enabled: bool,
     pub launcher_command: Option<String>,
     pub token: String,
     pub error: Option<String>,
@@ -1378,7 +1374,6 @@ pub async fn apply_config(
         running,
         port: config.port,
         write_enabled: config.write_enabled,
-        local_launch_enabled: config.local_launch_enabled,
         launcher_command: launcher_command(),
         token: state.shared.token.lock().unwrap().clone(),
         error,
@@ -1397,7 +1392,6 @@ fn status_of(state: &McpRuntimeState) -> McpStatus {
         running: port.is_some(),
         port: config.port,
         write_enabled: config.write_enabled,
-        local_launch_enabled: config.local_launch_enabled,
         launcher_command: launcher_command(),
         token: state.shared.token.lock().unwrap().clone(),
         error: state
@@ -1420,7 +1414,6 @@ pub async fn mcp_configure(
     enabled: bool,
     port: u16,
     write_enabled: bool,
-    local_launch_enabled: bool,
 ) -> Result<McpStatus, String> {
     apply_config(
         &app,
@@ -1429,9 +1422,6 @@ pub async fn mcp_configure(
             enabled,
             port,
             write_enabled,
-            local_launch_enabled: enabled
-                && local_launch_enabled
-                && launcher_command().is_some(),
         },
     )
     .await
